@@ -93,6 +93,11 @@ final class Db
     public static function transaction(callable $fn): mixed
     {
         $pdo = self::connect();
+        // READ COMMITTED: every plain read inside the transaction sees the latest committed row,
+        // so balance and reservation checks made after taking an account lock are never stale.
+        if (!$pdo->inTransaction()) {
+            $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        }
         $pdo->beginTransaction();
         try {
             $result = $fn($pdo);

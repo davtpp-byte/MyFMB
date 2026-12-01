@@ -50,6 +50,11 @@ foreach ($dirs as $dir) {
             } catch (Throwable $e) {
                 $failed[] = "{$class}::{$method}: " . $e->getMessage();
                 echo "  FAIL {$class}::{$method}\n";
+                if (getenv('GITHUB_ACTIONS') === 'true') {
+                    // Annotation is visible in the Checks API even when raw job logs are unavailable.
+                    $msg = str_replace(['%', "\r", "\n"], ['%25', '%0D', '%0A'], "{$class}::{$method}: " . $e->getMessage());
+                    echo "::error title=Test failed::{$msg}\n";
+                }
             } finally {
                 if (method_exists($instance, 'tearDown')) {
                     try {
