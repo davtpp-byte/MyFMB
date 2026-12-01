@@ -122,6 +122,9 @@ final class AuthTest
         Auth::attemptPassword($email, self::PASSWORD, 'setup-' . $user);
         $secret = Auth::beginSetup($user);
         Assert::same('ok', Auth::verifyMfa(Totp::codeAt($secret, Totp::currentStep()), 'setup')['status']);
+        // Real users must wait for the next 30-second code to sign in again. Tests run within one step,
+        // so clear the replay marker that the setup code just set; replay protection is tested separately.
+        Db::run('UPDATE users SET totp_last_used_step = NULL WHERE id = ?', [$user]);
         $_COOKIE = [];
         Session::destroy();
         return $user;

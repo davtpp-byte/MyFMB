@@ -24,10 +24,7 @@ final class Migrator
             throw new RuntimeException('Another migration is running.');
         }
         try {
-            $this->pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (
-                version VARCHAR(190) NOT NULL PRIMARY KEY,
-                applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+            $this->ensureTable();
             $applied = $this->pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
             $ran = [];
             foreach ($this->files() as $file) {
@@ -54,8 +51,17 @@ final class Migrator
     /** @return list<string> */
     public function pending(): array
     {
+        $this->ensureTable();
         $applied = $this->pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
         return array_values(array_filter(array_map('basename', $this->files()), static fn (string $v) => !in_array($v, $applied, true)));
+    }
+
+    private function ensureTable(): void
+    {
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (
+            version VARCHAR(190) NOT NULL PRIMARY KEY,
+            applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     }
 
     /** @return list<string> */

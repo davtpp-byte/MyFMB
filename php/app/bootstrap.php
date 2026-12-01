@@ -42,6 +42,10 @@ if (!function_exists('e')) {
 
 set_exception_handler(static function (Throwable $e): void {
     \Fmb\Logger::error('unhandled exception', ['class' => get_class($e), 'file' => basename($e->getFile()), 'line' => $e->getLine()]);
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, 'Failed (' . get_class($e) . "). See the application log for details.\n");
+        exit(1);
+    }
     if (!headers_sent()) {
         \Fmb\Http::abort(500);
     }
