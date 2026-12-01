@@ -33,13 +33,13 @@ $statusLabel = static fn (string $s): string => $s === 'FROZEN' ? 'Frozen' : 'Ac
     </div>
 
     <div class="mt-4 flex flex-wrap items-end gap-3">
-      <form method="post" action="/cards/<?= (int) $c['id'] ?>/toggle">
+      <form method="post" action="<?= e(url('/cards/' . ((int) $c['id']) . '/toggle')) ?>">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <button class="rounded border px-3 py-2 text-sm font-semibold <?= $frozen ? 'border-teal-600 text-teal-800 hover:bg-teal-50' : 'border-bank-red text-bank-redDark hover:bg-red-50' ?>" data-toggle-card>
           <?= $frozen ? 'Unfreeze card' : 'Freeze card' ?>
         </button>
       </form>
-      <form method="post" action="/cards/<?= (int) $c['id'] ?>/limit" class="flex flex-wrap items-end gap-2" data-limit-form>
+      <form method="post" action="<?= e(url('/cards/' . ((int) $c['id']) . '/limit')) ?>" class="flex flex-wrap items-end gap-2" data-limit-form>
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <label class="text-sm font-semibold">New daily limit (USD)
           <input name="dailyLimit" required inputmode="decimal" placeholder="500.00" class="mt-1 rounded border border-bank-line px-3 py-2">

@@ -33,6 +33,14 @@ require __DIR__ . '/src/Fmb/View.php';
 $envFile = getenv('FMB_ENV_FILE') ?: (($_SERVER['FMB_ENV_FILE'] ?? '') ?: (dirname(__DIR__) . '/config/.env'));
 \Fmb\Env::load($envFile);
 
+/** Site URL for an application path, with the application folder (FMB_BASE_PATH) added. Use e(url('/x')) in HTML. */
+if (!function_exists('url')) {
+    function url(string $path): string
+    {
+        return \Fmb\Http::url($path);
+    }
+}
+
 /** HTML-escape a value for output. Global so templates can call e() directly. */
 if (!function_exists('e')) {
     function e(mixed $value): string

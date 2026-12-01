@@ -143,49 +143,19 @@ jobs:
       - name: HTTP smoke tests against Apache
         run: bash php/tests/http-smoke.sh http://127.0.0.1:8080
 
-      - name: Release artifact builds from the commit, passes verification, and serves in production configuration
+      - name: Release folders build from the commit and serve in the subfolder layout (router)
         run: |
           bash php/tools/build-release.sh HEAD
-          ART="$PWD/dist/fmb-app"
-          # Router: real files are served as files; everything else goes to the application front controller.
-          cat > /tmp/fmb-artifact-router.php <<ROUTER
-          <?php
-          \$path = parse_url(\$_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-          if (\$path !== '/' && is_file('$ART/public' . \$path)) {
-              return false;
-          }
-          require '$ART/public/index.php';
-          ROUTER
-          php -S 127.0.0.1:8099 -t "$ART/public" /tmp/fmb-artifact-router.php >/tmp/artifact-server.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
-          ready=0
-          for i in $(seq 1 30); do
-            if curl -s -o /dev/null http://127.0.0.1:8099/login; then ready=1; break; fi
-            sleep 1
-          done
-          if [ "$ready" != 1 ]; then
-            echo "::error title=artifact::server did not start"; cat /tmp/artifact-server.log; exit 1
-          fi
-          fails=0
-          # status <expected-rule> <description> <curl args...>
-          check() {
-            local rule="$1" desc="$2"; shift 2
-            local got
-            got="$(curl -s -o /dev/null -w '%{http_code}' "$@" || echo 000)"
-            echo "$got  $desc"
-            case "$rule" in
-              200) [ "$got" = 200 ] || { echo "::error title=artifact::$desc returned $got"; fails=1; } ;;
-              404) [ "$got" = 404 ] || { echo "::error title=artifact::$desc returned $got"; fails=1; } ;;
-              not200) [ "$got" != 200 ] || { echo "::error title=artifact::$desc returned 200"; fails=1; } ;;
-            esac
-          }
-          check 200    "login page"          http://127.0.0.1:8099/login
-          check 200    "stylesheet"          http://127.0.0.1:8099/assets/app.css
-          check not200 "simulator (anonymous)" http://127.0.0.1:8099/dev/telegram
-          check 404    "webhook closed while Telegram is off" -X POST http://127.0.0.1:8099/telegram/webhook
-          check not200 "admin (anonymous)"   http://127.0.0.1:8099/admin
-          if [ "$fails" != 0 ]; then cat /tmp/artifact-server.log; exit 1; fi
+          HOST="$RUNNER_TEMP/fmb-host"
+          bash php/tests/layout/make-host.sh "$HOST" dist/fmb-app dist/fmb.com
+          # The same database as the other checks, with the subfolder settings on this server's own port.
+          grep -v -e '^FMB_BASE_PATH=' -e '^APP_BASE_URL=' /var/www/fmb-env/fmb-ci.env > "$RUNNER_TEMP/fmb-artifact.env"
+          printf 'FMB_BASE_PATH=/fmb.com\nAPP_BASE_URL=http://127.0.0.1:8083\n' >> "$RUNNER_TEMP/fmb-artifact.env"
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-artifact.env" FMB_HOST_DIR="$HOST" \
+            setsid nohup php -S 127.0.0.1:8083 -t "$HOST/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/artifact-server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8083/fmb.com/login && break; sleep 1; done
+          bash php/tests/layout/subpath-check.sh http://127.0.0.1:8083 router || { cat "$RUNNER_TEMP/artifact-server.log"; exit 1; }
+          pkill -f "php -S 127.0.0.1:8083" || true
 
       - name: Worker CLI runs safely with nothing due, and an overlapping run exits cleanly
         run: |
@@ -253,3 +223,190 @@ jobs:
       - name: Apache error log (for diagnosis)
         if: always()
         run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true
+
+  subpath-apache:
+    name: Subfolder layout under Apache (PHP 8.3, MariaDB 11.4)
+    runs-on: ubuntu-24.04
+    needs: unit
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PHP and Apache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-mbstring mariadb-client
+          sudo a2enmod rewrite headers expires env
+          php -v
+
+      - name: Build the release folders and the cPanel-style host (private app beside public_html)
+        run: |
+          bash php/tools/build-release.sh HEAD
+          sudo bash php/tests/layout/make-host.sh /var/www/fmb-host dist/fmb-app dist/fmb.com
+          sudo chown -R "$USER" /var/www/fmb-host/fmb-app/storage
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs-sub
+          sudo chmod 777 /var/www/fmb-logs-sub
+
+      - name: Create the CI database and configuration with the release's own commands
+        run: |
+          bash php/tests/layout/ci-setup.sh fmb_sub_ci /var/www/fmb-host/fmb-app "$RUNNER_TEMP/fmb-sub.env" /var/www/fmb-logs-sub http://127.0.0.1:8081 /fmb.com
+          sudo install -m 644 "$RUNNER_TEMP/fmb-sub.env" /var/www/fmb-env/fmb-sub.env
+
+      - name: Apache serves public_html on port 8081 with AllowOverride All (the folder's own .htaccess applies)
+        run: |
+          sudo tee /etc/apache2/sites-available/fmb-sub.conf >/dev/null <<'CONF'
+          Listen 8081
+          <VirtualHost *:8081>
+            DocumentRoot /var/www/fmb-host/public_html
+            SetEnv FMB_ENV_FILE /var/www/fmb-env/fmb-sub.env
+            <Directory /var/www/fmb-host/public_html>
+              AllowOverride All
+              Require all granted
+            </Directory>
+            ErrorLog ${APACHE_LOG_DIR}/fmb-sub-error.log
+          </VirtualHost>
+          CONF
+          sudo a2ensite fmb-sub
+          sudo systemctl restart apache2
+          sleep 2
+          curl -sS -o /dev/null -w 'folder login %{http_code}\n' http://127.0.0.1:8081/fmb.com/login
+
+      - name: Subfolder HTTP checks under Apache (direct visits, refresh, login, cookies, private files, siblings)
+        run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8081 apache
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows on the subfolder layout (headless Chrome against Apache)
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8081/fmb.com
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-sub.env
+        run: node flows.mjs
+
+      - name: Upload browser screenshots and results (subfolder)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output-subfolder
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Apache error log (subfolder, for diagnosis)
+        if: always()
+        run: sudo tail -n 50 /var/log/apache2/fmb-sub-error.log | sed 's/^/::warning title=apache-error-log::/' || true
+
+  php82:
+    name: Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4)
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+      FMB_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=fmb_test_ci;charset=utf8mb4"
+      FMB_TEST_USER: root
+      FMB_TEST_PASSWORD: ci-root-password
+      FMB_TEST_CONCURRENCY: "1"
+      REHEARSAL_ROOT_PASSWORD: ci-root-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.2 (the domain's current version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          coverage: none
+
+      - name: Confirm PHP 8.2 and its extensions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+          php -v
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json)$'
+          php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") && version_compare(PHP_VERSION, "8.3.0", "<") ? 0 : 1);'
+
+      - name: Lint every PHP file under 8.2
+        run: find php -name '*.php' -print0 | xargs -0 -n1 php -l | grep -v 'No syntax errors' && exit 1 || true
+
+      - name: Unit tests under 8.2 (golden parity tests must run and pass)
+        run: bash php/tests/require-tests.sh
+
+      - name: Create the CI test databases
+        run: mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_test_ci CHARACTER SET utf8mb4"
+
+      - name: Integration tests under 8.2 (real MariaDB)
+        run: bash php/tests/require-tests.sh --integration
+
+      - name: Clean-install rehearsal under 8.2
+        run: bash php/tests/rehearsal/clean-install.sh
+
+      - name: Build the release folders and the subfolder host
+        run: |
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
+          mkdir -p "$RUNNER_TEMP/fmb-logs"
+
+      - name: Create the CI database and configuration (PHP 8.2 CLI)
+        run: bash php/tests/layout/ci-setup.sh fmb_r82_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-82.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+
+      - name: Start the subfolder server under PHP 8.2 (built-in server with the layout router)
+        run: |
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-82.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" \
+            setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/server82.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'folder login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
+
+      - name: Subfolder HTTP checks under PHP 8.2
+        run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8082 router
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows on the subfolder layout under PHP 8.2
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8082/fmb.com
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-82.env
+        run: node flows.mjs
+
+      - name: PHP 8.2 server log (for diagnosis)
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP/server82.log" | sed 's/^/::warning title=php82-server-log::/' || true
+
+      - name: Upload browser screenshots and results (PHP 8.2)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output-php82
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7

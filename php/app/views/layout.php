@@ -11,8 +11,8 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title><?= e($title) ?></title>
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="icon" href="<?= e(url('/assets/favicon.svg')) ?>" type="image/svg+xml">
+  <link rel="stylesheet" href="<?= e(url('/assets/app.css')) ?>">
 </head>
 <body class="min-h-screen bg-bank-bg font-sans text-bank-ink">
   <?php if ($isAdmin && $user !== null): ?>
@@ -21,7 +21,7 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
         <span class="font-bold tracking-wide <?= $isRealLife ? 'text-base uppercase' : '' ?>">
           <?= $isRealLife ? 'Real-life mode · scheduled posting' : 'Normal mode · immediate posting' ?>
         </span>
-        <form method="post" action="/admin/mode" class="flex items-center gap-2">
+        <form method="post" action="<?= e(url('/admin/mode')) ?>" class="flex items-center gap-2">
           <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
           <input type="hidden" name="mode" value="<?= $isRealLife ? 'NORMAL' : 'REAL_LIFE' ?>">
           <button class="rounded border px-3 py-1 font-semibold <?= $isRealLife ? 'border-white text-white hover:bg-teal-600' : 'border-bank-blue text-bank-blue hover:bg-bank-sand' ?>">
@@ -38,21 +38,21 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
 
   <header class="bg-bank-navy text-white">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-      <a href="<?= $user ? '/dashboard' : '/login' ?>" class="inline-flex items-center" aria-label="FMB home"><img src="/assets/fmb-logo-white.svg" alt="FMB" class="h-7 w-auto"></a>
+      <a href="<?= e(url($user ? '/dashboard' : '/login')) ?>" class="inline-flex items-center" aria-label="FMB home"><img src="<?= e(url('/assets/fmb-logo-white.svg')) ?>" alt="FMB" class="h-7 w-auto"></a>
       <?php if ($user !== null): ?>
         <nav aria-label="Main" class="flex flex-wrap items-center gap-4 text-sm">
-          <a class="hover:underline" href="/dashboard">Accounts</a>
-          <a class="hover:underline" href="/transactions">Transactions</a>
-          <a class="hover:underline" href="/statements">Statements</a>
-          <a class="hover:underline" href="/transfers">Transfers</a>
-          <a class="hover:underline" href="/bill-pay">Bill pay</a>
-          <a class="hover:underline" href="/cards">Cards</a>
-          <a class="hover:underline" href="/linked-accounts">Linked accounts</a>
-          <a class="hover:underline" href="/mobile-deposit">Mobile deposit</a>
-          <a class="hover:underline" href="/products">Products</a>
-          <a class="hover:underline" href="/settings">Settings</a>
-          <?php if ($isAdmin): ?><a class="font-semibold text-red-200 hover:underline" href="/admin">Approvals</a><?php endif; ?>
-          <form method="post" action="/logout" class="inline">
+          <a class="hover:underline" href="<?= e(url('/dashboard')) ?>">Accounts</a>
+          <a class="hover:underline" href="<?= e(url('/transactions')) ?>">Transactions</a>
+          <a class="hover:underline" href="<?= e(url('/statements')) ?>">Statements</a>
+          <a class="hover:underline" href="<?= e(url('/transfers')) ?>">Transfers</a>
+          <a class="hover:underline" href="<?= e(url('/bill-pay')) ?>">Bill pay</a>
+          <a class="hover:underline" href="<?= e(url('/cards')) ?>">Cards</a>
+          <a class="hover:underline" href="<?= e(url('/linked-accounts')) ?>">Linked accounts</a>
+          <a class="hover:underline" href="<?= e(url('/mobile-deposit')) ?>">Mobile deposit</a>
+          <a class="hover:underline" href="<?= e(url('/products')) ?>">Products</a>
+          <a class="hover:underline" href="<?= e(url('/settings')) ?>">Settings</a>
+          <?php if ($isAdmin): ?><a class="font-semibold text-red-200 hover:underline" href="<?= e(url('/admin')) ?>">Approvals</a><?php endif; ?>
+          <form method="post" action="<?= e(url('/logout')) ?>" class="inline">
             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
             <button class="rounded border border-white/60 px-3 py-1 hover:bg-bank-navyDark">Sign out</button>
           </form>

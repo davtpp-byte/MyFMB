@@ -10,7 +10,7 @@
 
 <section aria-labelledby="profile-heading" class="mb-8">
   <h2 id="profile-heading" class="mb-2 text-xl font-bold text-bank-navy">Profile</h2>
-  <form method="post" action="/settings/profile" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-profile-form>
+  <form method="post" action="<?= e(url('/settings/profile')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-profile-form>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <label class="block text-sm font-semibold">First name
       <input name="firstName" maxlength="100" value="<?= e($profile['first_name']) ?>" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -31,7 +31,7 @@
   <?php if (!empty($profile['username'])): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">Your Username / User ID is <span class="font-mono font-semibold" data-username><?= e($profile['username']) ?></span>. You can sign in with it or your email.</p>
   <?php else: ?>
-    <form method="post" action="/settings/username" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-username-form>
+    <form method="post" action="<?= e(url('/settings/username')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-username-form>
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <label class="block text-sm font-semibold">Choose a Username / User ID
         <input name="username" required minlength="3" maxlength="32" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -47,7 +47,7 @@
   <?php if ((int) $profile['mfa_enabled'] !== 1): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">Set up Google Authenticator before you can change your passcode. Sign out and sign in again to enrol.</p>
   <?php else: ?>
-    <form method="post" action="/settings/passcode" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-passcode-form>
+    <form method="post" action="<?= e(url('/settings/passcode')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-passcode-form>
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <label class="block text-sm font-semibold">Current passcode
         <input type="password" name="currentPassword" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2">

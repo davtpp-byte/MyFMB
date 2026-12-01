@@ -21,8 +21,41 @@ final class Http
 
     public static function redirect(string $path, int $status = 303): never
     {
-        header('Location: ' . self::safePath($path), true, $status);
+        header('Location: ' . self::url(self::safePath($path)), true, $status);
         exit;
+    }
+
+    /**
+     * The folder the application is served from, for example '/fmb.com' when the site is at
+     * https://example.com/fmb.com/. Empty when the application is at the domain root.
+     * Fails closed: an invalid value is an error, never a silent fallback to the root.
+     */
+    public static function basePath(): string
+    {
+        $raw = trim((string) Env::get('FMB_BASE_PATH', ''));
+        if ($raw === '' || $raw === '/') {
+            return '';
+        }
+        if (!preg_match('#^/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$#', $raw) || str_contains($raw, '..')) {
+            throw new \RuntimeException('FMB_BASE_PATH must look like /folder or /folder/sub, with no trailing slash.');
+        }
+        return $raw;
+    }
+
+    /** Builds a site URL path from an application path such as '/login' (base path added). */
+    public static function url(string $path): string
+    {
+        if ($path === '' || $path[0] !== '/') {
+            throw new \InvalidArgumentException('application paths start with /');
+        }
+        return self::basePath() . $path;
+    }
+
+    /** Session cookies are scoped to the application folder, so sibling sites on the domain never receive them. */
+    public static function cookiePath(): string
+    {
+        $base = self::basePath();
+        return $base === '' ? '/' : $base . '/';
     }
 
     public static function abort(int $status, string $message = ''): never

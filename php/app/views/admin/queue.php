@@ -28,7 +28,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
   <div role="status" class="mb-4 rounded border px-4 py-3 text-sm <?= $notice['error'] ? 'border-bank-red bg-red-50 text-bank-redDark' : 'border-teal-600 bg-teal-50 text-teal-900' ?>"><?= e($notice['text']) ?></div>
 <?php endif; ?>
 
-<form method="get" action="/admin" class="mb-5 flex flex-wrap items-end gap-2">
+<form method="get" action="<?= e(url('/admin')) ?>" class="mb-5 flex flex-wrap items-end gap-2">
   <label class="flex-1 min-w-[220px] text-sm font-semibold">Search customers
     <input type="search" name="q" value="<?= e($q) ?>" maxlength="120" placeholder="Name, email or username"
            class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -42,7 +42,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
 
 <?php $pendingCount = count(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL')); ?>
 <?php if ($pendingCount > 0): ?>
-  <form id="bulk-review" method="post" action="/admin/payments/bulk" class="mb-4 rounded bg-white p-4 shadow-panel" data-bulk-review>
+  <form id="bulk-review" method="post" action="<?= e(url('/admin/payments/bulk')) ?>" class="mb-4 rounded bg-white p-4 shadow-panel" data-bulk-review>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <p class="mb-3 text-sm font-semibold">Select payments below, then act on all of them at once.</p>
     <div class="flex flex-wrap items-end gap-2">
@@ -80,7 +80,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
     </div>
 
     <?php if ($pending): ?>
-      <form method="post" action="/admin/payments/review" class="mt-3 flex flex-wrap items-end gap-2">
+      <form method="post" action="<?= e(url('/admin/payments/review')) ?>" class="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <input type="hidden" name="group" value="<?= e($g['group_key']) ?>">
         <?php if ($isRealLife && $minDate !== null): ?>
@@ -106,7 +106,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
   <?php if (($creditAccounts ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">There are no active customer accounts to credit.</p>
   <?php else: ?>
-    <form method="post" action="/admin/credits" class="space-y-3 rounded bg-white p-4 shadow-panel" data-credit-form>
+    <form method="post" action="<?= e(url('/admin/credits')) ?>" class="space-y-3 rounded bg-white p-4 shadow-panel" data-credit-form>
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <label class="block text-sm font-semibold">Recipient
         <select name="recipient" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -157,7 +157,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
     <article class="mb-4 rounded bg-white p-4 shadow-panel" data-enrollment="<?= (int) $en['id'] ?>">
       <h3 class="font-semibold"><?= e($en['first_name'] . ' ' . $en['last_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($en['email']) ?></span></h3>
       <p class="text-xs text-gray-500">Submitted <?= e(substr((string) $en['created_at'], 0, 16)) ?> UTC</p>
-      <form method="post" action="/admin/enrollment" class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <form method="post" action="<?= e(url('/admin/enrollment')) ?>" class="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <input type="hidden" name="userId" value="<?= (int) $en['id'] ?>">
         <fieldset class="text-sm">
@@ -188,7 +188,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
       <?php if ($x['status'] === 'CHALLENGE_ACTIVE'): ?>
       <p class="mt-2 text-sm font-semibold" data-microdeposit-amounts>Share with the customer: <?= e(\Fmb\Money::format((int) $x['microdeposit_amount1'])) ?> and <?= e(\Fmb\Money::format((int) $x['microdeposit_amount2'])) ?></p>
       <?php endif; ?>
-      <form method="post" action="/admin/external" class="mt-3 flex flex-wrap gap-3">
+      <form method="post" action="<?= e(url('/admin/external')) ?>" class="mt-3 flex flex-wrap gap-3">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <input type="hidden" name="externalAccountId" value="<?= (int) $x['id'] ?>">
         <?php if ($x['status'] === 'PENDING_APPROVAL'): ?>
@@ -210,7 +210,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
     <article class="mb-4 rounded bg-white p-4 shadow-panel" data-application-admin="<?= (int) $app['id'] ?>">
       <h3 class="font-semibold"><?= e($app['first_name'] . ' ' . $app['last_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($app['email']) ?></span></h3>
       <p class="text-sm"><?= e($product['name'] ?? $app['product_code']) ?><?php if (!empty($app['nickname'])): ?> · <?= e($app['nickname']) ?><?php endif; ?></p>
-      <form method="post" action="/admin/products" class="mt-3 flex flex-wrap items-end gap-3">
+      <form method="post" action="<?= e(url('/admin/products')) ?>" class="mt-3 flex flex-wrap items-end gap-3">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <input type="hidden" name="applicationId" value="<?= (int) $app['id'] ?>">
         <?php if (($product['kind'] ?? '') !== 'DEBIT_CARD'): ?>
@@ -246,7 +246,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
               <td class="px-3 py-2"><?= (int) $c['history_rows'] ?></td>
               <td class="px-3 py-2"><span class="rounded border px-1.5 py-0.5 text-xs font-bold uppercase <?= $paused ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900' ?>"><?= $paused ? 'Paused' : 'Running' ?></span></td>
               <td class="px-3 py-2 text-right">
-                <form method="post" action="/admin/customers/history">
+                <form method="post" action="<?= e(url('/admin/customers/history')) ?>">
                   <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
                   <input type="hidden" name="userId" value="<?= (int) $c['id'] ?>">
                   <input type="hidden" name="paused" value="<?= $paused ? 'no' : 'yes' ?>">

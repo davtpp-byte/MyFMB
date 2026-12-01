@@ -14,7 +14,7 @@ $typeLabel = static fn (string $t): string => ucfirst(strtolower(str_replace('_'
 <?php if (count($accounts) < 2): ?>
   <p class="rounded bg-white p-4 text-sm shadow-panel">You need at least two active accounts to make a transfer.</p>
 <?php else: ?>
-  <form method="post" action="/transfers" class="space-y-3 rounded bg-white p-4 shadow-panel" data-transfer-form>
+  <form method="post" action="<?= e(url('/transfers')) ?>" class="space-y-3 rounded bg-white p-4 shadow-panel" data-transfer-form>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="block text-sm font-semibold">From

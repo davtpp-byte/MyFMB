@@ -2,7 +2,7 @@
 /** @var array $account @var string $period @var array $rows @var int $opening @var int $credits @var int $debits @var int $closing @var bool $simulated */
 use Fmb\Money;
 ?>
-<p class="mb-2 text-sm"><a class="bank-link" href="/statements">← All statements</a></p>
+<p class="mb-2 text-sm"><a class="bank-link" href="<?= e(url('/statements')) ?>">← All statements</a></p>
 <div role="note" data-simulated-statement class="mb-4 rounded border-2 border-amber-500 bg-amber-100 px-3 py-2 text-sm font-bold text-amber-950">
   SIMULATED STATEMENT — FICTIONAL DATA. This is not a real bank statement.<?php if ($simulated): ?> It includes generated demo activity marked Simulated below.<?php endif; ?>
 </div>

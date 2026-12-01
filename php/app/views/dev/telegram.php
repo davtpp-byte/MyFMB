@@ -17,7 +17,7 @@
       <li class="rounded bg-white p-3 shadow-panel" data-sim-row="<?= e($r['id']) ?>" data-sim-status="<?= e($r['status']) ?>">
         <?= e(ucfirst(strtolower(str_replace('_', ' ', (string) $r['kind'])))) ?> · <?= e($r['status']) ?>
         <?php if (in_array($r['kind'], ['payment', 'enrollment', 'product'], true)): ?>
-          · <a class="font-semibold text-bank-blue hover:underline" href="/dev/telegram?item=<?= e($r['id']) ?>">Open in simulator</a>
+          · <a class="font-semibold text-bank-blue hover:underline" href="<?= e(url('/dev/telegram?item=' . ($r['id']))) ?>">Open in simulator</a>
         <?php endif; ?>
       </li>
     <?php endforeach; ?>
@@ -34,7 +34,7 @@
           <div class="flex flex-wrap gap-2">
             <?php foreach ($row as $button): ?>
               <?php if (isset($button['callback_data'])): ?>
-                <form method="post" action="/dev/telegram/press">
+                <form method="post" action="<?= e(url('/dev/telegram/press')) ?>">
                   <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
                   <input type="hidden" name="callback" value="<?= e($button['callback_data']) ?>">
                   <button class="rounded border border-bank-blue px-3 py-1 text-sm font-semibold text-bank-blue hover:bg-blue-50" data-sim-button><?= e($button['text']) ?> (simulated)</button>
@@ -60,7 +60,7 @@
           <div class="flex flex-wrap gap-2">
             <?php foreach ($row as $button): ?>
               <?php if (isset($button['callback_data'])): ?>
-                <form method="post" action="/dev/telegram/press">
+                <form method="post" action="<?= e(url('/dev/telegram/press')) ?>">
                   <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
                   <input type="hidden" name="callback" value="<?= e($button['callback_data']) ?>">
                   <button class="rounded border border-bank-blue px-3 py-1 text-sm font-semibold text-bank-blue hover:bg-blue-50"><?= e($button['text']) ?> (simulated)</button>

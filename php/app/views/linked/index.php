@@ -21,7 +21,7 @@ $verified = array_values(array_filter($externals, static fn (array $x): bool => 
 
 <section aria-labelledby="add-heading" class="mb-8">
   <h2 id="add-heading" class="mb-2 text-xl font-bold text-bank-navy">Add an external account</h2>
-  <form method="post" action="/linked-accounts" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-link-form>
+  <form method="post" action="<?= e(url('/linked-accounts')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-link-form>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <label class="text-sm font-semibold">Bank or credit union
       <input name="institutionName" required minlength="2" maxlength="80" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -56,7 +56,7 @@ $verified = array_values(array_filter($externals, static fn (array $x): bool => 
       <h3 class="font-semibold"><?= e($x['nickname']) ?> <span class="text-sm font-normal text-gray-600"><?= e($x['institution_name']) ?> · <?= e(ucfirst(strtolower((string) $x['account_type']))) ?> · •••• <?= e($x['account_mask']) ?></span></h3>
       <p class="mt-1 text-xs font-bold uppercase text-gray-700"><?= e($statusText((string) $x['status'])) ?></p>
       <?php if ($x['status'] === 'CHALLENGE_ACTIVE'): ?>
-        <form method="post" action="/linked-accounts/<?= (int) $x['id'] ?>/verify" class="mt-3 flex flex-wrap items-end gap-3" data-verify-form>
+        <form method="post" action="<?= e(url('/linked-accounts/' . ((int) $x['id']) . '/verify')) ?>" class="mt-3 flex flex-wrap items-end gap-3" data-verify-form>
           <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
           <label class="text-sm font-semibold">First amount
             <input name="amount1" required inputmode="decimal" autocomplete="off" placeholder="0.07" class="mt-1 rounded border border-bank-line px-3 py-2">
@@ -79,7 +79,7 @@ $verified = array_values(array_filter($externals, static fn (array $x): bool => 
   <?php elseif ($accounts === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">You have no active account to withdraw from.</p>
   <?php else: ?>
-    <form method="post" action="/linked-accounts/withdraw" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-withdraw-form>
+    <form method="post" action="<?= e(url('/linked-accounts/withdraw')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-withdraw-form>
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <label class="text-sm font-semibold">From
         <select name="accountId" class="mt-1 w-full rounded border border-bank-line px-3 py-2">

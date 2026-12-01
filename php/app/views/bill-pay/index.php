@@ -18,7 +18,7 @@ $categoryLabel = static fn (string $c): string => ucfirst(strtolower(str_replace
   <?php elseif ($accounts === []): ?>
     <p class="mb-3 rounded bg-white p-4 text-sm shadow-panel">You have no active account to pay from.</p>
   <?php else: ?>
-    <form method="post" action="/bill-pay" class="space-y-3 rounded bg-white p-4 shadow-panel" data-bill-form>
+    <form method="post" action="<?= e(url('/bill-pay')) ?>" class="space-y-3 rounded bg-white p-4 shadow-panel" data-bill-form>
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="block text-sm font-semibold">Biller
@@ -60,7 +60,7 @@ $categoryLabel = static fn (string $c): string => ucfirst(strtolower(str_replace
 
 <section aria-labelledby="payees-heading" class="mb-8">
   <h2 id="payees-heading" class="mb-2 text-xl font-bold text-bank-navy">Saved billers</h2>
-  <form method="post" action="/bill-pay/payees" class="mb-4 grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-payee-form>
+  <form method="post" action="<?= e(url('/bill-pay/payees')) ?>" class="mb-4 grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-payee-form>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <label class="block text-sm font-semibold">Biller name
       <input name="name" required minlength="2" maxlength="120" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">

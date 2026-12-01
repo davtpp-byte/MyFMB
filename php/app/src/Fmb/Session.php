@@ -9,11 +9,12 @@ namespace Fmb;
  * - A new token is issued on every sign-in (session-ID regeneration), and the old row is deleted.
  * - Idle timeout 10 minutes (as in the original app) and an absolute lifetime of 12 hours.
  * - Cookies are HttpOnly, SameSite=Lax, and Secure when served over HTTPS (FMB_COOKIE_SECURE).
+ * - Names are specific to this application and the path is the application folder (FMB_BASE_PATH).
  */
 final class Session
 {
-    public const COOKIE = 'fmb_session';
-    public const ANON_CSRF_COOKIE = 'fmb_csrf';
+    public const COOKIE = 'fmb_bank_session';
+    public const ANON_CSRF_COOKIE = 'fmb_bank_csrf';
     public const IDLE_SECONDS = 600;
     public const ABSOLUTE_SECONDS = 43200;
 
@@ -99,7 +100,7 @@ final class Session
     {
         setcookie($name, $value, [
             'expires' => $ttl > 0 ? time() + $ttl : time() - 3600,
-            'path' => '/',
+            'path' => Http::cookiePath(),
             'secure' => Env::bool('FMB_COOKIE_SECURE', true),
             'httponly' => true,
             'samesite' => 'Lax',

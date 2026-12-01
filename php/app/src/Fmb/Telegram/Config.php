@@ -87,6 +87,11 @@ final class Config
                 $problems[] = 'admin-identity-not-numeric';
             }
         }
+        // APP_BASE_URL is the site origin only. The application folder belongs in FMB_BASE_PATH.
+        $appPath = parse_url((string) Env::get('APP_BASE_URL', ''), PHP_URL_PATH);
+        if (is_string($appPath) && $appPath !== '' && $appPath !== '/') {
+            $problems[] = 'base-url-has-path';
+        }
         return $problems;
     }
 
@@ -129,8 +134,8 @@ final class Config
     /** Dashboard links are built only from configuration, never from request headers. */
     public static function dashboardUrl(string $view = 'approvals'): string
     {
-        $base = rtrim((string) Env::get('APP_BASE_URL', 'http://localhost'), '/');
-        return $base . '/admin?view=' . rawurlencode($view);
+        $origin = rtrim((string) Env::get('APP_BASE_URL', 'http://localhost'), '/');
+        return $origin . \Fmb\Http::url('/admin') . '?view=' . rawurlencode($view);
     }
 
     /** The webhook secret header must match exactly, and the configured secret must be at least 32 characters. */

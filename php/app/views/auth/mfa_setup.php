@@ -13,7 +13,7 @@
     <div role="alert" class="mb-4 rounded border border-bank-red bg-red-50 px-3 py-2 text-sm text-bank-redDark"><?= e($error) ?></div>
   <?php endif; ?>
 
-  <form method="post" action="/mfa/setup" class="space-y-4">
+  <form method="post" action="<?= e(url('/mfa/setup')) ?>" class="space-y-4">
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <label class="block text-sm font-semibold">Six-digit code
       <input name="code" inputmode="numeric" pattern="[0-9 ]{6,8}" maxlength="8" required autocomplete="one-time-code"

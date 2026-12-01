@@ -2,7 +2,7 @@
 /** @var array $account @var array $transactions @var array $statusLabels */
 use Fmb\Money;
 ?>
-<p class="mb-2 text-sm"><a class="bank-link" href="/dashboard">← Accounts</a></p>
+<p class="mb-2 text-sm"><a class="bank-link" href="<?= e(url('/dashboard')) ?>">← Accounts</a></p>
 <h1 class="text-2xl font-bold text-bank-navy"><?= e($account['name']) ?></h1>
 <p class="mb-5 text-sm text-gray-600">•••• <?= e(substr((string) $account['account_number'], -4)) ?> · <?= e(str_replace('_', ' ', $account['type'])) ?></p>
 

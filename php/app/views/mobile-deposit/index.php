@@ -14,7 +14,7 @@ use Fmb\MobileDeposit;
 <?php if ($accounts === []): ?>
   <p class="rounded bg-white p-4 text-sm shadow-panel">No active accounts are available for deposit.</p>
 <?php else: ?>
-  <form method="post" action="/mobile-deposit" class="grid max-w-xl gap-3 rounded bg-white p-4 shadow-panel" data-deposit-form>
+  <form method="post" action="<?= e(url('/mobile-deposit')) ?>" class="grid max-w-xl gap-3 rounded bg-white p-4 shadow-panel" data-deposit-form>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <label class="text-sm font-semibold">Deposit into
       <select name="accountId" class="mt-1 w-full rounded border border-bank-line px-3 py-2">

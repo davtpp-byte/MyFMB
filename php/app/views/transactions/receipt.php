@@ -6,7 +6,7 @@ $title = 'Transaction receipt';
 $masked = '•••• ' . substr((string) $txn['account_number'], -4);
 $when = substr((string) ($txn['posted_at'] ?: $txn['created_at']), 0, 16);
 ?>
-<p class="mb-3 text-sm"><a class="bank-link" href="/transactions">← Back to transactions</a></p>
+<p class="mb-3 text-sm"><a class="bank-link" href="<?= e(url('/transactions')) ?>">← Back to transactions</a></p>
 <article class="rounded bg-white p-6 shadow-panel" data-receipt-page>
   <?php if (!empty($txn['is_history'])): ?>
     <p class="mb-4 rounded border border-amber-400 bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950" data-simulated-receipt>Simulated: this is generated, fictional demo activity and is not a real payment.</p>

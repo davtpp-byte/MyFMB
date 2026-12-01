@@ -15,6 +15,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, 'out');
 fs.mkdirSync(out, { recursive: true });
 const BASE = process.env.FMB_BASE_URL || 'http://127.0.0.1:8080';
+// The application folder: '/fmb.com' when served from a subfolder, '' at the domain root. Selectors use it.
+const APP = new URL(BASE).pathname.replace(/\/+$/, '');
+const sel = (s) => s.replace('action="/', `action="${APP}/`);
 const ADMIN = { email: 'ops@example.test', password: process.env.FMB_E2E_ADMIN_PASSWORD || 'Long-enough-password-1' };
 const seed = JSON.parse(fs.readFileSync(path.join(out, 'seed.json'), 'utf8'));
 const CUSTOMER_PASSWORD = seed.password;
@@ -137,7 +140,7 @@ async function signIn(identifier, password) {
   await go('/login');
   await page.type('input[name=identifier]', identifier);
   await page.type('input[name=password]', password);
-  await submitAndWait('form[action="/login"] button');
+  await submitAndWait(sel('form[action="/login"] button'));
 }
 /** First sign-in: enrol the authenticator from the setup key shown on the page, then confirm a code. */
 /** Last authenticator secret and the 30-second step its code was used at, per enrolled customer (latest wins). */
@@ -147,8 +150,8 @@ async function enrolAuthenticator() {
   const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
   lastTotp = { secret: base32Decode(secret), step: Math.floor(Date.now() / 30000) };
   const code = totpAt(base32Decode(secret), Date.now() / 1000);
-  await page.type('form[action="/mfa/setup"] input[name=code]', code);
-  await submitAndWait('form[action="/mfa/setup"] button');
+  await page.type(sel('form[action="/mfa/setup"] input[name=code]'), code);
+  await submitAndWait(sel('form[action="/mfa/setup"] button'));
 }
 /** A code for a 30-second step later than the last one used, waiting for the window to roll over if needed. */
 async function freshTotp() {
@@ -256,10 +259,10 @@ try {
     await go('/admin');
     const rowSel = `tr[data-customer="${ids.include}"]`;
     const before = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="${APP}/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history paused for this customer.', 'pause notice');
     expect((await page.$eval(rowSel, (tr) => tr.textContent)).includes('Paused'), 'row shows Paused');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="${APP}/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history resumed for this customer.', 'resume notice');
     const after = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
     expect(before === after, 'pausing does not delete or add fictional rows');
@@ -433,7 +436,7 @@ try {
   await step('Real-life mode: approval schedules the bill, balances wait, admin credit still posts at once', async () => {
     page = adminPage;
     await go('/admin');
-    await page.click('form[action="/admin/mode"] button');
+    await page.click(sel('form[action="/admin/mode"] button'));
     await page.waitForNavigation({ waitUntil: 'load' });
     await go('/admin');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'REAL_LIFE', 'switched to Real-life mode');
@@ -462,7 +465,7 @@ try {
   await step('the approved schedule is still waiting after switching back to Normal mode', async () => {
     page = adminPage;
     await go('/admin');
-    await page.click('form[action="/admin/mode"] button');
+    await page.click(sel('form[action="/admin/mode"] button'));
     await page.waitForNavigation({ waitUntil: 'load' });
     await go('/admin');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
@@ -514,7 +517,8 @@ try {
     expect(links.length === 2, `expected September 2026 statements for two accounts, found ${links.length}`);
     const hrefs = await Promise.all(links.map((l) => l.evaluate((a) => a.getAttribute('href'))));
     for (const href of hrefs) {
-      await go(href);
+      // Links on the page already carry the application folder: resolve them, do not add the folder again.
+      await page.goto(new URL(href, BASE).href, { waitUntil: 'load' });
       expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
       const name = await page.$eval('h1', (h) => h.textContent.trim());
       const account = name.includes('Everyday Checking') ? 'CHECKING' : name.includes('High-Yield Savings') ? 'SAVINGS' : null;
@@ -856,6 +860,19 @@ try {
     await go('/dev/telegram');
     expect(await page.$('[data-simulator-banner]'), 'simulator banner');
     expect((await page.$$('[data-sim-row]')).length >= 1, 'simulator lists notifications');
+  });
+
+  await step('signing out removes the session cookie and the folder asks for sign-in again', async () => {
+    page = adminPage;
+    const cookie = (await page.cookies()).find((c) => c.name === 'fmb_bank_session');
+    expect(cookie, 'session cookie is named fmb_bank_session');
+    expect(cookie.path === (APP || '') + '/', `session cookie path must be the folder, got ${cookie.path}`);
+    expect(!(await page.cookies()).some((c) => c.name === 'fmb_session'), 'no cookie uses the old generic name');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`form[action="${APP}/logout"] button`)]);
+    expect(page.url().endsWith(APP + '/login'), `after sign-out expected sign-in, got ${page.url()}`);
+    const after = await page.goto(BASE + '/admin', { waitUntil: 'load' });
+    expect(page.url().endsWith(APP + '/login'), `protected page must need sign-in, got ${page.url()}`);
+    expect(after.status() === 200, 'sign-in page loads');
   });
 
   const rejectCtx = await newCustomerPage();

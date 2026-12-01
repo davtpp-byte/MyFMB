@@ -1,8 +1,12 @@
 #!/bin/bash
-# Builds the cPanel upload folder from a git COMMIT (committed files only; working-tree edits are never included).
-#   bash php/tools/build-release.sh [commit]        -> dist/fmb-app/  and  dist/fmb-app.tar.gz
-# Upload the CONTENTS of dist/fmb-app/ to ~/fmb-app/ on the host, then point the domain's document root at
-# ~/fmb-app/public. Nothing else is uploaded, and the repository itself is never uploaded.
+# Builds the two upload folders from a git COMMIT (committed files only; working-tree edits are never included).
+#   bash php/tools/build-release.sh [commit]
+#
+#   dist/fmb-app/  -> upload to  ~/fmb-app/              PRIVATE: application, config template, storage. Not web-reachable.
+#   dist/fmb.com/  -> upload to  ~/public_html/fmb.com/  PUBLIC:  index.php, .htaccess, assets/ only.
+#
+# Also writes dist/fmb-app.tar.gz and dist/fmb.com.tar.gz (the same folders as archives).
+# Nothing else is produced, and the repository itself is never uploaded.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 REV="${1:-HEAD}"
@@ -21,16 +25,20 @@ P="$STAGE/php"
 # and mock mode is refused in production by configuration (php/app/src/Fmb/Telegram/Config.php).
 rm -rf "$P/app/views/dev"
 
-FINAL="$OUT/fmb-app"
-rm -rf "$FINAL" "$OUT/fmb-app.tar.gz"
-mkdir -p "$FINAL/config" "$FINAL/storage"
-mv "$P/public" "$P/app" "$P/bin" "$FINAL/"
-mv "$P/config/env.example" "$P/config/.htaccess" "$FINAL/config/"
+PRIV="$OUT/fmb-app"
+PUB="$OUT/fmb.com"
+rm -rf "$PRIV" "$PUB" "$OUT/fmb-app.tar.gz" "$OUT/fmb.com.tar.gz"
+mkdir -p "$PRIV/config" "$PRIV/storage"
+mv "$P/app" "$P/bin" "$PRIV/"
+mv "$P/config/env.example" "$P/config/.htaccess" "$PRIV/config/"
 # Logs and locks live here at run time. The folder is protected even if the host ignores the parent layout.
-printf 'Require all denied\n' > "$FINAL/storage/.htaccess"
-printf 'commit=%s\nbuilt_utc=%s\nphp_required=8.3\n' "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$FINAL/RELEASE.txt"
+printf 'Require all denied\n' > "$PRIV/storage/.htaccess"
+printf 'commit=%s\nbuilt_utc=%s\nphp_min=8.2\nweb_folder=~/public_html/fmb.com\napp_folder=~/fmb-app\n' \
+  "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PRIV/RELEASE.txt"
+mv "$P/public" "$PUB"
 
-bash "$ROOT/php/tools/verify-release.sh" "$FINAL"
+bash "$ROOT/php/tools/verify-release.sh" "$PRIV" "$PUB"
 tar -C "$OUT" -czf "$OUT/fmb-app.tar.gz" fmb-app
-echo "built: $FINAL (commit $SHA)"
-echo "archive: $OUT/fmb-app.tar.gz"
+tar -C "$OUT" -czf "$OUT/fmb.com.tar.gz" fmb.com
+echo "built: $PRIV  and  $PUB (commit $SHA)"
+echo "archives: $OUT/fmb-app.tar.gz  $OUT/fmb.com.tar.gz"

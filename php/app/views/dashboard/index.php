@@ -18,7 +18,7 @@ use Fmb\Money;
         <tbody>
           <?php foreach ($accounts as $a): ?>
             <tr class="border-t border-bank-line">
-              <td class="px-3 py-2"><a class="bank-link font-semibold" href="/accounts/<?= (int) $a['id'] ?>"><?= e($a['name']) ?></a><div class="text-xs text-gray-500"><?= e(str_replace('_', ' ', $a['type'])) ?></div></td>
+              <td class="px-3 py-2"><a class="bank-link font-semibold" href="<?= e(url('/accounts/' . ((int) $a['id']))) ?>"><?= e($a['name']) ?></a><div class="text-xs text-gray-500"><?= e(str_replace('_', ' ', $a['type'])) ?></div></td>
               <td class="px-3 py-2 font-mono">•••• <?= e(substr((string) $a['account_number'], -4)) ?></td>
               <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $a['balance'])) ?></td>
               <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $a['available'])) ?></td>

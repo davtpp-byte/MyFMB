@@ -30,6 +30,16 @@ if [ -z "$mode" ]; then
     'FmbTest\TelegramConfigTest::testMockWithIncompleteSettingsIsInvalidNeverMock'
     'FmbTest\TelegramConfigTest::testProblemsNameCodesOnly'
     'FmbTest\TelegramConfigTest::testOnlyTheConfiguredAdministratorIsTrusted'
+    'FmbTest\SubpathTest::testRootInstallationHasNoPrefixAndRootCookiePath'
+    'FmbTest\SubpathTest::testSubfolderPrefixesEveryUrlAndScopesCookies'
+    'FmbTest\SubpathTest::testNestedFolderIsAccepted'
+    'FmbTest\SubpathTest::testInvalidBasePathFailsClosed'
+    'FmbTest\SubpathTest::testUrlRequiresAnApplicationPath'
+    'FmbTest\SubpathTest::testSessionCookieNamesAreApplicationSpecific'
+    'FmbTest\SubpathTest::testTelegramDashboardLinkUsesOriginPlusFolder'
+    'FmbTest\SubpathTest::testTelegramDashboardLinkAtRoot'
+    'FmbTest\SubpathTest::testAppBaseUrlWithAFolderIsReported'
+    'FmbTest\SubpathTest::testNoViewHasALiteralRootRelativeLink'
   )
 else
   required=(

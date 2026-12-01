@@ -30,7 +30,7 @@ $checking = array_values(array_filter($accounts, static fn (array $a): bool => P
         <h3 class="font-semibold"><?= e($p['name']) ?></h3>
         <p class="mt-1 text-sm text-gray-700"><?= e($p['description']) ?></p>
         <p class="mt-1 text-xs text-gray-600"><?= e($kindNote($p['kind'])) ?></p>
-        <form method="post" action="/products/apply" class="mt-3 grid gap-2" data-apply-form>
+        <form method="post" action="<?= e(url('/products/apply')) ?>" class="mt-3 grid gap-2" data-apply-form>
           <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
           <input type="hidden" name="productCode" value="<?= e($p['code']) ?>">
           <?php if ($p['kind'] === 'DEBIT_CARD'): ?>

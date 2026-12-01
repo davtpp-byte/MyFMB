@@ -16,8 +16,8 @@ use Fmb\Money;
         <?php foreach ($rows as $t): ?>
           <tr class="border-t border-bank-line">
             <td class="px-3 py-2 whitespace-nowrap"><?= e(substr((string) $t['created_at'], 0, 10)) ?></td>
-            <td class="px-3 py-2"><a class="bank-link" href="/accounts/<?= (int) $t['account_id'] ?>"><?= e($t['account_name']) ?></a></td>
-            <td class="px-3 py-2"><?= e($t['description']) ?><?php if (!empty($t['is_history'])): ?><span class="ml-1 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wide text-amber-950" title="Generated demo activity. Fictional, not a real transaction.">Simulated</span><?php endif; ?> <a class="bank-link ml-2 text-xs" href="/transactions/<?= (int) $t['id'] ?>" data-receipt>Receipt</a></td>
+            <td class="px-3 py-2"><a class="bank-link" href="<?= e(url('/accounts/' . ((int) $t['account_id']))) ?>"><?= e($t['account_name']) ?></a></td>
+            <td class="px-3 py-2"><?= e($t['description']) ?><?php if (!empty($t['is_history'])): ?><span class="ml-1 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wide text-amber-950" title="Generated demo activity. Fictional, not a real transaction.">Simulated</span><?php endif; ?> <a class="bank-link ml-2 text-xs" href="<?= e(url('/transactions/' . ((int) $t['id']))) ?>" data-receipt>Receipt</a></td>
             <td class="px-3 py-2"><?= e($statusLabels[$t['status']] ?? $t['status']) ?></td>
             <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $t['amount'], true)) ?></td>
           </tr>
