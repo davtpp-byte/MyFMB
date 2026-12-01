@@ -18,6 +18,15 @@ const ADMIN = { email: 'ops@example.test', password: process.env.FMB_E2E_ADMIN_P
 const seed = JSON.parse(fs.readFileSync(path.join(out, 'seed.json'), 'utf8'));
 const CUSTOMER_PASSWORD = seed.password;
 const ids = seed.ids;
+const [EMAIL_INCLUDE, EMAIL_NONE, EMAIL_REJECT, EMAIL_NOCHOICE] = seed.people;
+const golden = JSON.parse(fs.readFileSync(path.join(here, '..', 'fixtures', 'history-golden.json'), 'utf8'));
+/** Original TypeScript history for the include customer (identity golden.one@example.test). */
+const originalEvents = golden.history['golden.one@example.test'].events;
+/** Sum of original generated amounts for one account, for postings dated before `before` (ISO instant). */
+function originalSum(account, before) {
+  const cut = Date.parse(before);
+  return originalEvents.filter((e) => e.account === account && Date.parse(e.date) < cut).reduce((t, e) => t + e.amount, 0);
+}
 
 // ---- TOTP (RFC 6238, SHA-1, 6 digits, 30 s) -----------------------------------------------------------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -121,7 +130,7 @@ try {
   const pendingCtx = await newCustomerPage();
   page = pendingCtx;
   await step('pending customer is told the enrollment awaits approval', async () => {
-    await signIn(seed.people[0], CUSTOMER_PASSWORD);
+    await signIn(EMAIL_NONE, CUSTOMER_PASSWORD);
     await expectText('waiting for administrator approval');
   });
 
@@ -204,32 +213,37 @@ try {
   // ---- customers ----
   const includeCtx = await newCustomerPage();
   page = includeCtx;
-  await step('customer with history sees the reconciled balances and fictional labels', async () => {
-    await signIn(seed.people[0], CUSTOMER_PASSWORD);
+  await step('customer with history signs in and sees simulated balances and labels', async () => {
+    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
-    const txt = await bodyText();
-    expect(txt.includes('$245,282.75'), 'checking ending balance matches the original reconciliation ($245,282.75)');
-    expect(txt.includes('$100,000.00'), 'savings ending balance matches the original reconciliation ($100,000.00)');
-    expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
     expect(await page.$('[data-fictional-banner]'), 'fictional banner');
+    expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });
 
-  await step('customer statements are labelled simulated and reconcile', async () => {
+  await step('September 2026 statement reconciles to the original generated history', async () => {
+    // Fully inside the generated history, so later continuation (which depends on the clock) cannot change it.
     await go('/statements');
     expect(await page.$('[data-simulated-statement]'), 'statements index is labelled simulated');
-    const link = await page.$('a[href^="/statements/"]');
-    expect(link, 'at least one statement link');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), link.click()]);
-    expect(page.url().includes('/statements/'), 'statement page');
-    expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
-    const figures = await page.$$eval('[data-testid], dd', (els) => els.map((el) => el.innerText.trim()));
-    const [opening, credits, debits, closing] = await page.$$eval('dl dd', (els) => els.map((el) => el.innerText.trim()));
-    expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), `opening + credits + debits must equal closing (${figures.join(' | ')})`);
-    expect((await page.$$('[data-testid=statement-rows] tbody tr')).length > 0, 'statement lists activity');
-    expect(await hasBadge('Simulated'), 'statement rows carry a Simulated badge');
-    await page.screenshot({ path: path.join(out, 'customer-statement.png'), fullPage: true });
+    const links = await page.$$('a[href$="/2026-09"]');
+    expect(links.length === 2, `expected September 2026 statements for two accounts, found ${links.length}`);
+    const hrefs = await Promise.all(links.map((l) => l.evaluate((a) => a.getAttribute('href'))));
+    for (const href of hrefs) {
+      await go(href);
+      expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
+      const name = await page.$eval('h1', (h) => h.innerText.trim());
+      const account = name.includes('Everyday Checking') ? 'CHECKING' : name.includes('High-Yield Savings') ? 'SAVINGS' : null;
+      expect(account, `unexpected statement account: ${name}`);
+      const opening = await page.$eval('[data-testid=statement-opening]', (el) => el.innerText.trim());
+      const closing = await page.$eval('[data-testid=statement-closing]', (el) => el.innerText.trim());
+      expect(cents(opening) === originalSum(account, '2026-09-01T00:00:00Z'), `${account} opening must equal the original balance at 1 Sep 2026`);
+      expect(cents(closing) === originalSum(account, '2026-10-01T00:00:00Z'), `${account} closing must equal the original balance at 30 Sep 2026`);
+      const [, credits, debits] = await page.$$eval('dl dd', (els) => els.map((el) => el.innerText.trim()));
+      expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), 'opening + credits + debits must equal closing');
+      expect(await hasBadge('Simulated'), 'statement rows carry a Simulated badge');
+      await page.screenshot({ path: path.join(out, `statement-${account.toLowerCase()}-2026-09.png`), fullPage: true });
+    }
   });
 
   await step('customer dashboard fits a phone-width screen', async () => {
@@ -243,7 +257,7 @@ try {
   const noneCtx = await newCustomerPage();
   page = noneCtx;
   await step('customer approved with "No history" sees an empty dashboard', async () => {
-    await signIn(seed.people[1], CUSTOMER_PASSWORD);
+    await signIn(EMAIL_NONE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
     await expectText('No accounts yet.');
   });
@@ -251,14 +265,14 @@ try {
   const rejectCtx = await newCustomerPage();
   page = rejectCtx;
   await step('rejected customer is refused at sign-in', async () => {
-    await signIn(seed.people[2], CUSTOMER_PASSWORD);
+    await signIn(EMAIL_REJECT, CUSTOMER_PASSWORD);
     await expectText('This enrollment was not approved.');
   });
 
   const noChoiceCtx = await newCustomerPage();
   page = noChoiceCtx;
   await step('customer whose decision was refused is still waiting', async () => {
-    await signIn(seed.people[3], CUSTOMER_PASSWORD);
+    await signIn(EMAIL_NOCHOICE, CUSTOMER_PASSWORD);
     await expectText('waiting for administrator approval');
   });
 } finally {

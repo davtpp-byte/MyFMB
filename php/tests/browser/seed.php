@@ -29,7 +29,8 @@ if (!str_ends_with($name, '_ci')) {
 
 const PASSWORD = 'Customer-password-1';
 $people = [
-    'include' => ['pending-include@example.test', 'Ivy', 'Include'],
+    // Uses the original golden identity so its September 2026 statement can be reconciled against the TypeScript output.
+    'include' => ['golden.one@example.test', 'Ivy', 'Include'],
     'none' => ['pending-none@example.test', 'Nina', 'None'],
     'reject' => ['pending-reject@example.test', 'Rita', 'Reject'],
     'nochoice' => ['pending-nochoice@example.test', 'Noel', 'NoChoice'],
@@ -45,5 +46,5 @@ $dir = __DIR__ . '/out';
 if (!is_dir($dir)) {
     mkdir($dir, 0o750, true);
 }
-file_put_contents($dir . '/seed.json', json_encode(['ids' => $ids, 'password' => PASSWORD, 'people' => array_map(static fn ($p) => $p[0], $people)], JSON_PRETTY_PRINT));
+file_put_contents($dir . '/seed.json', json_encode(['ids' => $ids, 'password' => PASSWORD, 'people' => array_values(array_map(static fn ($p) => $p[0], $people))], JSON_PRETTY_PRINT));
 echo "seeded " . count($ids) . " pending customers\n";
