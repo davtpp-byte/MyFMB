@@ -67,13 +67,13 @@ async function step(name, fn) {
   }
 }
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
-const bodyText = () => page.evaluate(() => document.body.innerText);
+const bodyText = () => page.evaluate(() => document.body.textContent);
 async function expectText(t) {
   const txt = await bodyText();
   expect(txt.includes(t), `page should contain "${t}"`);
 }
 /** True when an element whose own text is exactly the label is on the page (a row badge, not the banner copy). */
-const hasBadge = (label) => page.$$eval('span', (els, l) => els.some((el) => el.innerText.trim() === l), label);
+const hasBadge = (label) => page.$$eval('span', (els, l) => els.some((el) => el.textContent.trim() === l), label);
 async function notice() {
   await page.waitForSelector('[role=status], [role=alert]', { timeout: 10000 });
   return page.$eval('[role=status], [role=alert]', (el) => el.textContent.trim());
@@ -165,7 +165,7 @@ try {
     await page.click(`article[data-enrollment="${ids.include}"] input[value=include]`);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.include}"] button[value=approve]`)]);
     expect((await notice()) === 'Enrollment approved. Standard history was added.', 'include notice');
-    const row = await page.$eval(`tr[data-customer="${ids.include}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()));
+    const row = await page.$eval(`tr[data-customer="${ids.include}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
     expect(Number(row[1]) === 2, `two accounts expected, row=${row}`);
     expect(Number(row[2]) > 1000, `fictional rows expected, row=${row}`);
     expect(row[3].startsWith('Running'), 'history running');
@@ -176,7 +176,7 @@ try {
     await page.click(`article[data-enrollment="${ids.none}"] input[value=none]`);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.none}"] button[value=approve]`)]);
     expect((await notice()) === 'Enrollment approved. No history was added.', 'none notice');
-    const row = await page.$eval(`tr[data-customer="${ids.none}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()));
+    const row = await page.$eval(`tr[data-customer="${ids.none}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
     expect(Number(row[1]) === 0 && Number(row[2]) === 0, `no accounts or rows expected, row=${row}`);
   });
 
@@ -191,13 +191,13 @@ try {
   await step('pausing and resuming history for a customer updates the screen', async () => {
     await go('/admin');
     const rowSel = `tr[data-customer="${ids.include}"]`;
-    const before = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].innerText.trim());
+    const before = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history paused for this customer.', 'pause notice');
-    expect((await page.$eval(rowSel, (tr) => tr.innerText)).includes('Paused'), 'row shows Paused');
+    expect((await page.$eval(rowSel, (tr) => tr.textContent)).includes('Paused'), 'row shows Paused');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history resumed for this customer.', 'resume notice');
-    const after = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].innerText.trim());
+    const after = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
     expect(before === after, 'pausing does not delete or add fictional rows');
   });
 
@@ -232,14 +232,14 @@ try {
     for (const href of hrefs) {
       await go(href);
       expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
-      const name = await page.$eval('h1', (h) => h.innerText.trim());
+      const name = await page.$eval('h1', (h) => h.textContent.trim());
       const account = name.includes('Everyday Checking') ? 'CHECKING' : name.includes('High-Yield Savings') ? 'SAVINGS' : null;
       expect(account, `unexpected statement account: ${name}`);
-      const opening = await page.$eval('[data-testid=statement-opening]', (el) => el.innerText.trim());
-      const closing = await page.$eval('[data-testid=statement-closing]', (el) => el.innerText.trim());
+      const opening = await page.$eval('[data-testid=statement-opening]', (el) => el.textContent.trim());
+      const closing = await page.$eval('[data-testid=statement-closing]', (el) => el.textContent.trim());
       expect(cents(opening) === originalSum(account, '2026-09-01T00:00:00Z'), `${account} opening must equal the original balance at 1 Sep 2026`);
       expect(cents(closing) === originalSum(account, '2026-10-01T00:00:00Z'), `${account} closing must equal the original balance at 30 Sep 2026`);
-      const [, credits, debits] = await page.$$eval('dl dd', (els) => els.map((el) => el.innerText.trim()));
+      const [, credits, debits] = await page.$$eval('dl dd', (els) => els.map((el) => el.textContent.trim()));
       expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), 'opening + credits + debits must equal closing');
       expect(await hasBadge('Simulated'), 'statement rows carry a Simulated badge');
       await page.screenshot({ path: path.join(out, `statement-${account.toLowerCase()}-2026-09.png`), fullPage: true });
