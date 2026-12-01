@@ -116,6 +116,9 @@ jobs:
           <VirtualHost *:8080>
             DocumentRoot ${WEBROOT}
             SetEnv FMB_ENV_FILE /tmp/fmb-ci.env
+            <Directory /tmp/fmb-site>
+              Require all granted
+            </Directory>
             <Directory ${WEBROOT}>
               AllowOverride All
               Require all granted
