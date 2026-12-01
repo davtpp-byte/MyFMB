@@ -54,9 +54,9 @@ The full integration job (including all payment tests) passed in CI run `4662795
 | Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard and customer transactions (approved credit shown, declined credit shown as Declined; transfer legs shown). Account detail not browser-tested. |
 | Transfers between own accounts | Verified in CI at `06dfa4a` | `TransfersTest` (6 cases: both legs, immediate posting, insufficient, held funds, ownership, amounts); browser: transfer and overdraft refusal. Port of `transferAction`. |
 | Bill pay: saved billers, payment awaiting approval, Normal and Real-life posting | Verified in CI at `06dfa4a` | `BillPayTest` (9 cases); browser: biller saved, two payments, Normal approval posts, Real-life approval schedules, schedule kept after switching to Normal. Port of `addBillPayeeAction` / `billPayAction`. Posting day comes from the admin approval, as in the queue; the customer-chosen date is stored only. |
-| Cards: freeze and unfreeze, daily limit | Written, not yet verified in CI | `ServicesTest` (cards: freeze and unfreeze, ownership, closed and unknown cards, limit validation); browser: freeze, unfreeze, zero limit refused, limit saved (`flows.mjs`). Port of the card actions in `actions.ts`. Card issuing is not implemented. |
-| Settings: profile, Username / User ID, passcode change | Written, not yet verified in CI | `ServicesTest` (profile blanks and phone, passcode needs current passcode and authenticator code, five wrong codes lock for 15 minutes, Username / User ID rules and one-time claim); browser: `@` refused, username claimed, wrong code refused, passcode changed. |
-| Transaction receipts | Written, not yet verified in CI | Receipt page reached from the transactions list (`transactions/receipt.php`); browser: receipt opens with amount and reference. Simulated history rows are labelled as simulated. |
+| Cards: freeze and unfreeze, daily limit | Verified in CI at `d0b781c` | `ServicesTest` (cards: freeze and unfreeze, ownership, closed and unknown cards, limit validation); browser: freeze, unfreeze, zero limit refused, limit saved (`flows.mjs`). Port of the card actions in `actions.ts`. Card issuing is not implemented. |
+| Settings: profile, Username / User ID, passcode change | Verified in CI at `d0b781c` | `ServicesTest` (profile blanks and phone, passcode needs current passcode and authenticator code, five wrong codes lock for 15 minutes, Username / User ID rules and one-time claim); browser: `@` refused, username claimed, wrong code refused, passcode changed. |
+| Transaction receipts | Verified in CI at `d0b781c` | Receipt page reached from the transactions list (`transactions/receipt.php`); browser: receipt opens with amount and reference. Simulated history rows are labelled as simulated. |
 | Customer-facing product applications | Not started |
 
 ## 4. Microdeposit workflow (priority 4)
@@ -77,7 +77,7 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 ## Known gaps (as of this checklist)
 
-- Not started: card issuing, mobile deposit, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, history backfill script. Done: admin credits and bulk review, transfers, bill pay. Written and awaiting CI: cards (freeze, limit), settings, receipts. There is no admin debit in the original app; none was added.
+- Not started: card issuing, mobile deposit, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, history backfill script. Done: admin credits and bulk review, transfers, bill pay. There is no admin debit in the original app; none was added.
 - Statement reconciliation is verified in the browser for September 2026 only. Statement views have no integration test of their own.
 - The DB-backed and browser tests run only in CI; this sandbox has no MariaDB.
 - Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`. Redirects: `Http::safePath` now keeps one `#fragment` and rejects `//host` targets (both were bugs found by the new flows).
