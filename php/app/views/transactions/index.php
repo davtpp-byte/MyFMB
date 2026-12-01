@@ -1,0 +1,28 @@
+<?php
+/** @var array $rows @var array $statusLabels */
+use Fmb\Money;
+?>
+<h1 class="mb-1 text-2xl font-bold text-bank-navy">Transactions</h1>
+<p class="mb-5 text-sm text-gray-600">Most recent 200 items across your accounts. Pending items await review; Processing items are approved and post on their scheduled date.</p>
+<?php if ($rows === []): ?>
+  <p class="rounded bg-white p-4 text-sm shadow-panel">No transactions yet.</p>
+<?php else: ?>
+  <div class="overflow-x-auto rounded bg-white shadow-panel">
+    <table class="w-full min-w-[560px] text-sm">
+      <thead class="bg-bank-sand text-left text-xs uppercase tracking-wide text-bank-navy">
+        <tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">Account</th><th class="px-3 py-2">Description</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Amount</th></tr>
+      </thead>
+      <tbody>
+        <?php foreach ($rows as $t): ?>
+          <tr class="border-t border-bank-line">
+            <td class="px-3 py-2 whitespace-nowrap"><?= e(substr((string) $t['created_at'], 0, 10)) ?></td>
+            <td class="px-3 py-2"><a class="bank-link" href="/accounts/<?= (int) $t['account_id'] ?>"><?= e($t['account_name']) ?></a></td>
+            <td class="px-3 py-2"><?= e($t['description']) ?></td>
+            <td class="px-3 py-2"><?= e($statusLabels[$t['status']] ?? $t['status']) ?></td>
+            <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $t['amount'], true)) ?></td>
+          </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+<?php endif; ?>

@@ -18,3 +18,14 @@ prisma/local-preview.db*
 *.tsbuildinfo
 node_modules/
 .next/
+
+# PHP migration: local configuration, runtime state and logs must never be committed
+php/config/.env
+php/config/.env.*
+!php/config/env.example
+php/storage/*
+!php/storage/.gitignore
+!php/storage/.htaccess
+!php/storage/.gitkeep
+php/vendor/
+*.sqlite-journal

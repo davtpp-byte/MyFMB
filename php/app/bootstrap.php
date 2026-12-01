@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * Application bootstrap. Loaded by public/index.php and bin/*.php.
+ * Nothing in this tree is web-accessible when the host's document root is public/ only.
+ */
+
+const FMB_APP_ROOT = __DIR__;
+
+spl_autoload_register(static function (string $class): void {
+    if (!str_starts_with($class, 'Fmb\\')) {
+        return;
+    }
+    $file = __DIR__ . '/src/' . str_replace('\\', '/', $class) . '.php';
+    if (is_file($file)) {
+        require $file;
+    }
+});
+
+date_default_timezone_set('UTC');
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
+
+require __DIR__ . '/src/Fmb/Env.php';
+require __DIR__ . '/src/Fmb/Money.php';
+require __DIR__ . '/src/Fmb/Logger.php';
+require __DIR__ . '/src/Fmb/Http.php';
+require __DIR__ . '/src/Fmb/View.php';
+
+$envFile = getenv('FMB_ENV_FILE') ?: (dirname(__DIR__) . '/config/.env');
+\Fmb\Env::load($envFile);
+
+/** HTML-escape a value for output. Global so templates can call e() directly. */
+if (!function_exists('e')) {
+    function e(mixed $value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
+
+set_exception_handler(static function (Throwable $e): void {
+    \Fmb\Logger::error('unhandled exception', ['class' => get_class($e), 'file' => basename($e->getFile()), 'line' => $e->getLine()]);
+    if (!headers_sent()) {
+        \Fmb\Http::abort(500);
+    }
+    echo 'Something went wrong.';
+});

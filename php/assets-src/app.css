@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
+body { @apply bg-white font-sans text-[14px] leading-[1.5] text-bank-ink antialiased; overflow-x: hidden; }
+
+/* Prevent iOS Safari auto-zoom on focus: inputs must be >=16px on small screens */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+a.bank-link { @apply text-bank-link underline decoration-1 underline-offset-2 hover:text-bank-blueDark hover:decoration-2; }
+::selection { @apply bg-bank-sand text-bank-navy; }
+input, select, textarea, button { border-radius: 3px; }

@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+
+use Fmb\Controllers\AdminController;
+use Fmb\Controllers\AuthController;
+use Fmb\Controllers\DashboardController;
+use Fmb\Router;
+
+/**
+ * Every route is explicit. There are no install, seed, migration, worker or debug endpoints
+ * reachable over HTTP. Administrative and posting jobs run only from the CLI (bin/).
+ */
+$router = new Router();
+
+$router->add('GET', '/', static function (): void {
+    \Fmb\Http::redirect(\Fmb\Guard::user() !== null ? '/dashboard' : '/login');
+});
+$router->add('GET', '/login', [AuthController::class, 'loginForm']);
+$router->add('POST', '/login', [AuthController::class, 'login']);
+$router->add('GET', '/mfa/setup', [AuthController::class, 'mfaSetupForm']);
+$router->add('POST', '/mfa/setup', [AuthController::class, 'mfaSetup']);
+$router->add('GET', '/mfa/verify', [AuthController::class, 'mfaVerifyForm']);
+$router->add('POST', '/mfa/verify', [AuthController::class, 'mfaVerify']);
+$router->add('POST', '/logout', [AuthController::class, 'logout']);
+
+$router->add('GET', '/dashboard', [DashboardController::class, 'dashboard']);
+$router->add('GET', '/accounts/{id}', [DashboardController::class, 'accountDetail']);
+$router->add('GET', '/transactions', [DashboardController::class, 'transactions']);
+
+$router->add('GET', '/admin', [AdminController::class, 'queue']);
+$router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);
+$router->add('POST', '/admin/payments/review', [AdminController::class, 'review']);
+
+return $router;

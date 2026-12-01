@@ -1,0 +1,36 @@
+# FMB public document root (Apache 2.4, cPanel MultiPHP).
+# Requires mod_rewrite (enabled on cPanel by default). Only real files under this folder are served directly;
+# every other request, including deep links such as /accounts/12 or /admin after a browser refresh,
+# is routed to index.php.
+
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Optional HTTPS enforcement (uncomment after SSL/TLS is installed in cPanel):
+  # RewriteCond %{HTTPS} off
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Never serve dotfiles or source/config-like files from the document root.
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteRule (^|/)\. - [F,L]
+  RewriteRule \.(sql|env|log|md|ini|lock|bak|orig)$ - [F,L]
+
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+# Static assets: long cache, immutable file names are not required because deploys replace the CSS.
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 1 hour"
+  ExpiresByType image/svg+xml "access plus 1 week"
+  ExpiresByType image/jpeg "access plus 1 week"
+</IfModule>
