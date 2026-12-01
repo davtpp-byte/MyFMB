@@ -29,7 +29,8 @@ require __DIR__ . '/src/Fmb/Logger.php';
 require __DIR__ . '/src/Fmb/Http.php';
 require __DIR__ . '/src/Fmb/View.php';
 
-$envFile = getenv('FMB_ENV_FILE') ?: (dirname(__DIR__) . '/config/.env');
+// SetEnv values are visible in $_SERVER under mod_php even where getenv() is not populated.
+$envFile = getenv('FMB_ENV_FILE') ?: (($_SERVER['FMB_ENV_FILE'] ?? '') ?: (dirname(__DIR__) . '/config/.env'));
 \Fmb\Env::load($envFile);
 
 /** HTML-escape a value for output. Global so templates can call e() directly. */

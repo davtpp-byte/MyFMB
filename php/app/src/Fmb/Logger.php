@@ -25,7 +25,12 @@ final class Logger
     {
         $dir = Env::get('FMB_LOG_DIR', dirname(__DIR__, 3) . '/storage/logs');
         if (!is_dir($dir) && !@mkdir($dir, 0o750, true) && !is_dir($dir)) {
-            error_log("[fmb] {$level}: {$message}");
+            // Fallback when the log directory is unavailable. Context is already redacted by key name.
+            $detail = [];
+            foreach ($context as $k => $v) {
+                $detail[] = $k . '=' . (preg_match(self::SECRET_KEY, (string) $k) ? '[redacted]' : (is_scalar($v) || $v === null ? (string) $v : gettype($v)));
+            }
+            error_log("[fmb] {$level}: {$message}" . ($detail !== [] ? ' ' . implode(' ', $detail) : ''));
             return;
         }
         $safe = [];
