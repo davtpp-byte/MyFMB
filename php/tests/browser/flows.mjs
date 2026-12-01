@@ -88,7 +88,8 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 const ROOT = path.resolve(here, '..', '..', '..');
 /** Ledger state from the CI-only helper (real database values, not screen text). */
 function ledger(args) {
-  return JSON.parse(execFileSync('php', ['php/tests/browser/ledger.php', ...args], { cwd: ROOT, env: process.env, encoding: 'utf8' }));
+  // ledger.php refuses unless FMB_E2E_SEED=1 and the database name ends in _ci (CI fixtures only).
+  return JSON.parse(execFileSync('php', ['php/tests/browser/ledger.php', ...args], { cwd: ROOT, env: { ...process.env, FMB_E2E_SEED: '1' }, encoding: 'utf8' }));
 }
 /** Runs the cron command itself, so the notifications come from bin/worker.php exactly as in production. */
 function runWorker() {
