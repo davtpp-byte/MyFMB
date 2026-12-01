@@ -38,6 +38,25 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
   <p class="rounded bg-white p-4 text-sm shadow-panel">Nothing is waiting for review.</p>
 <?php endif; ?>
 
+<?php $pendingCount = count(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL')); ?>
+<?php if ($pendingCount > 0): ?>
+  <form id="bulk-review" method="post" action="/admin/payments/bulk" class="mb-4 rounded bg-white p-4 shadow-panel" data-bulk-review>
+    <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+    <p class="mb-3 text-sm font-semibold">Select payments below, then act on all of them at once.</p>
+    <div class="flex flex-wrap items-end gap-2">
+      <?php if ($isRealLife): ?>
+        <label class="text-sm">Posting day for selected payments that need one (ET)
+          <input type="date" name="posting_date" class="mt-1 rounded border border-bank-line px-2 py-1">
+        </label>
+        <label class="text-sm">Reason for a later date
+          <input name="reason" maxlength="500" class="mt-1 rounded border border-bank-line px-2 py-1">
+        </label>
+      <?php endif; ?>
+      <button name="action" value="approve" class="rounded bg-bank-blue px-3 py-2 text-sm font-semibold text-white">Approve selected</button>
+      <button name="action" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark">Decline selected</button>
+    </div>
+  </form>
+<?php endif; ?>
 <?php foreach ($groups as $g):
     $pending = $g['status'] === 'PENDING_APPROVAL';
     $method = (string) ($g['payment_method'] ?? '');
@@ -50,7 +69,12 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
         <p class="text-sm"><?= e($g['description']) ?> · <?= e($methodLabel[$method] ?? ($method ?: 'Transfer')) ?></p>
         <p class="text-xs text-gray-500">Status: <?= $pending ? 'Pending review' : 'Processing · posts ' . e(BusinessCalendar::formatEastern(new DateTimeImmutable((string) $g['scheduled_for'], new DateTimeZone('UTC')))) ?></p>
       </div>
-      <p class="font-mono text-lg"><?= e(Money::format((int) $g['amount'], true)) ?></p>
+      <div class="flex items-center gap-3">
+        <?php if ($pending): ?>
+          <label class="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="groups[]" value="<?= e($g['group_key']) ?>" form="bulk-review"> Select</label>
+        <?php endif; ?>
+        <p class="font-mono text-lg"><?= e(Money::format((int) $g['amount'], true)) ?></p>
+      </div>
     </div>
 
     <?php if ($pending): ?>
@@ -73,6 +97,53 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
     <?php endif; ?>
   </article>
 <?php endforeach; ?>
+
+<section id="credit" aria-labelledby="credit-heading" class="mt-10">
+  <h2 id="credit-heading" class="mb-1 text-xl font-bold text-bank-navy">Record a payment to a customer</h2>
+  <p class="mb-4 text-sm text-gray-700">Record a confirmed incoming payment. It is added to the approval queue above and posts only after an administrator approves it. Bulk credits add the same amount to every approved customer's checking account.</p>
+  <?php if (($creditAccounts ?? []) === []): ?>
+    <p class="rounded bg-white p-4 text-sm shadow-panel">There are no active customer accounts to credit.</p>
+  <?php else: ?>
+    <form method="post" action="/admin/credits" class="space-y-3 rounded bg-white p-4 shadow-panel" data-credit-form>
+      <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+      <label class="block text-sm font-semibold">Recipient
+        <select name="recipient" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+          <option value="" disabled selected>Select a customer account</option>
+          <option value="ALL_CUSTOMERS">All approved customers · checking accounts (bulk)</option>
+          <?php foreach ($creditAccounts as $ca): ?>
+            <option value="<?= (int) $ca['id'] ?>"><?= e($ca['first_name'] . ' ' . $ca['last_name']) ?> — <?= e($ca['name']) ?> · <?= e(str_replace('_', ' ', (string) $ca['type'])) ?> · <?= e(substr((string) $ca['account_number'], -4)) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm font-semibold">Payment method
+          <select name="paymentMethod" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+            <option value="ACH">ACH</option>
+            <option value="WIRE">Wire</option>
+          </select>
+        </label>
+        <label class="block text-sm font-semibold">Amount (USD)
+          <input name="amount" required inputmode="decimal" placeholder="250.00" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+        </label>
+        <label class="block text-sm font-semibold">Payment from (individual or organization)
+          <input name="senderName" required minlength="2" maxlength="65" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+        </label>
+        <label class="block text-sm font-semibold">Source bank (optional)
+          <input name="sourceName" maxlength="80" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+        </label>
+        <label class="block text-sm font-semibold">Source account last four (optional)
+          <input name="sourceLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+        </label>
+        <label class="block text-sm font-semibold">Date shown in account activity
+          <input type="date" name="activityDate" value="<?= e($today) ?>" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
+        </label>
+      </div>
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required class="mt-0.5"> I confirmed these funds and details. This still needs approval.</label>
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="bulkConfirm" value="yes" class="mt-0.5"> If bulk: I confirm the same amount goes to every approved customer's checking account.</label>
+      <button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Submit for approval</button>
+    </form>
+  <?php endif; ?>
+</section>
 
 <section id="enrollments" aria-labelledby="enrollments-heading" class="mt-10">
   <h2 id="enrollments-heading" class="mb-1 text-xl font-bold text-bank-navy">Enrollments awaiting review</h2>

@@ -33,6 +33,8 @@ $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);
 $router->add('POST', '/admin/payments/review', [AdminController::class, 'review']);
 $router->add('POST', '/admin/enrollment', [AdminController::class, 'enrollment']);
+$router->add('POST', '/admin/credits', [AdminController::class, 'credit']);
+$router->add('POST', '/admin/payments/bulk', [AdminController::class, 'bulkReview']);
 $router->add('POST', '/admin/customers/history', [AdminController::class, 'historyPause']);
 
 return $router;

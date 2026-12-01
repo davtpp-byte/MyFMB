@@ -228,6 +228,74 @@ try {
     await page.setViewport({ width: 1280, height: 900 });
   });
 
+  // ---- admin credits and bulk review ----
+  async function fillCredit({ recipientText, method, amount, sender, source, last4 }) {
+    await go('/admin#credit');
+    const value = await page.$$eval('select[name=recipient] option', (opts, t) => {
+      const hit = opts.find((o) => o.textContent.includes(t));
+      return hit ? hit.value : '';
+    }, recipientText);
+    expect(value, `recipient option containing "${recipientText}"`);
+    await page.select('select[name=recipient]', value);
+    await page.select('select[name=paymentMethod]', method);
+    await page.type('input[name=amount]', amount);
+    await page.type('input[name=senderName]', sender);
+    if (source) await page.type('input[name=sourceName]', source);
+    if (last4) await page.type('input[name=sourceLast4]', last4);
+    await page.click('form[data-credit-form] input[name=confirm]');
+    return value;
+  }
+
+  await step('admin credit goes to the approval queue and posts only after approval', async () => {
+    await fillCredit({ recipientText: 'Ivy Include', method: 'ACH', amount: '250.00', sender: 'Flow Sender ACH', source: 'Example Credit Union', last4: '4321' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
+    expect((await notice()).startsWith('Payment submitted for approval'), 'credit submitted notice');
+    await go('/admin');
+    const queued = await page.$$eval('article[data-group]', (els) => els.map((el) => el.textContent));
+    expect(queued.some((t) => t.includes('Flow Sender ACH')), 'credit is in the approval queue');
+    await page.screenshot({ path: path.join(out, 'admin-credit-queued.png'), fullPage: true });
+  });
+
+  await step('bulk approval posts the selected credits together', async () => {
+    await fillCredit({ recipientText: 'Ivy Include', method: 'WIRE', amount: '75.00', sender: 'Flow Sender Wire' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
+    expect((await notice()).startsWith('Payment submitted for approval'), 'second credit submitted');
+    await go('/admin');
+    const boxes = await page.$$('article[data-group] input[name="groups[]"]');
+    const selected = [];
+    for (const box of boxes) {
+      const text = await box.evaluate((el) => el.closest('article').textContent);
+      if (text.includes('Flow Sender ACH') || text.includes('Flow Sender Wire')) {
+        await box.click();
+        selected.push(text);
+      }
+    }
+    expect(selected.length === 2, `two Flow Sender groups selected, got ${selected.length}`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('#bulk-review button[value=approve]')]);
+    expect((await notice()) === '2 payment group(s) approved.', `bulk approve notice, got "${await notice()}"`);
+    await go('/admin');
+    const after = await page.$$eval('article[data-group]', (els) => els.map((el) => el.textContent));
+    expect(!after.some((t) => t.includes('Flow Sender')), 'approved credits left the queue');
+  });
+
+  await step('bulk credit to all customers can be declined without posting anything', async () => {
+    await fillCredit({ recipientText: 'All approved customers', method: 'ACH', amount: '10.00', sender: 'Flow Sender Bulk' });
+    await page.select('select[name=recipient]', 'ALL_CUSTOMERS');
+    await page.click('form[data-credit-form] input[name=bulkConfirm]');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
+    expect((await notice()).startsWith('Payment submitted for approval'), 'bulk credit submitted');
+    await go('/admin');
+    const boxes = await page.$$('article[data-group] input[name="groups[]"]');
+    let picked = 0;
+    for (const box of boxes) {
+      const text = await box.evaluate((el) => el.closest('article').textContent);
+      if (text.includes('Flow Sender Bulk')) { await box.click(); picked++; }
+    }
+    expect(picked === 1, `one bulk group selected, got ${picked}`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('#bulk-review button[value=reject]')]);
+    expect((await notice()) === '1 payment group(s) declined.', `bulk decline notice, got "${await notice()}"`);
+  });
+
   // ---- customers ----
   const includeCtx = await newCustomerPage();
   page = includeCtx;
@@ -238,6 +306,12 @@ try {
     expect(await page.$('[data-fictional-banner]'), 'fictional banner');
     expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
+  });
+
+  await step('approved admin credit appears in the customer transactions; declined one does not', async () => {
+    await go('/transactions');
+    await expectText('Flow Sender ACH');
+    expect(!(await bodyText()).includes('Flow Sender Bulk'), 'declined bulk credit must not post');
   });
 
   await step('September 2026 statement reconciles to the original generated history', async () => {

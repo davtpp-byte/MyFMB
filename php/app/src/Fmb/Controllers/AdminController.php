@@ -5,6 +5,7 @@ namespace Fmb\Controllers;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Fmb\AdminCredits;
 use Fmb\BusinessCalendar;
 use Fmb\Db;
 use Fmb\Enrollment;
@@ -54,6 +55,12 @@ final class AdminController
                     (SELECT COUNT(*) FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = u.id AND t.is_history = 1) AS history_rows
              FROM users u WHERE u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED' ORDER BY u.created_at DESC, u.id DESC LIMIT 100"
         );
+        $creditAccounts = Db::all(
+            "SELECT a.id, a.type, a.name, a.account_number, u.first_name, u.last_name, u.email
+             FROM accounts a JOIN users u ON u.id = a.user_id
+             WHERE a.status = 'ACTIVE' AND u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED'
+             ORDER BY u.last_name, u.first_name, a.id LIMIT 500"
+        );
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
         echo View::page('Approvals — FMB', 'admin/queue', [
@@ -63,6 +70,8 @@ final class AdminController
             'mode' => $mode,
             'q' => $q,
             'earliest' => $earliest,
+            'creditAccounts' => $creditAccounts,
+            'today' => $now->format('Y-m-d'),
             'notice' => self::notice(),
         ], ['user' => $admin, 'mode' => $mode, 'admin' => true]);
     }
@@ -142,6 +151,71 @@ final class AdminController
     }
 
     /** Fixed notice codes only; no customer-supplied or exception text is reflected into the page. */
+    /** Records an administrator credit as pending approval (single account, or every approved customer's checking). */
+    public static function credit(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $recipient = (string) Http::post('recipient');
+        try {
+            $result = AdminCredits::submit($recipient, [
+                'paymentMethod' => Http::post('paymentMethod'),
+                'senderName' => Http::post('senderName'),
+                'sourceName' => Http::post('sourceName'),
+                'sourceLast4' => Http::post('sourceLast4'),
+                'amount' => Http::post('amount'),
+                'activityDate' => Http::post('activityDate'),
+                'confirm' => Http::post('confirm'),
+                'bulkConfirm' => Http::post('bulkConfirm'),
+            ], $now);
+            self::audit((int) $admin['id'], 'credit.submit', $result['reference'], 'recipients=' . $result['count']);
+            Http::redirect('/admin?notice=credit-submitted&count=' . (int) $result['count'] . '#credit');
+        } catch (PaymentException $e) {
+            Http::redirect('/admin?error=' . rawurlencode($e->codeName) . '#credit');
+        }
+    }
+
+    /**
+     * Approves or declines several pending groups at once. Each group is decided on its own, so one
+     * that cannot post (insufficient funds, already reviewed) is reported and left unchanged.
+     */
+    public static function bulkReview(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $session = Guard::session();
+        $mode = $session['admin_mode'];
+        $action = (string) Http::post('action');
+        $raw = $_POST['groups'] ?? [];
+        if (!is_array($raw) || $raw === [] || count($raw) > 100 || !in_array($action, ['approve', 'reject'], true)) {
+            Http::redirect('/admin?error=unavailable#payments');
+        }
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $ok = 0;
+        $failed = 0;
+        $seen = [];
+        foreach ($raw as $key) {
+            if (!is_string($key) || !preg_match('/^(ref|id):[A-Za-z0-9_.:-]{1,120}$/', $key) || isset($seen[$key])) {
+                $failed++;
+                continue;
+            }
+            $seen[$key] = true;
+            try {
+                if ($action === 'approve') {
+                    Payments::approve((int) $admin['id'], $key, (string) Http::post('posting_date'), (string) Http::post('reason'), $now, $mode);
+                } else {
+                    Payments::reject((int) $admin['id'], $key, $now);
+                }
+                self::audit((int) $admin['id'], 'payment.bulk.' . $action, $key, $mode);
+                $ok++;
+            } catch (PaymentException) {
+                $failed++;
+            }
+        }
+        Http::redirect('/admin?notice=bulk&action=' . $action . '&ok=' . $ok . '&failed=' . $failed . '#payments');
+    }
+
     private static function notice(): ?array
     {
         $notice = Http::query('notice');
@@ -156,6 +230,8 @@ final class AdminController
                 'history-resumed' => ['text' => 'Automatic history resumed for this customer.', 'error' => false],
                 'scheduled' => ['text' => 'Scheduled. Balances change only when the posting time arrives.', 'error' => false],
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
+                'credit-submitted' => ['text' => 'Payment submitted for approval. It posts only after an administrator approves it.', 'error' => false],
+                'bulk' => self::bulkNotice(),
                 default => null,
             };
         }
@@ -173,10 +249,26 @@ final class AdminController
                 'enrollment-history-choice' => ['text' => 'Choose whether to include standard history before approving.', 'error' => true],
                 'enrollment-history-error' => ['text' => 'The enrollment was approved, but the history could not be added. Check the logs and retry.', 'error' => true],
                 'customer-unavailable' => ['text' => 'That customer could not be found.', 'error' => true],
+                'credit-error' => ['text' => 'Check the payment details: sender 2–65 characters, a valid amount and date, and the optional source last four digits.', 'error' => true],
+                'credit-confirm' => ['text' => 'Confirm the details before submitting. Bulk credits need the second confirmation too.', 'error' => true],
+                'credit-limit' => ['text' => 'The amount is above the limit for this payment method.', 'error' => true],
                 default => ['text' => 'The payment could not be processed. No balances were changed.', 'error' => true],
             };
         }
         return null;
+    }
+
+    /** @return array{text:string,error:bool} */
+    private static function bulkNotice(): array
+    {
+        $ok = (int) Http::query('ok');
+        $failed = (int) Http::query('failed');
+        $verb = Http::query('action') === 'reject' ? 'declined' : 'approved';
+        $text = "{$ok} payment group(s) {$verb}.";
+        if ($failed > 0) {
+            $text .= " {$failed} could not be processed and were left unchanged; refresh the queue to see them.";
+        }
+        return ['text' => $text, 'error' => $ok === 0 && $failed > 0];
     }
 
     private static function audit(int $actorId, string $action, string $target, string $detail): void

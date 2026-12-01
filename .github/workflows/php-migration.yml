@@ -27,8 +27,8 @@ jobs:
       - name: Lint every PHP file
         run: |
           find php -name '*.php' -print0 | xargs -0 -n1 php -l | grep -v 'No syntax errors' && exit 1 || true
-      - name: Unit tests
-        run: php php/tests/run.php
+      - name: Unit tests (golden parity tests must run and pass)
+        run: bash php/tests/require-tests.sh
 
   integration:
     name: Integration, Apache and CLI (MariaDB 11.4)
@@ -104,7 +104,7 @@ jobs:
           ! mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT password_hash FROM users" | grep -q 'Long-enough-password-1'
 
       - name: Integration tests (real MariaDB)
-        run: php php/tests/run.php --integration
+        run: bash php/tests/require-tests.sh --integration
 
       - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
         run: |
