@@ -4,7 +4,7 @@ Status key: **Verified** = implemented and covered by a test that runs in CI (na
 **Written, unverified** = implemented, but no test has run it yet. **Partial** = some of it exists.
 **Not started**. Nothing here is "ready to host" until every required line is Verified.
 
-Last updated for branch `arena/097dfb49-myfmb` (CI green at `bda3a8c`, run `46659352144`: unit/lint, and integration including browser flows). Test commands: `php php/tests/run.php` (unit), `php/tests/require-tests.sh` (CI wrapper that fails when required tests are missing or skipped). Browser flows: `php/tests/browser/flows.mjs` (CI only).
+Last updated for branch `arena/097dfb49-myfmb` (CI green at `06dfa4a`, run `46661718206`: unit/lint, and integration including browser flows). Test commands: `php php/tests/run.php` (unit), `php/tests/require-tests.sh` (CI wrapper that fails when required tests are missing or skipped). Browser flows: `php/tests/browser/flows.mjs` (CI only).
 
 ## 1. Automatic history (priority 1)
 
@@ -51,8 +51,8 @@ The full integration job (including all payment tests) passed in CI run `4662795
 
 | Route group | Status |
 |---|---|
-| Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard and customer transactions (approved credit shown, declined credit shown as Declined). Account detail not browser-tested. |
-| Transfers, bill pay, mobile deposit, cards, settings, statements, receipts, linked accounts, products, services, receive, help | Not started |
+| Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard and customer transactions (approved credit shown, declined credit shown as Declined; transfer legs shown). Account detail not browser-tested. |
+| Transfers between own accounts | Verified in CI at `06dfa4a` | `TransfersTest` (6 cases: both legs, immediate posting, insufficient, held funds, ownership, amounts); browser: transfer and overdraft refusal. Port of `transferAction`. |
 | Customer-facing product applications | Not started |
 
 ## 4. Microdeposit workflow (priority 4)
@@ -73,7 +73,7 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 ## Known gaps (as of this checklist)
 
-- Not started: transfers, bill pay, mobile deposit, cards, settings, receipts, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, backfill script. (Admin credit forms and bulk approval are done.)
+- Not started: cards (issue/freeze), mobile deposit, settings, receipts, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, history backfill script. Done: admin credits and bulk review, transfers, bill pay. There is no admin debit in the original app; none was added.
 - Statement reconciliation is verified in the browser for September 2026 only. Statement views have no integration test of their own.
 - The DB-backed and browser tests run only in CI; this sandbox has no MariaDB.
 - Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`. Redirects: `Http::safePath` now keeps one `#fragment` and rejects `//host` targets (both were bugs found by the new flows).
