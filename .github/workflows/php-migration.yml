@@ -159,6 +159,30 @@ jobs:
           set -e
           FMB_E2E_SEED=1 php php/tests/browser/seed.php
 
+      - name: Enable the Telegram simulator for browser flows (CI only, FMB_ENVIRONMENT=test)
+        run: |
+          set -e
+          ADMIN_ID="$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT id FROM users WHERE role='ADMIN' LIMIT 1")"
+          test -n "$ADMIN_ID"
+          SECRET="$(openssl rand -hex 24)"
+          # Simulated delivery only: mock mode is allowed because FMB_ENVIRONMENT=test. Production rejects it.
+          sudo tee -a /var/www/fmb-env/fmb-ci.env >/dev/null <<EOF
+          FMB_ENVIRONMENT=test
+          TELEGRAM_MODE=mock
+          TELEGRAM_ADMIN_USER_ID=900000001
+          TELEGRAM_ADMIN_CHAT_ID=900000001
+          TELEGRAM_ADMIN_DB_USER_ID=${ADMIN_ID}
+          TELEGRAM_WEBHOOK_SECRET=${SECRET}
+          EOF
+          # Apache caches settings per process: restart so the new keys are read.
+          sudo systemctl restart apache2
+          sleep 2
+          curl -sS -o /dev/null -w 'login %{http_code}\n' http://127.0.0.1:8080/login
+          # The cron command queues notifications for the pending fixtures and records them as simulated.
+          php php/bin/worker.php
+          mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT status, COUNT(*) FROM admin_notifications GROUP BY status"
+          test "$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT COUNT(*) FROM admin_notifications WHERE status = 'MOCK_SENT'")" -ge 1
+
       - name: Install browser-flow dependencies (locked)
         working-directory: php/tests/browser
         run: npm ci --no-audit --no-fund

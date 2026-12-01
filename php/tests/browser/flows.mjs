@@ -560,6 +560,174 @@ try {
     expect((await notice()) === 'Your passcode was changed.', `passcode changed, got "${await notice()}"`);
   });
 
+  // ---- linked accounts, microdeposits, withdrawals, mobile deposit, products, cards, Telegram simulator ----
+  // Runs in the include customer's session (still signed in). Nothing here presses a simulator button,
+  // because that could change enrollments that later steps depend on.
+  page = includeCtx;
+  const EXT_NICK = 'Harbor Checking';
+  let externalId = null;
+  let amounts = [];
+
+  await step('linked accounts are labelled simulated and show no Plaid controls', async () => {
+    await go('/linked-accounts');
+    expect(await page.$('[data-simulated-verification]'), 'simulated verification banner');
+    expect(!/plaid/i.test(await bodyText()), 'no Plaid control or text may appear');
+  });
+
+  await step('customer saves an external account and it waits for administrator review', async () => {
+    await go('/linked-accounts');
+    await page.type('form[data-link-form] input[name=institutionName]', 'Harbor Credit Union');
+    await page.type('form[data-link-form] input[name=nickname]', EXT_NICK);
+    await page.select('form[data-link-form] select[name=accountType]', 'CHECKING');
+    await page.type('form[data-link-form] input[name=accountNumber]', '12345678');
+    await page.type('form[data-link-form] input[name=routingNumber]', '021000021');
+    await submitAndWait('form[data-link-form] button');
+    expect((await notice()) === 'Destination saved. An administrator will review it before verification.', `external-added, got "${await notice()}"`);
+  });
+
+  await step('administrator starts verification and sees the two amounts to share', async () => {
+    page = adminPage;
+    await go('/admin');
+    externalId = await page.$$eval('article[data-external-admin]', (els, nick) => {
+      const hit = els.find((el) => el.textContent.includes(nick));
+      return hit ? hit.getAttribute('data-external-admin') : null;
+    }, EXT_NICK);
+    expect(externalId, 'the saved account is in the administrator queue');
+    const sel = `article[data-external-admin="${externalId}"]`;
+    await submitAndWait(`${sel} button[value=issue]`);
+    expect((await notice()) === 'Verification started. Share the two amounts with the customer separately.', `challenge, got "${await notice()}"`);
+    await go('/admin');
+    const shown = await page.$eval(`article[data-external-admin="${externalId}"] [data-microdeposit-amounts]`, (el) => el.textContent);
+    amounts = [...shown.matchAll(/\$(\d+\.\d{2})/g)].map((m) => m[1]);
+    expect(amounts.length === 2, `two amounts shown, got "${shown}"`);
+  });
+
+  await step('customer is refused wrong amounts, then verifies with the shared amounts', async () => {
+    page = includeCtx;
+    await go('/linked-accounts');
+    const sel = `article[data-external="${externalId}"]`;
+    const wrong = amounts[0] === '0.01' && amounts[1] === '0.02' ? ['0.03', '0.04'] : ['0.01', '0.02'];
+    await page.type(`${sel} input[name=amount1]`, wrong[0]);
+    await page.type(`${sel} input[name=amount2]`, wrong[1]);
+    await submitAndWait(`${sel} form[data-verify-form] button`);
+    expect((await notice()).includes("didn't match"), `wrong amounts refused, got "${await notice()}"`);
+    await go('/linked-accounts');
+    await page.type(`${sel} input[name=amount1]`, amounts[0]);
+    await page.type(`${sel} input[name=amount2]`, amounts[1]);
+    await submitAndWait(`${sel} form[data-verify-form] button`);
+    expect((await notice()) === 'External account verified. You can now withdraw to it.', `verified, got "${await notice()}"`);
+  });
+
+  await step('withdrawal to the verified account waits for approval and posts only after it', async () => {
+    await go('/linked-accounts');
+    expect(await page.$('form[data-withdraw-form]'), 'withdraw form shown once verified');
+    await page.type('form[data-withdraw-form] input[name=amount]', '33.33');
+    await submitAndWait('form[data-withdraw-form] button');
+    expect((await notice()) === 'Withdrawal submitted for approval. It posts only after an administrator approves it.', `withdraw, got "${await notice()}"`);
+    page = adminPage;
+    await go('/admin');
+    const key = await page.$$eval('article[data-group]', (els) => {
+      const hit = els.filter((el) => el.textContent.includes('$33.33') && el.textContent.includes('Pending review'));
+      return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
+    });
+    expect(key, 'exactly one pending withdrawal for the administrator');
+    await submitAndWait(`article[data-group="${key}"] button[name=action][value=approve]`);
+    await go('/admin');
+    expect(!(await page.$(`article[data-group="${key}"]`)), 'approved withdrawal leaves the queue');
+  });
+
+  await step('mobile deposit says no check is captured and refuses amounts over $5,000', async () => {
+    page = includeCtx;
+    await go('/mobile-deposit');
+    expect(await page.$('[data-simulated-deposit]'), 'simulated banner');
+    expect((await bodyText()).includes('no check image is captured'), 'banner states no check image is captured');
+    await page.type('form[data-deposit-form] input[name=amount]', '5000.01');
+    await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK5001');
+    await submitAndWait('form[data-deposit-form] button');
+    expect((await notice()) === 'Enter an amount greater than $0 and up to $5,000.', `cap, got "${await notice()}"`);
+  });
+
+  await step('mobile deposit is submitted for approval; nothing is deposited on submit', async () => {
+    await go('/mobile-deposit');
+    await page.type('form[data-deposit-form] input[name=amount]', '187.45');
+    await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK1042');
+    await submitAndWait('form[data-deposit-form] button');
+    expect((await notice()) === 'Mobile deposit submitted for approval. The balance updates after an administrator approves it.', `deposit, got "${await notice()}"`);
+    page = adminPage;
+    await go('/admin');
+    const key = await page.$$eval('article[data-group]', (els) => {
+      const hit = els.filter((el) => el.textContent.includes('$187.45') && el.textContent.includes('Pending review'));
+      return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
+    });
+    expect(key, 'exactly one pending mobile deposit for the administrator');
+    await submitAndWait(`article[data-group="${key}"] button[name=action][value=approve]`);
+    await go('/admin');
+    expect(!(await page.$(`article[data-group="${key}"]`)), 'approved deposit leaves the queue');
+  });
+
+  await step('customer applies for a savings product and a debit card; both wait for review', async () => {
+    page = includeCtx;
+    await go('/products');
+    await submitAndWait('article[data-product="HIGH_YIELD_SAVINGS"] form[data-apply-form] button');
+    expect((await notice()) === 'Application submitted. The product will appear on your accounts after it is approved.', `savings, got "${await notice()}"`);
+    await go('/products');
+    expect(await page.$('article[data-product="DEBIT_VISA"] select[name=linkedAccountId]'), 'debit card needs a checking account to draw from');
+    await submitAndWait('article[data-product="DEBIT_VISA"] form[data-apply-form] button');
+    expect((await notice()) === 'Application submitted. The product will appear on your accounts after it is approved.', `debit, got "${await notice()}"`);
+  });
+
+  await step('administrator approves both applications; the debit card then appears on Cards', async () => {
+    page = adminPage;
+    await go('/admin');
+    const findApp = (productName) => page.$$eval('article[data-application-admin]', (els, args) => {
+      const hit = els.find((el) => el.textContent.includes(args[0]) && el.textContent.includes('Ivy Include'));
+      return hit ? hit.getAttribute('data-application-admin') : null;
+    }, [productName]);
+    const savingsId = await findApp('High-Yield Savings');
+    expect(savingsId, 'savings application is in the queue');
+    await submitAndWait(`article[data-application-admin="${savingsId}"] button[value=approve]`);
+    expect((await notice()).startsWith('Application approved'), `savings approved, got "${await notice()}"`);
+    await go('/admin');
+    const debitId = await findApp('FMB Visa Debit Card');
+    expect(debitId, 'debit application is in the queue');
+    page = includeCtx;
+    await go('/cards');
+    const before = (await page.$$('[data-card]')).length;
+    page = adminPage;
+    await go('/admin');
+    await submitAndWait(`article[data-application-admin="${debitId}"] button[value=approve]`);
+    expect((await notice()).startsWith('Application approved'), `debit approved, got "${await notice()}"`);
+    page = includeCtx;
+    await go('/cards');
+    expect((await page.$$('[data-card]')).length === before + 1, 'exactly one new card after approval');
+    expect(/visa/i.test(await bodyText()), 'the Visa debit card is listed');
+  });
+
+  await step('customer cannot open the administrator queue or the Telegram simulator', async () => {
+    page = includeCtx;
+    const queue = await page.goto(BASE + '/admin', { waitUntil: 'load' });
+    expect(!(await page.$('article[data-group], article[data-enrollment]')), 'administrator content must not show to a customer');
+    expect(queue.status() !== 200 || !(await page.$('[data-group], [data-enrollment]')), 'queue refused');
+    const sim = await page.goto(BASE + '/dev/telegram', { waitUntil: 'load' });
+    expect(sim.status() !== 200, `simulator refused to a customer, got ${sim.status()}`);
+    expect(!(await page.$('[data-simulator-banner]')), 'simulator banner must not show to a customer');
+  });
+
+  await step('the live Telegram webhook is closed while delivery is simulated', async () => {
+    const r = await fetch(BASE + '/telegram/webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"update_id":1}', redirect: 'manual' });
+    expect(r.status === 404, `webhook must be closed in mock mode, got ${r.status}`);
+  });
+
+  await step('administrator sees the simulator labelled simulated, with notifications from the cron command', async () => {
+    page = adminPage;
+    await go('/admin/telegram');
+    expect(await page.$('[data-telegram-mode="mock"]'), 'mode shown as mock (simulated)');
+    expect(await page.$('[data-outbox-status="MOCK_SENT"]'), 'at least one notification recorded as simulated');
+    await go('/dev/telegram');
+    expect(await page.$('[data-simulator-banner]'), 'simulator banner');
+    expect((await page.$$('[data-sim-row]')).length >= 1, 'simulator lists notifications');
+  });
+
   const rejectCtx = await newCustomerPage();
   page = rejectCtx;
   await step('rejected customer is refused at sign-in', async () => {
