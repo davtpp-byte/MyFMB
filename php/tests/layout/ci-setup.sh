@@ -11,7 +11,8 @@ case "$DB" in *_ci) ;; *) echo "refusing: database name must end in _ci" >&2; ex
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 M=(mysql -h127.0.0.1 -uroot "-p${MYSQL_ROOT_PASSWORD}")
 
-mkdir -p "$LOG"; chmod 777 "$LOG"
+# The log folder is created (and made writable for the web server) by the workflow; this only ensures it exists.
+mkdir -p "$LOG"
 cat > "$ENVF" <<CFG
 DB_HOST=127.0.0.1
 DB_PORT=3306

@@ -110,7 +110,7 @@ async function simButton(label, scope) {
     }
   }
   const seen = await page.$$eval(`${scope} form button`, (els) => els.map((el) => el.textContent.trim()));
-  throw new Error(`simulator button "${label}" not found in ${scope}; buttons were ${JSON.stringify(seen)}`);
+  throw new Error(`simulator button "${label}" not found in ${scope} on ${page.url()}; buttons were ${JSON.stringify(seen)}; scope present: ${(await page.$(scope)) !== null}`);
 }
 const replyText = () => page.$eval('[data-sim-reply] [role=status]', (el) => el.textContent.trim());
 const bodyText = () => page.evaluate(() => document.body.textContent);
