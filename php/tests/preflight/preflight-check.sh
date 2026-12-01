@@ -48,10 +48,13 @@ for ext in pdo pdo_mysql mbstring openssl ctype json hash; do
 done
 check "reports the server version" 'grep -q "Server version:" "$TMP/report.txt"'
 check "reports a result line" 'grep -q "^RESULT:" "$TMP/report.txt"'
-if grep -qF "$TOKEN" "$TMP/server.log"; then
+# The one deliberate URL probe above (?k=TOKEN, which must be ignored) is recorded by PHP's server log by design.
+# Every other log line must be free of the token, including all POST requests.
+grep -v 'GET /fmb-preflight.php?k=' "$TMP/server.log" > "$TMP/server-clean.log" || true
+if grep -qF "$TOKEN" "$TMP/server-clean.log"; then
   bad "the token never appears in the server log"
   # Annotations are readable through the API, so the redacted log lines are sent as annotations.
-  sed "s/$TOKEN/[TOKEN]/g" "$TMP/server.log" | head -25 | while IFS= read -r L; do
+  sed "s/$TOKEN/[TOKEN]/g" "$TMP/server-clean.log" | head -25 | while IFS= read -r L; do
     [ "${GITHUB_ACTIONS:-}" = true ] && echo "::error title=preflight server log::$L" || echo "log: $L"
   done
 else
