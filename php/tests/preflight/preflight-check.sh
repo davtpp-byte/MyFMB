@@ -50,8 +50,10 @@ check "reports the server version" 'grep -q "Server version:" "$TMP/report.txt"'
 check "reports a result line" 'grep -q "^RESULT:" "$TMP/report.txt"'
 if grep -qF "$TOKEN" "$TMP/server.log"; then
   bad "the token never appears in the server log"
-  echo "-- server log with the token redacted (CI-only, random token):"
-  sed "s/$TOKEN/[TOKEN]/g" "$TMP/server.log" | head -60
+  # Annotations are readable through the API, so the redacted log lines are sent as annotations.
+  sed "s/$TOKEN/[TOKEN]/g" "$TMP/server.log" | head -25 | while IFS= read -r L; do
+    [ "${GITHUB_ACTIONS:-}" = true ] && echo "::error title=preflight server log::$L" || echo "log: $L"
+  done
 else
   ok "the token never appears in the server log"
 fi
