@@ -209,6 +209,15 @@ try {
       const widest = await page.evaluate(() => [...document.querySelectorAll('body *')]
         .map((el) => ({ w: el.getBoundingClientRect().right, tag: el.tagName.toLowerCase(), cls: (el.className && el.className.baseVal === undefined ? el.className : '').toString().slice(0, 80), text: (el.textContent || '').trim().slice(0, 40) }))
         .filter((x) => x.w > window.innerWidth + 1).sort((a, b) => b.w - a.w).slice(0, 4));
+      const unclipped = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {
+        if (el.getBoundingClientRect().right <= window.innerWidth + 1) return false;
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const o = getComputedStyle(p).overflowX;
+          if (o === 'auto' || o === 'hidden' || o === 'scroll') return false;
+        }
+        return true;
+      }).slice(0, 6).map((el) => ({ tag: el.tagName.toLowerCase(), cls: String(el.className).slice(0, 80), right: Math.round(el.getBoundingClientRect().right), text: (el.textContent || '').trim().slice(0, 40) })));
+      widest.push({ unclipped });
       throw new Error(`page overflows by ${overflow}px; widest: ${JSON.stringify(widest)}`);
     }
     await page.screenshot({ path: path.join(out, 'admin-phone.png'), fullPage: true });
