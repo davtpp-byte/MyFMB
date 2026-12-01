@@ -107,18 +107,17 @@ jobs:
           # Serve a copy of the release tree from a path Apache can traverse (the runner's home
           # directory is not readable by the web-server user). Same layout as a cPanel deploy:
           # public/ is the document root and app/ sits beside it, outside the web root.
-          rm -rf /tmp/fmb-site && mkdir -p /tmp/fmb-site
-          cp -r php/public php/app /tmp/fmb-site/
-          chmod -R a+rX /tmp/fmb-site
-          WEBROOT="/tmp/fmb-site/public"
+          # /var/www is the Ubuntu default web root (allowed by its stock apache2.conf); /tmp is
+          # private to the Apache service unit on Ubuntu.
+          sudo rm -rf /var/www/fmb-site && sudo mkdir -p /var/www/fmb-site
+          sudo cp -r php/public php/app /var/www/fmb-site/
+          sudo chmod -R a+rX /var/www/fmb-site
+          WEBROOT="/var/www/fmb-site/public"
           sudo tee /etc/apache2/sites-available/fmb.conf >/dev/null <<EOF
           Listen 8080
           <VirtualHost *:8080>
             DocumentRoot ${WEBROOT}
             SetEnv FMB_ENV_FILE /tmp/fmb-ci.env
-            <Directory /tmp/fmb-site>
-              Require all granted
-            </Directory>
             <Directory ${WEBROOT}>
               AllowOverride All
               Require all granted
