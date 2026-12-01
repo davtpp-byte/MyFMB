@@ -4,7 +4,7 @@ Status key: **Verified** = implemented and covered by a test that runs in CI (na
 **Written, unverified** = implemented, but no test has run it yet. **Partial** = some of it exists.
 **Not started**. Nothing here is "ready to host" until every required line is Verified.
 
-Last updated for branch `arena/097dfb49-myfmb` (CI green at `38cf564`, run `46647434495`: unit/lint and integration including browser flows). Commands for the unit suite and the migration tests are in `php/tests/run.php`. Browser flows: `php/tests/browser/flows.mjs` (15 steps, CI only).
+Last updated for branch `arena/097dfb49-myfmb` (CI green at `bda3a8c`, run `46659352144`: unit/lint, and integration including browser flows). Test commands: `php php/tests/run.php` (unit), `php/tests/require-tests.sh` (CI wrapper that fails when required tests are missing or skipped). Browser flows: `php/tests/browser/flows.mjs` (CI only).
 
 ## 1. Automatic history (priority 1)
 
@@ -16,7 +16,7 @@ Last updated for branch `arena/097dfb49-myfmb` (CI green at `38cf564`, run `4664
 | Product-history generator (10 catalog codes, 3 keys) | `src/lib/product-history.ts` `generateProductHistory` | Verified (unit) | `HistoryGoldenTest::testProductHistoryMatchesOriginal` (2,985 events) |
 | Include standard history on enrollment approval (creates Everyday Checking and High-Yield Savings, card, bill payees) | `history.ts` `applyUserHistory` / `ensureUserHistory`, `review-service.ts` | Verified in CI at `41c3a01` | `HistoryServiceTest::testIncludeHistoryMatchesOriginalReconciliation`, `EnrollmentTest::testApproveWithIncludeAddsStandardHistory` |
 | "None" choice creates no accounts | `review-service.ts` `reviewEnrollment` | Verified in CI at `41c3a01` | `EnrollmentTest::testApproveWithoutHistoryCreatesNoAccounts` |
-| Choice required before approval; a decision is taken once | `review-service.ts` | Verified in CI at `41c3a01` | `EnrollmentTest::testHistoryChoiceIsRequiredAndDecisionIsTakenOnce` |
+| Choice required before approval; a decision is taken once | Verified in CI at `41c3a01` | `EnrollmentTest::testHistoryChoiceIsRequiredAndDecisionIsTakenOnce` |
 | Reject marks pending activity rejected | `review-service.ts` | Verified in CI at `41c3a01` | `EnrollmentTest::testRejectMarksPendingActivityRejected` |
 | Continuation on dashboard load, idempotent, row-locked | `history-continue.ts` `continueUserHistory` | Verified in CI at `41c3a01` | `HistoryServiceTest::testContinuationMatchesOriginalWindowsAndIsIdempotent` |
 | Continuation skips discretionary debits below the $5,000 checking floor | `history-continue.ts` `insertEvents` | Written, unverified | no dedicated test yet |
@@ -43,15 +43,15 @@ The full integration job (including all payment tests) passed in CI run `4662795
 | Schedule rules: weekend and short-reason rejection, business-day calendar | Verified in CI at `41c3a01` (calendar also golden-tested) | `PaymentsTest::testScheduleRejectsWeekendAndShortReasonForLaterDate`, `BusinessCalendarGoldenTest` |
 | Admin credit posts immediately in Real-life mode | Verified in CI at `41c3a01` | `PaymentsTest::testAdminCreditPostsImmediatelyInRealLifeMode` |
 | Reject declines the whole group | Verified in CI at `41c3a01` | `PaymentsTest::testRejectDeclinesWholeGroup` |
-| Admin credit and debit *UI* | Not started | the posting logic exists; no form |
-| Bulk approvals (approve several groups at once) | Not started | — |
-| Admin queue search and grouped review | Written, not browser-tested | `admin/queue.php` view and `AdminController::queue` |
+| Admin credit form (single account or bulk to all approved customers) | Verified in CI at `bda3a8c` | `AdminCreditsTest` (9 cases: pending until approved, bulk targets only first checking, limits, refusals); browser: `flows.mjs` “admin credit goes to the approval queue…”. The original app has **no admin debit**; none was added. |
+| Bulk approve and bulk decline of selected groups | Verified in CI at `bda3a8c` | Each group decided separately (`AdminCreditsTest::testBulkApprovalDecidesEachGroupIndependently`); browser: “bulk approval posts the selected credits together”, “bulk credit … declined”. |
+| Admin queue search and grouped review | Verified in CI (browser) at `bda3a8c` for the queue, review and bulk forms | `flows.mjs` approvals steps |
 
 ## 3. Customer features (priority 3)
 
 | Route group | Status |
 |---|---|
-| Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard only (signed-in view, Simulated badges, phone width, "No history" empty state). Account detail and transactions not browser-tested. |
+| Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard and customer transactions (approved credit shown, declined credit shown as Declined). Account detail not browser-tested. |
 | Transfers, bill pay, mobile deposit, cards, settings, statements, receipts, linked accounts, products, services, receive, help | Not started |
 | Customer-facing product applications | Not started |
 
@@ -73,10 +73,10 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 ## Known gaps (as of this checklist)
 
-- Not started: transfers, bill pay, mobile deposit, cards, settings, receipts, linked accounts, product applications, admin credit/debit forms, bulk approvals, microdeposits, Telegram outbox, webhook actions, backfill script.
+- Not started: transfers, bill pay, mobile deposit, cards, settings, receipts, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, backfill script. (Admin credit forms and bulk approval are done.)
 - Statement reconciliation is verified in the browser for September 2026 only. Statement views have no integration test of their own.
 - The DB-backed and browser tests run only in CI; this sandbox has no MariaDB.
-- Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`.
-- Golden parity is verified by unit tests (run under WASM) and not yet as a CI integration check.
+- Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`. Redirects: `Http::safePath` now keeps one `#fragment` and rejects `//host` targets (both were bugs found by the new flows).
+- Golden parity tests (`HistoryGoldenTest`, 3 cases) run in the CI unit job, and `php/tests/require-tests.sh` fails the job if any of them is missing or skipped. They also pass locally under WASM (39 unit tests).
 - Artifact download of browser output failed (EOF) on several runs; only step status is confirmed by CI.
 - Not ready to host: see `docs/cpanel-deployment.md` (draft).
