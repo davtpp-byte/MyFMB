@@ -103,6 +103,9 @@ jobs:
           # The stored hash must not be the plaintext password.
           ! mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT password_hash FROM users" | grep -q 'Long-enough-password-1'
 
+      - name: One-time setup runner (fresh install only, runs once, keeps an existing key)
+        run: MYSQL_ROOT_PASSWORD=ci-root-password bash php/tests/setup/setup-once-check.sh 127.0.0.1 3306
+
       - name: Integration tests (real MariaDB)
         run: bash php/tests/require-tests.sh --integration
 
@@ -223,6 +226,95 @@ jobs:
       - name: Apache error log (for diagnosis)
         if: always()
         run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true
+
+  mysql80:
+    name: Integration on MySQL 8.0.46 (PHP 8.2 CLI, the host's versions)
+    runs-on: ubuntu-24.04
+    needs: unit
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password"
+          --health-interval=5s --health-timeout=5s --health-retries=40
+    env:
+      FMB_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=fmb_test_ci;charset=utf8mb4"
+      FMB_TEST_USER: root
+      FMB_TEST_PASSWORD: ci-root-password
+      FMB_TEST_CONCURRENCY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PHP 8.2 CLI (the domain's version) and the MySQL 8 client
+        run: |
+          sudo add-apt-repository -y ppa:ondrej/php
+          sudo apt-get update
+          sudo apt-get install -y php8.2-cli php8.2-mysql php8.2-mbstring mysql-client
+          sudo update-alternatives --set php /usr/bin/php8.2
+          php -v
+
+      - name: Confirm the server is MySQL 8.0
+        run: |
+          V="$(mysql -h127.0.0.1 -uroot -pci-root-password -N -e 'SELECT VERSION()')"
+          echo "server: $V"
+          case "$V" in 8.0.*) ;; *) echo "expected MySQL 8.0, got $V"; exit 1;; esac
+
+      - name: Create CI configuration (generated at runtime, never committed)
+        run: |
+          # Lives under /var/www (not /tmp): Ubuntu's Apache unit uses PrivateTmp, so Apache cannot
+          # see /tmp. Outside the web root (/var/www/fmb-site/public is the only served folder).
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs
+          sudo chmod 777 /var/www/fmb-logs
+          KEY="$(openssl rand -base64 32)"
+          cat > /tmp/fmb-ci.env <<EOF
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=fmb_ci
+          DB_USER=root
+          DB_PASSWORD=ci-root-password
+          APP_ENCRYPTION_KEY=${KEY}
+          FMB_COOKIE_SECURE=false
+          FMB_LOG_DIR=/var/www/fmb-logs
+          EOF
+          sudo install -m 644 /tmp/fmb-ci.env /var/www/fmb-env/fmb-ci.env
+          rm -f /tmp/fmb-ci.env
+          echo "FMB_ENV_FILE=/var/www/fmb-env/fmb-ci.env" >> "$GITHUB_ENV"
+
+
+      - name: Create the CI databases and run the migrations twice (second run changes nothing)
+        run: |
+          mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_ci CHARACTER SET utf8mb4; CREATE DATABASE IF NOT EXISTS fmb_test_ci CHARACTER SET utf8mb4;"
+          php php/bin/migrate.php --status
+          php php/bin/migrate.php
+          php php/bin/migrate.php
+          php php/bin/migrate.php --status
+
+      - name: First administrator, command line (refusals and one creation)
+        run: |
+          set -e
+          if printf 'short\nshort\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin; then exit 1; fi
+          printf 'Long-enough-password-1\nLong-enough-password-1\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin
+          if printf 'Another-long-password-2\nAnother-long-password-2\n' | php php/bin/create-admin.php --email=second@example.test --first=X --last=Y; then exit 1; fi
+          test "$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT COUNT(*) FROM users WHERE role='ADMIN'")" = "1"
+
+      - name: One-time setup runner (fresh install only, runs once, keeps an existing key)
+        run: MYSQL_ROOT_PASSWORD=ci-root-password bash php/tests/setup/setup-once-check.sh 127.0.0.1 3306
+
+      - name: Integration tests on MySQL 8.0
+        run: bash php/tests/require-tests.sh --integration
+
+      - name: Clean-install rehearsal on an empty MySQL 8.0 database
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/clean-install.sh
+
+      - name: Temporary preflight page refuses without the token and reports no secrets
+        run: |
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/preflight/preflight-check.sh dist/fmb-app /var/www/fmb-env/fmb-ci.env 8084
 
   subpath-apache:
     name: Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4)

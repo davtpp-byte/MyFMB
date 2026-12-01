@@ -17,6 +17,16 @@ This guide targets the layout of this account:
 
 **Not changed by this guide:** the domain's document root, existing sites, the root `.htaccess`, the domain-wide PHP version, DNS.
 
+## Installing without Terminal access (current route)
+
+If the account has no SSH or cPanel Terminal, follow **`php/release/INSTALL-cPanel.txt`** (also inside the release ZIP). It uses only File Manager, phpMyAdmin and Cron Jobs:
+
+- a temporary, token-protected preflight page (`fmb-preflight-TEMPORARY.zip`), which reports only the PHP version, the required extensions, a few settings, and the database server version, and deletes itself on request;
+- a one-time setup runner, `bin/setup-once.php`, started by one cron line. It applies the migrations, generates `APP_ENCRYPTION_KEY` into `config/.env` (never overwriting an existing key), creates the first administrator from a `setup.json` file that it deletes as soon as it reads it, and then writes a permanent `storage/setup/DONE` lock;
+- the CLI path is confirmed with the host first, or with a one-minute discovery cron line.
+
+The sections below describe the same steps as command lines for an account with Terminal access. The reasons are the same.
+
 ## 0. Preflight (complete before any upload, and send the results)
 
 1. **Existing root `.htaccess`: received and reviewed.** The owner's `~/public_html/.htaccess` is kept byte-for-byte and never edited. Its content is a cPanel-generated `AddHandler application/x-httpd-ea-php82 .php .php8 .phtml` block and `Options -Indexes`. It has no rewrite, redirect, or deny rules, so it cannot stop `/fmb.com/` from reaching its own `.htaccess`. The folder's `.htaccess` carries the dotfile and SQL denials.

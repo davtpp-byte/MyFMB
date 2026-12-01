@@ -34,5 +34,18 @@ for hidden in fmb-app/config/.htaccess fmb-app/storage/.htaccess fmb.com/.htacce
   [ -f "$SCRATCH/$hidden" ] || { echo "MISSING hidden file in ZIP: $hidden" >&2; exit 1; }
 done
 bash php/tools/verify-release.sh "$SCRATCH/fmb-app" "$SCRATCH/fmb.com"
+
+# The temporary preflight is a SEPARATE download: it is never part of the permanent folders.
+PF="dist/fmb-preflight-TEMPORARY.zip"
+rm -f "$PF"
+python3 - "$PF" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.write("php/release/fmb-preflight.php", "fmb-preflight-TEMP/fmb-preflight.php")
+PY
+# The placeholder token must still be in the shipped copy (the real one is typed on the host, never shipped).
+python3 -c "import zipfile,sys; t=zipfile.ZipFile(sys.argv[1]).read('fmb-preflight-TEMP/fmb-preflight.php').decode(); assert 'REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN' in t and 'phpinfo(' not in t" "$PF"
+echo "preflight: $PF"
+sha256sum "$PF"
 echo "zip: $OUT ($(python3 -c "import zipfile,sys;print(len(zipfile.ZipFile(sys.argv[1]).namelist()))" "$OUT") entries)"
 sha256sum "$OUT"
