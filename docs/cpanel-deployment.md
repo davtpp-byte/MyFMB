@@ -1,83 +1,85 @@
-# FMB PHP application: cPanel deployment, cron, backups, updates and rollback
+# FMB PHP application: cPanel deployment in a folder of an existing domain
 
-**Status: release candidate, not approved for a live host.** The steps below are verified in CI (Apache +
-MariaDB 11.4, browser flows, the built release folder) for the features listed in `docs/php-feature-parity.md`,
-including its explicit exceptions (section 7 there). Do not deploy until the owner has approved the release,
-and until the preflight in section 0 has been completed on the real host.
+**Status: release candidate, not approved for a live host.** The layout in this guide is tested in CI under Apache (PHP 8.3) and under PHP 8.2, with the release folders, the subfolder paths and browser flows. The owner's real root `.htaccess` has not been reviewed yet, so the steps in section 0 must be completed first. Do not upload until the owner has approved the release.
 
-Everything here is a demonstration bank. Balances, transactions and statements are fictional, and the
-pages say so. Do not enter real account numbers, real identities or real payment credentials.
+Everything here is a demonstration bank. Balances, transactions and statements are fictional, and the pages say so. Do not enter real account numbers, real identities or real payment credentials.
 
-## 0. Preflight: check your cPanel account before you upload
+This guide targets the layout of this account:
 
-Do these checks first and write down each result. Report them before anyone merges or deploys.
+| Item | Value |
+|---|---|
+| Public URL | `https://acctfolder.click/fmb.com/` (`fmb.com` is a folder name, not a domain) |
+| Domain document root | `~/public_html` (unchanged; other sites live in subfolders there) |
+| Web folder for this app | `~/public_html/fmb.com/` (only `index.php`, `.htaccess` and `assets/` go here) |
+| Private application | `~/fmb-app/` (outside the web root; never served) |
+| PHP version | the domain's current **PHP 8.2** (not changed for other sites) |
+| Database | a new, empty MySQL/MariaDB database for this app only |
 
-1. **PHP version.** Over SSH, run `/usr/local/bin/ea-php83 -r 'echo PHP_VERSION, " ", PHP_SAPI, "\n";'`.
-   Expected: `8.3.x cli`. In cPanel, **MultiPHP Manager** should show PHP 8.3 for the domain. This is the only PHP version the release was tested with.
-2. **Extensions.** Run `/usr/local/bin/ea-php83 -m`. The list must include `PDO`, `pdo_mysql`, `mbstring`, `openssl` and `ctype`.
-   If one is missing, enable it in cPanel → **Select PHP Version** (the Extensions list for PHP 8.3).
-3. **URL fopen (needed only later, for live Telegram).** Run `/usr/local/bin/ea-php83 -i | grep allow_url_fopen`. Expected: `On`. Leave Telegram off until you approve live delivery.
-4. **MySQL or MariaDB.** In cPanel → **MySQL Databases**, note the server. Over SSH, if you have a client, run `mysql --version`.
-   The tested server is **MariaDB 11.4**. The schema also needs enforced CHECK constraints, so the minimum is MySQL 8.0.16 or MariaDB 10.2.1. Any other version is untested. Record the exact version.
-5. **Create a database and user.** See section 3. This confirms that MySQL Databases works for your account.
-6. **Cron Jobs.** In cPanel → **Cron Jobs**, the page must load and let you add a job (section 8). Do not add it until the release is approved.
-7. **Document root.** In cPanel → **Domains** (or **Subdomains** / **Addon Domains**), find the domain and note its current document root.
-   - If the domain already serves a website from `public_html`, changing its document root takes that site offline. Decide that first.
-   - The new document root must be `fmb-app/public` inside your home folder. cPanel normally allows this, so `public_html` is not needed. If the field refuses it, stop and report that. Do not work around it by copying the application into `public_html`.
-8. **HTTPS.** In cPanel → **SSL/TLS Status**, the domain must show a valid certificate. Keep `FMB_COOKIE_SECURE=true`.
-9. **Home path and free name.** Run `echo $HOME` and `ls -la ~`. There must be no existing `fmb-app` folder you need to keep.
-10. **Writable storage.** Run `touch ~/fmb-app-writetest && rm ~/fmb-app-writetest`. It must succeed. The app writes logs and locks under `~/fmb-app/storage`.
+**Not changed by this guide:** the domain's document root, existing sites, the root `.htaccess`, the domain-wide PHP version, DNS.
 
-## 1. What gets uploaded
+## 0. Preflight (complete before any upload, and send the results)
 
-Build the upload folder from a commit on any machine with git. Only committed files are included:
+1. **Redacted copy of the existing root `.htaccess`.** Send it to the project owner (remove any secrets or internal IPs; keep every rule). This guide cannot confirm that this layout works until the root rules have been reviewed. Keep this in mind while you read the rest of the guide:
+   - A child `.htaccess` (the one in `fmb.com/`) cannot undo a rule in the parent that runs first. Examples are a `RewriteRule` that sends unknown paths to a root `index.php`, a `Require`/`Deny` covering all of `public_html`, or a redirect that changes `/fmb.com/...` URLs.
+   - If the root rules prevent `/fmb.com/` from reaching its own `.htaccess`, the layout cannot be used as it is, and the rules must change. Those changes must be agreed with the owner first, because they also affect the existing sites.
+2. **PHP 8.2 for the domain** (cPanel → **MultiPHP Manager**). Do not change it. Over SSH, check the web and command-line versions separately:
+   - `/usr/local/bin/ea-php82 -v` must print `PHP 8.2.x`.
+   - `/usr/local/bin/ea-php82 -m` must list `PDO`, `pdo_mysql`, `mbstring`, `openssl` and `ctype`.
+   - If the path differs, find it with `ls /opt/cpanel/ea-php82/root/usr/bin/php` and use that path in cron (section 8).
+3. **Cron PHP version** is checked separately (section 8). Cron does not always use the same `PATH` as your SSH session.
+4. **The folder names are free.** `ls -la ~/public_html/fmb.com ~/fmb-app` must report "No such file or directory". If either exists, stop and ask.
+5. **Other sites are untouched.** Note the current contents of `~/public_html` (`ls -la ~/public_html`). After the upload, the same list plus `fmb.com/` must be the only difference.
+6. **MySQL or MariaDB version.** The tested server is MariaDB 11.4. The minimum is MySQL 8.0.16 or MariaDB 10.2.1 (CHECK constraints). Record the exact version.
+7. **Apache rules for subfolders.** Check that `AllowOverride` allows `.htaccess` in `public_html/fmb.com` (the folder's own rules need `FileInfo`). If `.htaccess` files are ignored, the front controller will not receive deep links such as `/fmb.com/accounts/12`. Tell the owner, and do not proceed.
+8. **HTTPS.** In cPanel → **SSL/TLS Status**, `acctfolder.click` must show a valid certificate. Keep `FMB_COOKIE_SECURE=true`.
+
+## 1. What gets uploaded, and where
+
+Build the upload folders on any machine with git, from a commit (committed files only):
 
 ```
 git fetch origin
 bash php/tools/build-release.sh <commit>
 ```
 
-The script prints `verify-release: ok` only when no test, tool, fixture, development page, database, secret or
-backup is present, and every required file is. The output is:
+The script runs the verifier and prints `verify-release: ok` only if the output is clean. It produces two folders and two archives:
 
 ```
-dist/fmb-app/                 <- upload the CONTENTS of this folder to ~/fmb-app/
-dist/fmb-app.tar.gz           <- the same, as one archive (optional)
+dist/fmb-app/       -> upload its CONTENTS to  ~/fmb-app/
+dist/fmb.com/       -> upload its CONTENTS to  ~/public_html/fmb.com/
+dist/fmb-app.tar.gz     (the same as dist/fmb-app/, one file)
+dist/fmb.com.tar.gz     (the same as dist/fmb.com/, one file; extracts to a fmb.com folder)
 ```
 
-On the host the layout is:
+**`~/fmb-app/` (private) contains:** `app/`, `bin/`, `config/env.example`, `config/.htaccess`, `storage/.htaccess`, `RELEASE.txt`. Nothing here is web-reachable, because it is not under `public_html`.
+
+**`~/public_html/fmb.com/` (public) contains:** `index.php`, `.htaccess`, `assets/` (stylesheet, logos, favicon). Nothing else. The verifier rejects any other file here.
+
+Upload with cPanel **File Manager** (upload the `.tar.gz`, then **Extract** it inside `~/` for the private folder and inside `~/public_html/` for the public one) or with SFTP. Create the folders first if you upload the contents. The result must look like this:
 
 ```
 ~/fmb-app/
-   public/        <- DOCUMENT ROOT. index.php, .htaccess, assets/ (the only web-reachable folder)
-   app/           <- application code, views, migrations (outside the web root)
-   bin/           <- migrate.php, create-admin.php, worker.php, backfill-history.php
-   config/        <- env.example (template). You create .env here (section 4). Never uploaded from git.
-   storage/       <- logs/ and locks/ are created here at run time (protected by .htaccess)
-   RELEASE.txt    <- the commit the folder was built from
+    app/  bin/  config/env.example  config/.htaccess  storage/.htaccess  RELEASE.txt
+    config/.env          <- created on the host in section 4. Never uploaded from a computer.
+    storage/logs/, storage/locks/   <- created at run time
+~/public_html/
+    fmb.com/
+        index.php  .htaccess  assets/
+    (every existing site, unchanged)
 ```
 
-Then point the domain's document root at `fmb-app/public`: cPanel → **Domains** → **Manage** → **Document Root**.
-Leave `public_html` as it is. Do not copy the application into `public_html`, and do not point the document root
-at the repository or at `~/fmb-app` itself.
-
-Upload by File Manager (upload `fmb-app.tar.gz` to your home folder, then **Extract**) or by SFTP.
-
-Do **not** upload `php/tests/`, `php/tools/`, `php/tests/browser/`, `.git`, `.env` files, database files, dumps or backups.
-These are CI-only checks and build tools.
+**Never upload** `.git`, `php/tests/`, `php/tools/`, `dist/` itself, any `.env` file, any database file or dump, any backup, or the repository.
 
 ## 2. PHP and database requirements
 
-- **PHP 8.3** (cPanel MultiPHP, `ea-php83`). The release was tested with PHP 8.3 only.
+- **PHP 8.2** (the domain's current version). The release was tested with PHP 8.2 and PHP 8.3. This domain uses 8.2.
 - Extensions: `pdo`, `pdo_mysql`, `mbstring`, `openssl`, `ctype`. `json` and `hash` ship with PHP.
 - `allow_url_fopen = On` and `openssl` are needed only for live Telegram delivery, which is off in this release.
-- **Database:** MariaDB 11.4 is the tested server. The minimum is MySQL 8.0.16 or MariaDB 10.2.1, because older
-  servers ignore CHECK constraints. Other versions are untested.
-- **Apache** 2.4 with `mod_rewrite`, `mod_headers` and `mod_expires`, and `AllowOverride All` for the document root.
-  CI tests these modules with Apache and `mod_php`. cPanel uses its own Apache build, so check item 7 in section 0.
+- **Database:** MariaDB 11.4 is the tested server. The minimum is MySQL 8.0.16 or MariaDB 10.2.1.
+- **Apache** 2.4 with `mod_rewrite`, `mod_headers` and `mod_expires`. `AllowOverride` must allow `.htaccess` in `public_html/fmb.com`.
 - **HTTPS** with a valid certificate.
 
-## 3. Create a fresh database (never reuse the original production database)
+## 3. Create a fresh database (never reuse an original or production database)
 
 In cPanel → **MySQL Databases**:
 
@@ -85,155 +87,155 @@ In cPanel → **MySQL Databases**:
 2. Create a new database user, for example `CPANELUSER_fmbapp`, with a long generated password.
 3. Add the user to the database with **ALL PRIVILEGES** on that database only.
 
-Do not point this release at any database that holds real or original customer data.
-
 ## 4. Configure the application
 
 Over SSH, on the host:
 
 ```
-mkdir -p ~/fmb-app/config
-cp ~/fmb-app/config/env.example ~/fmb-app/config/.env   # the template ships in the upload
+cp ~/fmb-app/config/env.example ~/fmb-app/config/.env
 chmod 600 ~/fmb-app/config/.env
 openssl rand -base64 32      # paste as APP_ENCRYPTION_KEY
 ```
 
-Fill in `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `APP_ENCRYPTION_KEY`, and keep `FMB_COOKIE_SECURE=true`.
-For this release keep `FMB_ENVIRONMENT=production` and `TELEGRAM_MODE=off`. Do not change them until you approve Telegram.
+Edit `~/fmb-app/config/.env` and set these values. Leave the others as in the template.
 
-**Back up `APP_ENCRYPTION_KEY` separately, offline.** It encrypts authenticator secrets. A database
-backup without this key cannot restore enrolled authenticators.
+```
+DB_HOST=localhost
+DB_NAME=CPANELUSER_fmb
+DB_USER=CPANELUSER_fmbapp
+DB_PASSWORD=<the database user's password>
+APP_ENCRYPTION_KEY=<the value from openssl rand -base64 32>
+FMB_COOKIE_SECURE=true
+FMB_ENVIRONMENT=production
+TELEGRAM_MODE=off
+FMB_BASE_PATH=/fmb.com
+APP_BASE_URL=https://acctfolder.click
+```
+
+- `FMB_BASE_PATH=/fmb.com` is the folder the app lives in. It has no trailing slash. If the value is invalid, the site shows a plain "misconfigured" message and nothing else.
+- `APP_BASE_URL` is the **site origin only**. Do not add `/fmb.com`. The app reports `base-url-has-path` on the Telegram page if you do.
+- Keep `FMB_ENVIRONMENT=production` and `TELEGRAM_MODE=off` for this release.
+
+**Back up `APP_ENCRYPTION_KEY` separately, offline.** It encrypts authenticator secrets. A database backup without this key cannot restore enrolled authenticators.
 
 ## 5. Create the schema
 
+Use the **PHP 8.2 command-line** binary (`ea-php82`) for every command in this guide:
+
 ```
 cd ~/fmb-app
-/usr/local/bin/ea-php83 bin/migrate.php --status   # lists pending migrations, changes nothing
-/usr/local/bin/ea-php83 bin/migrate.php           # applies each migration once, in filename order
-/usr/local/bin/ea-php83 bin/migrate.php           # safe to run again: prints nothing new
+/usr/local/bin/ea-php82 bin/migrate.php --status   # lists pending migrations, changes nothing
+/usr/local/bin/ea-php82 bin/migrate.php           # applies each migration once, in filename order
+/usr/local/bin/ea-php82 bin/migrate.php           # safe to run again: prints nothing new
 ```
 
-Migrations are additive and forward-only. `0001_initial_schema.sql` is the base schema.
-`0002_features.sql` adds the tables and columns for statements, cards, payees, product applications,
-external accounts, money requests, processor events, the Telegram outbox, and history pause and
-review tracking.
-`0003_bill_payments.sql` adds bill payments. `0004_remaining_features.sql` adds the Telegram
-outbox statuses `SENDING`, `MOCK_SENT` and `OBSOLETE`. Both are additive.
+Migrations are additive and forward-only. `0001_initial_schema.sql` is the base schema. `0002` to `0004` add statements, cards, payees, product applications, external accounts, money requests, the Telegram outbox, bill payments and remaining features. Each is applied once.
 
 ## 5a. Backfill standard history for existing customers (optional, over SSH)
 
+Only for a database that already has customers and needs the fictional standard history. Not needed for a fresh install.
+
 ```
 cd ~/fmb-app
-/usr/local/bin/ea-php83 bin/backfill-history.php                          # dry run: prints the plan, writes nothing
-/usr/local/bin/ea-php83 bin/backfill-history.php --email=ops@your-domain.example   # dry run, one customer
-/usr/local/bin/ea-php83 bin/backfill-history.php --apply                  # writes the plan
+/usr/local/bin/ea-php82 bin/backfill-history.php            # dry run (the default): prints the plan, changes nothing
+/usr/local/bin/ea-php82 bin/backfill-history.php --email=customer@example.test   # dry run for one customer
 ```
 
-The tool adds the generated standard history only to customers with no completed activity. It never
-replaces activity that already exists, so it is safe to run again. Generated history is simulated and
-is labelled as such.
+**This is an intentional difference from the original TypeScript script.** The original `scripts/backfill-history.ts --apply` replaced each matched user's transaction history. The PHP tool never deletes or replaces anything. Customers who already have activity are reported as `SKIP_HAS_ACTIVITY`.
 
-**This is an intentional difference from the original TypeScript script.** The original
-`scripts/backfill-history.ts --apply` replaced each matched user's transaction history. The PHP tool never
-deletes or replaces anything. Customers who already have activity are reported as `SKIP_HAS_ACTIVITY`.
-
-- Each customer is written in a single database transaction. If any step fails, that customer's partial work
-  is rolled back completely, the other customers continue, and the command exits with status 1.
+- Each customer is written in a single database transaction. If any step fails, that customer's partial work is rolled back completely, the other customers continue, and the command exits with status 1.
 - One customer is about 1,784 generated events. This was measured at about 133 ms and about 4 MB of PHP memory.
-- Run the dry run first and read the plan. Do not run `--apply` on the live database without a fresh backup
-  and an agreed maintenance window. This release was verified only on an empty CI database.
+- Read the dry run first. Do not run `--apply` on a database with real or original data without a fresh backup and an agreed maintenance window. This release was verified only on an empty CI database.
 
 ## 6. Create the first administrator (once, over SSH)
 
 ```
 cd ~/fmb-app
-/usr/local/bin/ea-php83 bin/create-admin.php --email=ops@your-domain.example --first=Ada --last=Lovelace
+/usr/local/bin/ea-php82 bin/create-admin.php --email=ops@your-domain.example --first=Ada --last=Lovelace
 ```
 
-The password is read from the terminal with echo off, twice. It must be at least 12 characters. The
-command refuses to run a second time once an administrator exists. The first sign-in asks the
-administrator to enrol an authenticator app.
+The command asks for a password twice. It refuses a short or mismatched password, and it refuses to run a second time once an administrator exists.
 
-## 7. Point the domain and check
+## 7. Open the site and check the folder
 
-1. Confirm the domain's document root is `fmb-app/public` (section 1). The upload needs no copy into `public_html`.
-2. Visit `https://your-domain.example/login`. You should see the sign-in page and the demo banner.
-3. Sign in as the administrator, enrol the authenticator, then open **Approvals**.
+Visit `https://acctfolder.click/fmb.com/`. It should redirect to `https://acctfolder.click/fmb.com/login` and show the sign-in page with the demo banner.
+
+Check each of these, and report any that fail:
+
+1. **Direct visit and refresh.** Reload `/fmb.com/login`, and open `/fmb.com/dashboard` directly while signed out. You should be sent to the sign-in page, and the sign-in page should load with its stylesheet.
+2. **Sign-in and authenticator.** Sign in as the administrator, enrol the authenticator, then open **Approvals**. Sign out from the menu. The folder should ask for sign-in again.
+3. **Cookies.** In the browser developer tools, the session cookie is named `fmb_bank_session` and its path is `/fmb.com/`. It is not sent to other sites in `public_html`.
+4. **Existing sites are unchanged.** Open your other sites as before. Nothing about them should have changed.
+5. **Private files are not served.** `https://acctfolder.click/fmb-app/app/bootstrap.php` and `https://acctfolder.click/fmb.com/.htaccess` must not show their contents.
 
 ## 8. Cron: the posting worker
 
-In cPanel → **Cron Jobs**, run every minute:
+In cPanel → **Cron Jobs**, run every minute, using the PHP 8.2 command-line binary with an absolute path:
 
 ```
-* * * * * /usr/local/bin/ea-php83 $HOME/fmb-app/bin/worker.php >/dev/null 2>&1
+* * * * * /usr/local/bin/ea-php82 $HOME/fmb-app/bin/worker.php >/dev/null 2>&1
 ```
 
-The worker posts scheduled payments only when their posting time arrives. It uses a file lock, so an
-overlapping run exits immediately. Check `~/fmb-app/storage/logs/` if payments do not post.
+**Verify the cron PHP version separately.** Add this one-time line, wait one minute, then remove it:
 
-The same run also collects administrator notifications and passes them to the Telegram outbox. While
-Telegram is off (the default), nothing is sent. A notification failure never undoes a posting.
+```
+* * * * * /usr/local/bin/ea-php82 -r 'file_put_contents(getenv("HOME")."/fmb-app/storage/cron-php-version.txt", PHP_VERSION." ".PHP_SAPI." ".(extension_loaded("pdo_mysql")?"pdo_mysql":"NO-pdo_mysql")."\n");' >/dev/null 2>&1
+```
 
-## 8a. Telegram notifications (off by default)
+Open `~/fmb-app/storage/cron-php-version.txt`. It must read `8.2.x cli pdo_mysql`. Then delete the line from Cron Jobs and delete the file.
 
-Settings are in `config/.env` (see `config/env.example`). Keep the file at `chmod 600`.
+The worker posts scheduled payments only when their posting time arrives. It uses a file lock, so an overlapping run exits immediately. Check `~/fmb-app/storage/logs/` if payments do not post.
+
+The same run also collects administrator notifications and passes them to the Telegram outbox. While Telegram is off (the default), nothing is sent. A notification failure never undoes a posting.
+
+## 8a. Telegram notifications (off for this release)
+
+Settings are in `~/fmb-app/config/.env`. Keep the file at `chmod 600`. For this release, leave `TELEGRAM_MODE=off`.
 
 - `TELEGRAM_MODE=off` (default): nothing is sent, and notifications wait in the outbox.
-- `TELEGRAM_MODE=mock`: **simulated** only. Notifications are recorded as `MOCK_SENT` and nothing leaves the server.
-  Allowed only when `FMB_ENVIRONMENT` is `development` or `test`. Production rejects it.
-- `TELEGRAM_MODE=live`: real delivery. It needs `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_USER_ID`,
-  `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_DB_USER_ID`, a 32+ character `TELEGRAM_WEBHOOK_SECRET`, and an
-  `https://` `APP_BASE_URL`. If anything is missing or invalid, the mode becomes `invalid`: nothing is sent and
-  nothing falls back to mock. `/admin/telegram` shows the problem codes (never the values).
+- `TELEGRAM_MODE=mock`: **simulated** only. Notifications are recorded as `MOCK_SENT` and nothing leaves the server. Allowed only when `FMB_ENVIRONMENT` is `development` or `test`. Production rejects it.
+- `TELEGRAM_MODE=live`: real delivery. It needs `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_USER_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_DB_USER_ID`, a 32+ character `TELEGRAM_WEBHOOK_SECRET`, and `APP_BASE_URL` as an `https://` origin. If anything is missing or invalid, the mode becomes `invalid`: nothing is sent and nothing falls back to mock.
 
-Live webhook registration is a manual step that the operator performs on the live host. Do not configure it
-from a test environment. Live delivery has not been tested against the real Telegram Bot API.
+With the folder layout, the links and the webhook address are:
+
+- Dashboard links in messages: `https://acctfolder.click/fmb.com/admin?view=approvals` (built from `APP_BASE_URL` plus `FMB_BASE_PATH`).
+- Webhook address for a future live registration: `https://acctfolder.click/fmb.com/telegram/webhook`. It answers 404 unless the mode is `live`.
+
+Live webhook registration is a manual step that the owner performs later on the live host, after approval. Do not configure it now, and do not register the webhook from a test environment. Live delivery has not been tested against the real Telegram Bot API.
 
 ## 9. Backups
 
 Keep three things, in separate places:
 
-1. **Database dump** (daily, kept at least 14 days):
-   ```
-   mysqldump --single-transaction -u CPANELUSER_fmbapp -p CPANELUSER_fmb | gzip > ~/backups/fmb-$(date -u +%F).sql.gz
-   ```
-2. **`~/fmb-app/config/.env`** (copy when it changes). Store the copy offline, not in the same backup.
-3. **`~/fmb-app/storage/`** logs are optional. Keep them for incident review.
-
-Test a restore into a scratch database (never the live one) at least once before you need it.
+1. **Database dump** (daily, kept at least 14 days). In cPanel → **phpMyAdmin**, or `mysqldump` over SSH, for the database in section 3 only.
+2. **`~/fmb-app/config/.env`**, copied offline. It holds `APP_ENCRYPTION_KEY`.
+3. **The release you deployed**: the `fmb-app` and `fmb.com` archives, or the commit hash in `~/fmb-app/RELEASE.txt`.
 
 ## 10. Update to a new release
 
-1. Upload the new release folder (built as in section 1) to `~/fmb-app-new/` and keep the current `~/fmb-app/` unchanged.
-2. Take a database dump (step 9).
-3. Copy the existing `~/fmb-app/config/.env` into `~/fmb-app-new/config/.env` (same database, same key), then run
-   `bin/migrate.php --status` and `bin/migrate.php` from `~/fmb-app-new/`.
-4. Swap the folders: `mv ~/fmb-app ~/fmb-app-old && mv ~/fmb-app-new ~/fmb-app`. The document root
-   (`fmb-app/public`) then serves the new release with no further change.
-5. Check the login page and an admin page. Keep `~/fmb-app-old/` until the new release has run for a day.
+Updates replace two folders. The site is briefly unavailable between steps 4 and 5, so do it at a quiet time.
+
+1. Upload the new `fmb-app` contents to `~/fmb-app-new/`, and the new `fmb.com` contents to `~/public_html/fmb.com-new/`. Keep the current folders unchanged.
+2. Take a database dump (section 9).
+3. Copy the existing `~/fmb-app/config/.env` into `~/fmb-app-new/config/.env`. Then, from `~/fmb-app-new/`, run `ea-php82 bin/migrate.php --status` and `ea-php82 bin/migrate.php`.
+4. Swap the folders: `mv ~/fmb-app ~/fmb-app-old && mv ~/fmb-app-new ~/fmb-app`, and `mv ~/public_html/fmb.com ~/public_html/fmb.com-old && mv ~/public_html/fmb.com-new ~/public_html/fmb.com`.
+5. Check the sign-in page and an admin page (section 7). Keep the `-old` folders until the new release has run for a day, then remove them. Do not leave them inside `public_html` for long: they are web-reachable in the meantime, so rename them somewhere else if you keep them.
 
 ## 11. Rollback
 
-Because migrations are additive, the previous release can run against the newer schema. Its code
-ignores extra tables and columns. To roll back the code:
+Because migrations are additive, the previous release can run against the newer schema. Its code ignores extra tables and columns. To roll back the code:
 
-1. `mv ~/fmb-app ~/fmb-app-broken && mv ~/fmb-app-old ~/fmb-app`, and restore the previous `public/` files.
-2. Confirm the login page and dashboard.
-3. Only restore a database dump if data was damaged. Restoring a dump discards every change made since
-   the dump was taken, including payments. Get owner approval first.
+1. Swap the folders back: `mv ~/fmb-app ~/fmb-app-broken && mv ~/fmb-app-old ~/fmb-app`, and the same for `~/public_html/fmb.com`.
+2. Confirm the sign-in page and dashboard.
+3. Only restore a database dump if data was damaged. Restoring a dump discards every change made since the dump was taken, including payments. Get owner approval first.
 
 ## 12. Fictional history and what the release shows
 
-- Generated 2023–2026 activity exists only if an administrator chooses **Include standard history** when
-  approving an enrollment. It is never created automatically for new customers.
-- Every generated row is labelled **Simulated** on the dashboard, transactions, account and statement
-  pages, and the statement pages carry a "SIMULATED STATEMENT — FICTIONAL DATA" banner.
-- Administrators can pause and resume history per customer. Pausing keeps existing rows.
+The demo generates fictional history from the original model. Each screen that shows simulated data is labelled. A statement says it is simulated, and the mobile deposit page says that no check is captured and that submitting the form does not deposit a check. The administrator approves a deposit before any money moves.
 
-## 13. Not in this release (see docs/php-feature-parity.md, section 7 and 8)
+## 13. Not in this release (see docs/php-feature-parity.md, sections 7 and 8)
 
-- **Plaid linking is not ported.** Linked accounts are entered manually and verified with simulated microdeposits.
-  Plaid controls are hidden. Do not describe the release as having Plaid.
-- **Mobile deposit does not capture or deposit a check.** Submitting the form only records the amount and check number for approval.
-- **Live Telegram delivery is unverified against the Bot API.** Keep `TELEGRAM_MODE` at `off` until the operator has tested it.
-- **Stripe** is not ported.
+- Plaid. Only manual linked accounts are included, and the Plaid controls are hidden. No Plaid parity is claimed.
+- Check-image capture for mobile deposit. Submitting the form does not deposit a check.
+- Live Telegram delivery. Telegram is off. Mock mode and the simulator are for development and CI only, and production refuses them.
+- Destructive backfill replacement. The backfill is a dry run by default and never replaces history.

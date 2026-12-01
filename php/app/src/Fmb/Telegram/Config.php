@@ -53,12 +53,17 @@ final class Config
      */
     public static function problems(): array
     {
+        // Shown in every mode, so the owner sees it before enabling delivery. It never sends anything by itself.
+        // APP_BASE_URL is the site origin only. The application folder belongs in FMB_BASE_PATH.
+        $appPath = parse_url((string) Env::get('APP_BASE_URL', ''), PHP_URL_PATH);
+        $folderProblem = is_string($appPath) && $appPath !== '' && $appPath !== '/' ? ['base-url-has-path'] : [];
+
         $requested = self::requestedMode();
         if ($requested === 'off') {
-            return [];
+            return $folderProblem;
         }
         if ($requested === 'invalid') {
-            return ['mode-unknown'];
+            return array_merge(['mode-unknown'], $folderProblem);
         }
         $problems = [];
         if ($requested === 'mock' && !self::isDevelopment()) {
@@ -87,12 +92,7 @@ final class Config
                 $problems[] = 'admin-identity-not-numeric';
             }
         }
-        // APP_BASE_URL is the site origin only. The application folder belongs in FMB_BASE_PATH.
-        $appPath = parse_url((string) Env::get('APP_BASE_URL', ''), PHP_URL_PATH);
-        if (is_string($appPath) && $appPath !== '' && $appPath !== '/') {
-            $problems[] = 'base-url-has-path';
-        }
-        return $problems;
+        return array_merge($problems, $folderProblem);
     }
 
     /** The effective mode: off, mock, live, or invalid. */
