@@ -29,7 +29,7 @@ check "stylesheet served"              200 "$(code "$BASE/assets/app.css")"
 
 # Login with a valid anonymous CSRF token but wrong password: generic error, no session.
 curl -s -c "$JAR" -o /dev/null "$BASE/login"
-TOKEN="$(awk '$6=="fmb_csrf"{print $7}' "$JAR")"
+TOKEN="$(awk '$6=="fmb_bank_csrf"{print $7}' "$JAR")"
 BODY="$(curl -s -b "$JAR" -X POST --data-urlencode "_csrf=$TOKEN" --data-urlencode 'identifier=nobody@example.test' --data-urlencode 'password=wrong' "$BASE/login")"
 check "wrong password shows generic error" 1 "$(printf '%s' "$BODY" | grep -c 'Invalid sign-in details')"
 check "security header present"        1 "$(curl -sI "$BASE/login" | grep -ci '^x-frame-options: DENY')"

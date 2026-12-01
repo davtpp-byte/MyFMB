@@ -4,6 +4,7 @@
 #   MYSQL_ROOT_PASSWORD=... bash php/tests/layout/ci-setup.sh <db-name> <host-app-dir> <env-file> <log-dir> <app-origin> <base-path>
 # Writes <env-file> (chmod 644; the workflow installs it for Apache). Refuses any database name not ending in _ci.
 set -euo pipefail
+trap 'echo "::error title=ci-setup::failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 DB="${1:?db}"; APP="${2:?host app dir}"; ENVF="${3:?env file}"; LOG="${4:?log dir}"; ORIGIN="${5:?origin}"; BASE="${6-}"
 case "$DB" in *_ci) ;; *) echo "refusing: database name must end in _ci" >&2; exit 1;; esac
 : "${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}"

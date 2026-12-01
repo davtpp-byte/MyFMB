@@ -768,11 +768,13 @@ try {
       await submitAndWait('form[data-deposit-form] button');
       expect((await notice()).startsWith('Mobile deposit submitted'), `deposit ${d.chk}, got "${await notice()}"`);
     }
-    runWorker();
+    const workerOut = runWorker();
     for (const d of Object.values(deposits)) {
       const found = ledger(['pending', EMAIL_INCLUDE, String(d.cents)]);
       d.reference = found.reference;
       d.notificationId = found.notificationId;
+      const row = ledger(['notification', d.notificationId]);
+      expect(row.row !== null, `no outbox row for ${d.chk} (${d.notificationId}); worker said: ${workerOut.trim().slice(0, 300)}; outbox rows: ${row.notifications}`);
     }
   });
 

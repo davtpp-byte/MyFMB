@@ -47,6 +47,14 @@ if ($command === 'pending') {
     exit(0);
 }
 
+if ($command === 'notification') {
+    $id = (string) ($argv[2] ?? '');
+    $row = Db::one('SELECT id, kind, status, LEFT(target, 40) AS target FROM admin_notifications WHERE id = ?', [$id]);
+    $count = Db::one('SELECT COUNT(*) AS n FROM admin_notifications');
+    echo json_encode(['row' => $row ?: null, 'notifications' => (int) ($count['n'] ?? 0)]), "\n";
+    exit(0);
+}
+
 if ($command === 'state') {
     $reference = (string) ($argv[3] ?? '');
     $total = Db::one(
