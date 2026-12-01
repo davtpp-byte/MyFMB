@@ -1,0 +1,298 @@
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                    String          @id @default(cuid())
+  email                 String          @unique
+  // Login identifier, separate from the internal `id`. Nullable only so existing users keep
+  // working until they choose one; `usernameNormalized` (lower-cased) carries the unique
+  // constraint, which makes uniqueness case-insensitive on SQLite and PostgreSQL alike.
+  username              String?
+  usernameNormalized    String?         @unique
+  passwordHash          String
+  firstName             String
+  lastName              String
+  phone                 String?
+  role                  String          @default("CUSTOMER") // CUSTOMER | ADMIN
+  enrollmentStatus       String          @default("APPROVED") // PENDING_APPROVAL | APPROVED | REJECTED
+  enrollmentReviewedById String?
+  enrollmentReviewedAt   DateTime?
+  mfaEnabled             Boolean         @default(false)
+  totpSecretEncrypted    String?
+  totpLastUsedStep       Int?
+  mfaPendingSecretEncrypted String?
+  mfaPendingExpiresAt    DateTime?
+  mfaFailedAttempts     Int             @default(0)
+  mfaLockedUntil         DateTime?
+  historyPaused          Boolean         @default(false)
+  historyPausedAt        DateTime?
+  historyPausedById      String?
+  accessLocked           Boolean         @default(false)
+  lockReason             String?
+  lockedById             String?
+  lockedAt               DateTime?
+  createdAt              DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  accounts              Account[]
+  payees                Payee[]
+  billPayees            BillPayee[]
+  billPayments          BillPayment[]
+  linkedBanks           LinkedBank[]
+  externalAccounts      ExternalAccount[]
+  fundingIntents        FundingIntent[]
+  moneyRequestsMade     MoneyRequest[]  @relation("MoneyRequestRequester")
+  moneyRequestsReceived MoneyRequest[]  @relation("MoneyRequestRecipient")
+  productApplications   ProductApplication[]
+
+  @@index([enrollmentStatus, createdAt])
+  @@index([accessLocked])
+  @@index([historyPaused])
+}
+
+model Account {
+  id             String          @id @default(cuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           String // CHECKING | SAVINGS | BUSINESS_CHECKING | BUSINESS_SAVINGS | MONEY_MARKET | CD | CREDIT
+  name           String
+  accountNumber  String          @unique
+  routingNumber  String
+  balance        Int // cents, signed
+  status         String          @default("ACTIVE") // ACTIVE | FROZEN | CLOSED
+  apy            Float? // for savings display
+  createdAt      DateTime        @default(now())
+  transactions   Transaction[]
+  cards          Card[]
+  billPayments   BillPayment[]
+  fundingIntents FundingIntent[]
+  moneyRequests  MoneyRequest[]
+
+  @@index([userId, createdAt])
+}
+
+model Transaction {
+  id           String   @id @default(cuid())
+  accountId    String
+  account      Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount       Int // cents, signed: positive = credit, negative = debit
+  type         String // DEPOSIT | WITHDRAWAL | TRANSFER_IN | TRANSFER_OUT | CARD_PURCHASE | PAYMENT | FEE | INTEREST
+  category     String // INCOME | HOUSING | FOOD | TRANSPORT | SHOPPING | ENTERTAINMENT | UTILITIES | HEALTH | TRANSFER | SAVINGS | OTHER
+  description  String
+  counterparty String?
+  paymentMethod String? // ACH | WIRE | BILL_PAY | INTERNAL | QUICK_PAY | MOBILE_DEPOSIT
+  status       String   @default("COMPLETED") // PENDING_APPROVAL | COMPLETED | REJECTED | PENDING | FAILED
+  reference    String? // links paired transfer legs
+  scheduledFor DateTime?
+  approvalMode String? // NORMAL | REAL_LIFE; historical rows may be null
+  scheduleReason String?
+  postingError String?
+  postedAt DateTime?
+  balanceAfter Int?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([reference])
+  @@index([status, createdAt])
+  @@index([status, scheduledFor])
+}
+
+model Card {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  last4       String
+  brand       String   @default("Visa")
+  kind        String   @default("DEBIT") // DEBIT | CREDIT
+  status      String   @default("ACTIVE") // ACTIVE | FROZEN
+  dailyLimit  Int      @default(50000) // cents
+  spentToday  Int      @default(0)
+  creditLimit Int? // cents; credit cards only
+  createdAt   DateTime @default(now())
+
+  @@index([accountId])
+}
+
+model ProductApplication {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind             String // ACCOUNT | DEBIT_CARD | CREDIT_CARD
+  productCode      String
+  status           String    @default("PENDING_APPROVAL") // PENDING_APPROVAL | APPROVED | REJECTED
+  linkedAccountId  String?
+  nickname         String?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  createdAccountId String?
+  createdCardId    String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Payee {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model BillPayee {
+  id                     String        @id @default(cuid())
+  userId                 String
+  user                   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                   String
+  category               String        @default("OTHER")
+  accountMask            String?
+  encryptedAccountNumber String?
+  createdAt              DateTime      @default(now())
+  payments               BillPayment[]
+
+  @@index([userId, createdAt])
+}
+
+model BillPayment {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payeeId            String
+  payee              BillPayee @relation(fields: [payeeId], references: [id], onDelete: Cascade)
+  accountId          String
+  account            Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount             Int
+  scheduledFor       DateTime
+  frequency          String    @default("ONCE") // ONCE | MONTHLY
+  memo               String?
+  status             String    @default("SCHEDULED") // PENDING_APPROVAL | SCHEDULED | PROCESSING | COMPLETED | CANCELED | FAILED
+  confirmationNumber String    @unique
+  createdAt          DateTime  @default(now())
+
+  @@index([userId, scheduledFor])
+  @@index([accountId, scheduledFor])
+}
+
+model LinkedBank {
+  id                   String   @id @default(cuid())
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider             String   @default("PLAID")
+  plaidItemId          String?  @unique
+  institutionId        String?
+  institutionName      String
+  encryptedAccessToken String
+  accountsJson         String   @default("[]")
+  createdAt            DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model ExternalAccount {
+  id                       String   @id @default(cuid())
+  userId                   String
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institutionName          String
+  nickname                 String
+  accountType              String   // CHECKING | SAVINGS
+  accountMask              String   // Last four digits only; no account or routing number is stored.
+  status                   String   @default("PENDING_APPROVAL") // PENDING_APPROVAL | CHALLENGE_ACTIVE | VERIFIED | REJECTED
+  microdepositAmount1      Int?
+  microdepositAmount2      Int?
+  microdepositExpiresAt    DateTime?
+  microdepositAttempts     Int      @default(0)
+  reviewedById             String?
+  reviewedAt               DateTime?
+  verifiedAt               DateTime?
+  createdAt                DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, status, createdAt])
+}
+
+model FundingIntent {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId             String
+  account               Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount                Int
+  status                String   @default("CREATED") // CREATED | PROCESSING | SUCCEEDED | FAILED
+  provider              String   @default("STRIPE")
+  providerSessionId     String?  @unique
+  stripePaymentIntentId String?  @unique
+  reference             String   @unique
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model MoneyRequest {
+  id             String    @id @default(cuid())
+  requesterId    String
+  requester      User      @relation("MoneyRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipientId    String
+  recipient      User      @relation("MoneyRequestRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  recipientEmail String
+  accountId      String
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount         Int
+  memo           String?
+  status         String    @default("OPEN") // OPEN | PENDING_APPROVAL | PAID | DECLINED | CANCELED
+  reference      String    @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  paidAt         DateTime?
+
+  @@index([requesterId, status, createdAt])
+  @@index([recipientId, status, createdAt])
+  @@index([recipientEmail, status, createdAt])
+}
+
+model ProcessorEvent {
+  id        String   @id // provider event ID; webhook delivery is idempotent
+  provider  String
+  type      String
+  createdAt DateTime @default(now())
+}
+
+// Durable private Telegram outbox. No bot tokens, customer secrets or verification amounts.
+model AdminNotification {
+  id String @id
+  kind String
+  target String
+  text String
+  status String @default("PENDING")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  sentAt DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  @@index([status, nextAttemptAt])
+}
+
+// Opaque, expiring callback IDs keep identities and approval parameters off Telegram buttons.
+model TelegramAction {
+  id String @id
+  kind String
+  target String
+  action String
+  payload String @default("{}")
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+}
