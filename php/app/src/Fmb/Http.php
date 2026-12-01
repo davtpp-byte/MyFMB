@@ -41,7 +41,9 @@ final class Http
     /** Only same-site relative paths are allowed as redirect targets. */
     public static function safePath(string $path): string
     {
-        return preg_match('#^/[A-Za-z0-9/_\-.?=&%]*$#', $path) ? $path : '/';
+        // Same-site paths only: one leading slash (not '//host', which browsers read as another site),
+        // a query, and at most one fragment. Anything else falls back to the root.
+        return preg_match('#^/(?!/)[A-Za-z0-9/_\-.?=&%]*(?:\#[A-Za-z0-9_\-]*)?$#', $path) ? $path : '/';
     }
 
     public static function post(string $key): ?string
