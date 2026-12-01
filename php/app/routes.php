@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Fmb\Controllers\AdminController;
 use Fmb\Controllers\AuthController;
 use Fmb\Controllers\DashboardController;
+use Fmb\Controllers\PaymentsCustomerController;
 use Fmb\Router;
 
 /**
@@ -28,6 +29,11 @@ $router->add('GET', '/accounts/{id}', [DashboardController::class, 'accountDetai
 $router->add('GET', '/transactions', [DashboardController::class, 'transactions']);
 $router->add('GET', '/statements', [DashboardController::class, 'statements']);
 $router->add('GET', '/statements/{id}/{period}', [DashboardController::class, 'statement']);
+$router->add('GET', '/transfers', [PaymentsCustomerController::class, 'transfers']);
+$router->add('POST', '/transfers', [PaymentsCustomerController::class, 'transfer']);
+$router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
+$router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);
+$router->add('POST', '/bill-pay/payees', [PaymentsCustomerController::class, 'addPayee']);
 
 $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);

@@ -228,6 +228,8 @@ try {
     await page.setViewport({ width: 390, height: 844 });
     await go('/admin');
     const sw = await sidewaysScroll(page);
+    const docWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(docWidth <= 1, `document is ${docWidth}px wider than the screen (scrollWidth, counts clipped content too)`);
     expect(sw.scrolled <= 1, `user can scroll sideways by ${sw.scrolled}px`);
     expect(sw.cutOff === 0, `${sw.cutOff} element(s) cut off outside a scroll container`);
     await page.screenshot({ path: path.join(out, 'admin-phone.png'), fullPage: true });
@@ -325,6 +327,111 @@ try {
     expect(approved && !approved.includes('Declined') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
   });
 
+  // ---- transfers and bill pay (customer), approvals in both modes (admin) ----
+  let billNormal = '';
+  let billScheduled = '';
+  await step('customer transfers money between own accounts; overdraft is refused', async () => {
+    await go('/transfers');
+    const ids = await page.$$eval('select[name=fromId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
+    expect(ids.length >= 2, `two accounts expected, got ${ids.length}`);
+    await page.select('select[name=fromId]', ids[0]);
+    await page.select('select[name=toId]', ids[1]);
+    await page.type('input[name=amount]', '10.00');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button')]);
+    expect((await notice()) === 'Transfer complete. Both balances are updated.', `transfer notice, got "${await notice()}"`);
+    await go('/transactions');
+    expect(await page.$eval('body', (b) => b.textContent.includes('Transfer to')), 'transfer leg shown in transactions');
+    await go('/transfers');
+    const ids2 = await page.$$eval('select[name=fromId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
+    await page.select('select[name=fromId]', ids2[0]);
+    await page.select('select[name=toId]', ids2[1]);
+    await page.type('input[name=amount]', '99999999.00');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button')]);
+    expect((await notice()).startsWith('Insufficient funds'), 'overdraft refused with a notice');
+  });
+
+  await step('customer saves a biller and submits two bill payments for approval', async () => {
+    await go('/bill-pay');
+    await page.type('form[data-payee-form] input[name=name]', 'Flow Metro Power');
+    await page.type('form[data-payee-form] input[name=accountNumber]', '00-1234-567890');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-payee-form] button')]);
+    expect((await notice()) === 'Biller saved.', 'biller saved');
+    for (const [amount, key] of [['60.00', 'normal'], ['5.00', 'scheduled']]) {
+      await go('/bill-pay');
+      const payee = await page.$$eval('select[name=payeeId] option', (opts) => (opts.find((o) => o.textContent.includes('Flow Metro Power')) || {}).value || '');
+      expect(payee, 'saved biller offered for payment');
+      await page.select('select[name=payeeId]', payee);
+      const acct = await page.$$eval('select[name=accountId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
+      await page.select('select[name=accountId]', acct[0]);
+      await page.type('form[data-bill-form] input[name=amount]', amount);
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-bill-form] button')]);
+      expect((await notice()).startsWith('Bill payment submitted for approval'), `bill payment ${amount} submitted`);
+      const conf = await page.$eval('[role=status] .font-mono', (el) => el.textContent.trim());
+      if (key === 'normal') billNormal = conf; else billScheduled = conf;
+    }
+    await go('/bill-pay');
+    expect(await page.$(`tr[data-bill="${billNormal}"]`), 'first payment listed');
+    expect((await page.$eval(`tr[data-bill="${billNormal}"]`, (tr) => tr.textContent)).includes('Pending'), 'listed as Pending before review');
+  });
+
+  await step('Normal mode: approving a bill payment posts it at once', async () => {
+    page = adminPage;
+    await go('/admin');
+    expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'admin starts in Normal mode');
+    const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$60.00')) || null);
+    expect(card.asElement(), 'bill payment is in the queue');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await card.asElement().$('button[value=approve]')).click()]);
+    expect((await notice()) === 'Approved and posted. Balances updated.', `normal approval notice, got "${await notice()}"`);
+    page = includeCtx;
+    await go('/bill-pay');
+    const row = await page.$eval(`tr[data-bill="${billNormal}"]`, (tr) => tr.textContent);
+    expect(row.includes('Completed') || !row.includes('Pending'), `posted, row="${row}"`);
+    expect(!row.includes('Processing'), 'Normal mode does not schedule');
+  });
+
+  await step('Real-life mode: approval schedules the bill, balances wait, admin credit still posts at once', async () => {
+    page = adminPage;
+    await go('/admin');
+    await page.click('form[action="/admin/mode"] button');
+    await page.waitForNavigation({ waitUntil: 'load' });
+    await go('/admin');
+    expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'REAL_LIFE', 'switched to Real-life mode');
+    const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$5.00')) || null);
+    const el = card.asElement();
+    expect(el, 'scheduled bill is in the queue');
+    const minDay = await (await el.$('input[name=posting_date]')).evaluate((i) => i.min);
+    await (await el.$('input[name=posting_date]')).evaluate((i, v) => { i.value = v; }, minDay);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await el.$('button[value=approve]')).click()]);
+    expect((await notice()) === 'Scheduled. Balances change only when the posting time arrives.', `schedule notice, got "${await notice()}"`);
+
+    // Direct admin credit in Real-life mode: submitted, then approved, and it posts at once.
+    await go('/admin#credit');
+    const recipient = await page.$$eval('select[name=recipient] option', (opts) => (opts.find((o) => o.textContent.includes('Ivy Include')) || {}).value || '');
+    await page.select('select[name=recipient]', recipient);
+    await page.type('input[name=amount]', '20.00');
+    await page.type('input[name=senderName]', 'Flow Real-life Credit');
+    await page.click('form[data-credit-form] input[name=confirm]');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
+    await go('/admin');
+    const credit = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Real-life Credit')) || null);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await credit.asElement().$('button[value=approve]')).click()]);
+    expect((await notice()) === 'Approved and posted. Balances updated.', `direct credit posts in Real-life mode, got "${await notice()}"`);
+  });
+
+  await step('the approved schedule is still waiting after switching back to Normal mode', async () => {
+    page = adminPage;
+    await go('/admin');
+    await page.click('form[action="/admin/mode"] button');
+    await page.waitForNavigation({ waitUntil: 'load' });
+    await go('/admin');
+    expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
+    page = includeCtx;
+    await go('/bill-pay');
+    const row = await page.$eval(`tr[data-bill="${billScheduled}"]`, (tr) => tr.textContent);
+    expect(row.includes('Processing') && row.includes('posts '), `scheduled payment still processing, row="${row}"`);
+    await page.screenshot({ path: path.join(out, 'customer-bill-pay.png'), fullPage: true });
+  });
+
   await step('September 2026 statement reconciles to the original generated history', async () => {
     // Fully inside the generated history, so later continuation (which depends on the clock) cannot change it.
     await go('/statements');
@@ -353,6 +460,8 @@ try {
     await page.setViewport({ width: 390, height: 844 });
     await go('/dashboard');
     const sw = await sidewaysScroll(page);
+    const docWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(docWidth <= 1, `dashboard: document is ${docWidth}px wider than the screen`);
     expect(sw.scrolled <= 1, `dashboard: user can scroll sideways by ${sw.scrolled}px`);
     expect(sw.cutOff === 0, `dashboard: ${sw.cutOff} element(s) cut off outside a scroll container`);
     await page.setViewport({ width: 1280, height: 900 });

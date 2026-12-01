@@ -44,6 +44,8 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
           <a class="hover:underline" href="/dashboard">Accounts</a>
           <a class="hover:underline" href="/transactions">Transactions</a>
           <a class="hover:underline" href="/statements">Statements</a>
+          <a class="hover:underline" href="/transfers">Transfers</a>
+          <a class="hover:underline" href="/bill-pay">Bill pay</a>
           <?php if ($isAdmin): ?><a class="font-semibold text-red-200 hover:underline" href="/admin">Approvals</a><?php endif; ?>
           <form method="post" action="/logout" class="inline">
             <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
