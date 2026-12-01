@@ -60,7 +60,10 @@ jobs:
 
       - name: Create CI configuration (generated at runtime, never committed)
         run: |
-          mkdir -p /tmp/fmb-logs && chmod 777 /tmp/fmb-logs
+          # Lives under /var/www (not /tmp): Ubuntu's Apache unit uses PrivateTmp, so Apache cannot
+          # see /tmp. Outside the web root (/var/www/fmb-site/public is the only served folder).
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs
+          sudo chmod 777 /var/www/fmb-logs
           KEY="$(openssl rand -base64 32)"
           cat > /tmp/fmb-ci.env <<EOF
           DB_HOST=127.0.0.1
@@ -70,10 +73,11 @@ jobs:
           DB_PASSWORD=ci-root-password
           APP_ENCRYPTION_KEY=${KEY}
           FMB_COOKIE_SECURE=false
-          FMB_LOG_DIR=/tmp/fmb-logs
+          FMB_LOG_DIR=/var/www/fmb-logs
           EOF
-          chmod 644 /tmp/fmb-ci.env
-          echo "FMB_ENV_FILE=/tmp/fmb-ci.env" >> "$GITHUB_ENV"
+          sudo install -m 644 /tmp/fmb-ci.env /var/www/fmb-env/fmb-ci.env
+          rm -f /tmp/fmb-ci.env
+          echo "FMB_ENV_FILE=/var/www/fmb-env/fmb-ci.env" >> "$GITHUB_ENV"
 
       - name: Create a fresh schema with the CLI migrator (idempotent)
         run: |
@@ -117,7 +121,7 @@ jobs:
           Listen 8080
           <VirtualHost *:8080>
             DocumentRoot ${WEBROOT}
-            SetEnv FMB_ENV_FILE /tmp/fmb-ci.env
+            SetEnv FMB_ENV_FILE /var/www/fmb-env/fmb-ci.env
             <Directory ${WEBROOT}>
               AllowOverride All
               Require all granted
