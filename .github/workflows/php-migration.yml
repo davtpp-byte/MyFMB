@@ -147,16 +147,27 @@ jobs:
         run: |
           set -e
           bash php/tools/build-release.sh HEAD
-          ART="dist/fmb-app"
-          php -S 127.0.0.1:8099 -t "$ART/public" "$ART/public/index.php" >/tmp/artifact-server.log 2>&1 &
+          ART="$PWD/dist/fmb-app"
+          # Router: real files are served as files; everything else goes to the application front controller.
+          cat > /tmp/fmb-artifact-router.php <<ROUTER
+          <?php
+          \$path = parse_url(\$_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+          if (\$path !== '/' && is_file('$ART/public' . \$path)) {
+              return false;
+          }
+          require '$ART/public/index.php';
+          ROUTER
+          php -S 127.0.0.1:8099 /tmp/fmb-artifact-router.php >/tmp/artifact-server.log 2>&1 &
           sleep 2
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/login)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/assets/app.css)" = "200"
-          # Not served from the artifact: the simulator (anonymous request), and the live webhook (Telegram is off here).
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/dev/telegram)" != "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8099/telegram/webhook)" = "404"
-          # Customer areas redirect anonymous visitors to sign-in; nothing is shown.
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/admin)" != "200"
+          check() { local got; got="$(curl -s -o /dev/null -w '%{http_code}' "$@")"; echo "$got  $*"; echo "$got" > /tmp/code; }
+          fail() { echo "ARTIFACT CHECK FAILED: $1" >&2; cat /tmp/artifact-server.log >&2 || true; pkill -f "php -S 127.0.0.1:8099" || true; exit 1; }
+          check http://127.0.0.1:8099/login;           [ "$(cat /tmp/code)" = 200 ] || fail "login page"
+          check http://127.0.0.1:8099/assets/app.css;  [ "$(cat /tmp/code)" = 200 ] || fail "stylesheet"
+          # Not served from the artifact: the simulator page (anonymous), and the live webhook (Telegram is off here).
+          check http://127.0.0.1:8099/dev/telegram;    [ "$(cat /tmp/code)" != 200 ] || fail "simulator must not be served"
+          check -X POST http://127.0.0.1:8099/telegram/webhook; [ "$(cat /tmp/code)" = 404 ] || fail "webhook must be closed while Telegram is off"
+          # Customer and admin areas refuse anonymous visitors.
+          check http://127.0.0.1:8099/admin;           [ "$(cat /tmp/code)" != 200 ] || fail "admin must not be served anonymously"
           pkill -f "php -S 127.0.0.1:8099" || true
 
       - name: Worker CLI runs safely with nothing due, and an overlapping run exits cleanly
