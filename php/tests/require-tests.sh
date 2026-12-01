@@ -27,6 +27,13 @@ else
     'FmbTest\AdminCreditsTest::testSingleCreditIsPendingUntilApprovedThenPostsOnce'
     'FmbTest\AdminCreditsTest::testBulkCreditTargetsEachApprovedCustomersFirstCheckingOnly'
     'FmbTest\PaymentsTest::testNormalModePostsImmediatelyOnApproval'
+    'FmbTest\TransfersTest::testTransferMovesMoneyAndWritesBothCompletedLegs'
+    'FmbTest\TransfersTest::testInsufficientFundsChangesNothing'
+    'FmbTest\BillPayTest::testRealLifeApprovalSchedulesAndHoldsFunds'
+    'FmbTest\ServicesTest::testFreezeAndUnfreezeOwnCard'
+    'FmbTest\ServicesTest::testPasscodeChangeNeedsCurrentPasscodeAndAuthenticatorCode'
+    'FmbTest\ServicesTest::testFiveWrongCodesLockPasscodeChanges'
+    'FmbTest\ServicesTest::testUsernameIsClaimedOnceAndFollowsTheRules'
   )
 fi
 

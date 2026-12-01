@@ -5,6 +5,7 @@ use Fmb\Controllers\AdminController;
 use Fmb\Controllers\AuthController;
 use Fmb\Controllers\DashboardController;
 use Fmb\Controllers\PaymentsCustomerController;
+use Fmb\Controllers\ServicesController;
 use Fmb\Router;
 
 /**
@@ -34,6 +35,14 @@ $router->add('POST', '/transfers', [PaymentsCustomerController::class, 'transfer
 $router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
 $router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);
 $router->add('POST', '/bill-pay/payees', [PaymentsCustomerController::class, 'addPayee']);
+$router->add('GET', '/cards', [ServicesController::class, 'cards']);
+$router->add('POST', '/cards/{id}/toggle', [ServicesController::class, 'toggleCard']);
+$router->add('POST', '/cards/{id}/limit', [ServicesController::class, 'cardLimit']);
+$router->add('GET', '/settings', [ServicesController::class, 'settings']);
+$router->add('POST', '/settings/profile', [ServicesController::class, 'profile']);
+$router->add('POST', '/settings/passcode', [ServicesController::class, 'passcode']);
+$router->add('POST', '/settings/username', [ServicesController::class, 'username']);
+$router->add('GET', '/transactions/{id}', [ServicesController::class, 'receipt']);
 
 $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);

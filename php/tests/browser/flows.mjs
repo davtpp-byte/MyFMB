@@ -114,12 +114,27 @@ async function signIn(identifier, password) {
   await submitAndWait('form[action="/login"] button');
 }
 /** First sign-in: enrol the authenticator from the setup key shown on the page, then confirm a code. */
+/** Last authenticator secret and the 30-second step its code was used at, per enrolled customer (latest wins). */
+let lastTotp = { secret: null, step: -1 };
 async function enrolAuthenticator() {
   await page.waitForSelector('[data-testid=totp-secret]');
   const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
+  lastTotp = { secret: base32Decode(secret), step: Math.floor(Date.now() / 30000) };
   const code = totpAt(base32Decode(secret), Date.now() / 1000);
   await page.type('form[action="/mfa/setup"] input[name=code]', code);
   await submitAndWait('form[action="/mfa/setup"] button');
+}
+/** A code for a 30-second step later than the last one used, waiting for the window to roll over if needed. */
+async function freshTotp() {
+  for (let i = 0; i < 40; i++) {
+    const step = Math.floor(Date.now() / 30000);
+    if (step > lastTotp.step) {
+      lastTotp.step = step;
+      return totpAt(lastTotp.secret, Date.now() / 1000);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('no fresh authenticator window');
 }
 async function newCustomerPage() {
   const ctx = await browser.createBrowserContext();
@@ -432,6 +447,39 @@ try {
     await page.screenshot({ path: path.join(out, 'customer-bill-pay.png'), fullPage: true });
   });
 
+  // ---- cards, and a receipt (include customer) ----
+  await step('customer freezes and unfreezes a card, and sets a daily limit', async () => {
+    await go('/cards');
+    expect(await page.$('[data-card]'), 'customer has a card');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-card] [data-toggle-card]')]);
+    expect((await notice()) === 'Card frozen. Purchases and withdrawals on it are declined until you unfreeze it.', `freeze notice, got "${await notice()}"`);
+    expect((await page.$eval('[data-card-status]', (el) => el.textContent.trim())) === 'Frozen', 'shown as Frozen');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-card] [data-toggle-card]')]);
+    expect((await notice()) === 'Card unfrozen. It can be used again.', `unfreeze notice, got "${await notice()}"`);
+    expect((await page.$eval('[data-card-status]', (el) => el.textContent.trim())) === 'Active', 'shown as Active');
+
+    await page.type('[data-limit-form] input[name=dailyLimit]', '0');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-limit-form] button')]);
+    expect((await notice()) === 'Enter a daily limit greater than $0.00.', `zero limit refused, got "${await notice()}"`);
+
+    await page.$eval('[data-limit-form] input[name=dailyLimit]', (el) => { el.value = '1234.50'; });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-limit-form] button')]);
+    expect((await notice()) === 'Daily limit updated.', `limit notice, got "${await notice()}"`);
+    expect(/1,?234\.50/.test(await page.$eval('[data-daily-limit]', (el) => el.textContent)), 'new daily limit shown');
+    await page.screenshot({ path: path.join(out, 'customer-cards.png'), fullPage: true });
+  });
+
+  await step('customer opens a receipt from transactions', async () => {
+    await go('/transactions');
+    const link = await page.$('a[data-receipt]');
+    expect(link, 'a transaction has a receipt link');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), link.click()]);
+    expect(await page.$('[data-receipt-page]'), 'receipt page shown');
+    expect(await page.$('[data-receipt-amount]'), 'receipt shows amount');
+    expect((await page.$eval('[data-receipt-reference]', (el) => el.textContent.trim())).length > 0, 'receipt shows a reference');
+    await page.screenshot({ path: path.join(out, 'customer-receipt.png'), fullPage: true });
+  });
+
   await step('September 2026 statement reconciles to the original generated history', async () => {
     // Fully inside the generated history, so later continuation (which depends on the clock) cannot change it.
     await go('/statements');
@@ -473,6 +521,43 @@ try {
     await signIn(EMAIL_NONE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
     await expectText('No accounts yet.');
+  });
+
+  await step('customer changes profile, claims a Username / User ID, and changes passcode with a fresh authenticator code', async () => {
+    await go('/settings');
+    const first = 'input[name=firstName]';
+    await page.click('form[data-profile-form] ' + first, { clickCount: 3 });
+    await page.type('form[data-profile-form] ' + first, 'Nina');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-profile-form] button')]);
+    expect((await notice()) === 'Profile saved.', `profile notice, got "${await notice()}"`);
+
+    await go('/settings');
+    await page.type('form[data-username-form] input[name=username]', 'bad@name');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-username-form] button')]);
+    expect((await notice()).includes('cannot contain "@"'), `@ refused, got "${await notice()}"`);
+
+    await go('/settings');
+    const handle = `nina${Date.now() % 100000}`;
+    await page.type('form[data-username-form] input[name=username]', handle);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-username-form] button')]);
+    expect((await notice()).startsWith(`Your Username / User ID is now ${handle}.`), `username claimed, got "${await notice()}"`);
+
+    // A wrong authenticator code is refused and changes nothing.
+    await go('/settings');
+    await page.type('form[data-passcode-form] input[name=currentPassword]', CUSTOMER_PASSWORD);
+    await page.type('form[data-passcode-form] input[name=newPassword]', 'Fresh-passcode-2');
+    await page.type('form[data-passcode-form] input[name=totpCode]', '000000');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button')]);
+    expect((await notice()).includes("didn't match"), `wrong code refused, got "${await notice()}"`);
+
+    // A correct code from a later 30-second window changes the passcode.
+    const code = await freshTotp();
+    await go('/settings');
+    await page.type('form[data-passcode-form] input[name=currentPassword]', CUSTOMER_PASSWORD);
+    await page.type('form[data-passcode-form] input[name=newPassword]', 'Fresh-passcode-2');
+    await page.type('form[data-passcode-form] input[name=totpCode]', code);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button')]);
+    expect((await notice()) === 'Your passcode was changed.', `passcode changed, got "${await notice()}"`);
   });
 
   const rejectCtx = await newCustomerPage();
