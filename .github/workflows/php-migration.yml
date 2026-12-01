@@ -145,7 +145,6 @@ jobs:
 
       - name: Release artifact builds from the commit, passes verification, and serves in production configuration
         run: |
-          set -e
           bash php/tools/build-release.sh HEAD
           ART="$PWD/dist/fmb-app"
           # Router: real files are served as files; everything else goes to the application front controller.
@@ -158,17 +157,35 @@ jobs:
           require '$ART/public/index.php';
           ROUTER
           php -S 127.0.0.1:8099 /tmp/fmb-artifact-router.php >/tmp/artifact-server.log 2>&1 &
-          sleep 2
-          check() { local got; got="$(curl -s -o /dev/null -w '%{http_code}' "$@")"; echo "$got  $*"; echo "$got" > /tmp/code; }
-          fail() { echo "ARTIFACT CHECK FAILED: $1" >&2; cat /tmp/artifact-server.log >&2 || true; pkill -f "php -S 127.0.0.1:8099" || true; exit 1; }
-          check http://127.0.0.1:8099/login;           [ "$(cat /tmp/code)" = 200 ] || fail "login page"
-          check http://127.0.0.1:8099/assets/app.css;  [ "$(cat /tmp/code)" = 200 ] || fail "stylesheet"
-          # Not served from the artifact: the simulator page (anonymous), and the live webhook (Telegram is off here).
-          check http://127.0.0.1:8099/dev/telegram;    [ "$(cat /tmp/code)" != 200 ] || fail "simulator must not be served"
-          check -X POST http://127.0.0.1:8099/telegram/webhook; [ "$(cat /tmp/code)" = 404 ] || fail "webhook must be closed while Telegram is off"
-          # Customer and admin areas refuse anonymous visitors.
-          check http://127.0.0.1:8099/admin;           [ "$(cat /tmp/code)" != 200 ] || fail "admin must not be served anonymously"
-          pkill -f "php -S 127.0.0.1:8099" || true
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:8099/login; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            echo "::error title=artifact::server did not start"; cat /tmp/artifact-server.log; exit 1
+          fi
+          fails=0
+          # status <expected-rule> <description> <curl args...>
+          check() {
+            local rule="$1" desc="$2"; shift 2
+            local got
+            got="$(curl -s -o /dev/null -w '%{http_code}' "$@" || echo 000)"
+            echo "$got  $desc"
+            case "$rule" in
+              200) [ "$got" = 200 ] || { echo "::error title=artifact::$desc returned $got"; fails=1; } ;;
+              404) [ "$got" = 404 ] || { echo "::error title=artifact::$desc returned $got"; fails=1; } ;;
+              not200) [ "$got" != 200 ] || { echo "::error title=artifact::$desc returned 200"; fails=1; } ;;
+            esac
+          }
+          check 200    "login page"          http://127.0.0.1:8099/login
+          check 200    "stylesheet"          http://127.0.0.1:8099/assets/app.css
+          check not200 "simulator (anonymous)" http://127.0.0.1:8099/dev/telegram
+          check 404    "webhook closed while Telegram is off" -X POST http://127.0.0.1:8099/telegram/webhook
+          check not200 "admin (anonymous)"   http://127.0.0.1:8099/admin
+          if [ "$fails" != 0 ]; then cat /tmp/artifact-server.log; exit 1; fi
 
       - name: Worker CLI runs safely with nothing due, and an overlapping run exits cleanly
         run: |
