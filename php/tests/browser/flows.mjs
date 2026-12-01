@@ -314,10 +314,15 @@ try {
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });
 
-  await step('approved admin credit appears in the customer transactions; declined one does not', async () => {
+  await step('approved admin credit appears in the customer transactions; declined one is labelled Declined', async () => {
     await go('/transactions');
     await expectText('Flow Sender ACH');
-    expect(!(await bodyText()).includes('Flow Sender Bulk'), 'declined bulk credit must not post');
+    // Declined items stay visible, labelled Declined; they must not be labelled as posted or pending.
+    const rows = await page.$$eval('tr', (trs) => trs.map((t) => t.textContent));
+    const declined = rows.find((t) => t.includes('Flow Sender Bulk'));
+    expect(declined && declined.includes('Declined'), `declined bulk credit should be labelled Declined, row="${declined}"`);
+    const approved = rows.find((t) => t.includes('Flow Sender ACH'));
+    expect(approved && !approved.includes('Declined') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
   });
 
   await step('September 2026 statement reconciles to the original generated history', async () => {
