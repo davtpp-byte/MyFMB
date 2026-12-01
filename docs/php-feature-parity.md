@@ -53,6 +53,7 @@ The full integration job (including all payment tests) passed in CI run `4662795
 |---|---|
 | Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard and customer transactions (approved credit shown, declined credit shown as Declined; transfer legs shown). Account detail not browser-tested. |
 | Transfers between own accounts | Verified in CI at `06dfa4a` | `TransfersTest` (6 cases: both legs, immediate posting, insufficient, held funds, ownership, amounts); browser: transfer and overdraft refusal. Port of `transferAction`. |
+| Bill pay: saved billers, payment awaiting approval, Normal and Real-life posting | Verified in CI at `06dfa4a` | `BillPayTest` (9 cases); browser: biller saved, two payments, Normal approval posts, Real-life approval schedules, schedule kept after switching to Normal. Port of `addBillPayeeAction` / `billPayAction`. Posting day comes from the admin approval, as in the queue; the customer-chosen date is stored only. |
 | Customer-facing product applications | Not started |
 
 ## 4. Microdeposit workflow (priority 4)
