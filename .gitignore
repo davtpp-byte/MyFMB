@@ -29,3 +29,7 @@ php/storage/*
 !php/storage/.gitkeep
 php/vendor/
 *.sqlite-journal
+
+# Browser flow checks (CI only): installed packages and generated screenshots and fixtures
+php/tests/browser/node_modules/
+php/tests/browser/out/

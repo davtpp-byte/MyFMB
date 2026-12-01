@@ -149,6 +149,34 @@ jobs:
           php php/bin/worker.php | grep -q "Another worker run is active"
           wait
 
+      - name: Browser fixtures (CI database only)
+        run: |
+          set -e
+          FMB_E2E_SEED=1 php php/tests/browser/seed.php
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows (headless Chrome against Apache)
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8080
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+        run: node flows.mjs
+
+      - name: Upload browser screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Apache error log (for diagnosis)
         if: always()
         run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true

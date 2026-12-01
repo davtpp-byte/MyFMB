@@ -26,6 +26,8 @@ $router->add('POST', '/logout', [AuthController::class, 'logout']);
 $router->add('GET', '/dashboard', [DashboardController::class, 'dashboard']);
 $router->add('GET', '/accounts/{id}', [DashboardController::class, 'accountDetail']);
 $router->add('GET', '/transactions', [DashboardController::class, 'transactions']);
+$router->add('GET', '/statements', [DashboardController::class, 'statements']);
+$router->add('GET', '/statements/{id}/{period}', [DashboardController::class, 'statement']);
 
 $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);

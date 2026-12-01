@@ -1,0 +1,270 @@
+/*
+ * Browser flows against the running app (Apache + MariaDB in CI). Each user has its own browser context,
+ * signs in with the real password and authenticator code, and is checked on what the page shows.
+ * Run:  node flows.mjs   (env: FMB_BASE_URL, CHROME_PATH, FMB_E2E_ADMIN_PASSWORD)
+ * Writes screenshots and results.json to ./out. Exits non-zero on the first failed check.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const out = path.join(here, 'out');
+fs.mkdirSync(out, { recursive: true });
+const BASE = process.env.FMB_BASE_URL || 'http://127.0.0.1:8080';
+const ADMIN = { email: 'ops@example.test', password: process.env.FMB_E2E_ADMIN_PASSWORD || 'Long-enough-password-1' };
+const seed = JSON.parse(fs.readFileSync(path.join(out, 'seed.json'), 'utf8'));
+const CUSTOMER_PASSWORD = seed.password;
+const ids = seed.ids;
+
+// ---- TOTP (RFC 6238, SHA-1, 6 digits, 30 s) -----------------------------------------------------------
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32Decode(s) {
+  let bits = 0, value = 0; const bytes = [];
+  for (const ch of s.toUpperCase().replace(/[^A-Z2-7]/g, '')) {
+    value = (value << 5) | B32.indexOf(ch); bits += 5;
+    if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  return Buffer.from(bytes);
+}
+function totpAt(keyBuf, unixSeconds) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(unixSeconds / 30)));
+  const h = crypto.createHmac('sha1', keyBuf).update(counter).digest();
+  const o = h[h.length - 1] & 0x0f;
+  const bin = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(bin % 1_000_000).padStart(6, '0');
+}
+// Self-check against the RFC 6238 SHA-1 vector (secret "12345678901234567890", T=59 -> 287082).
+if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Error('TOTP self-test failed');
+
+// ---- harness -------------------------------------------------------------------------------------------
+const results = [];
+let page;
+async function step(name, fn) {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+    console.log(`ok   ${name}`);
+  } catch (err) {
+    results.push({ name, ok: false, error: String(err && err.message) });
+    console.log(`FAIL ${name}: ${err && err.message}`);
+    console.log(`::error title=browser-flow::${name}: ${String(err && err.message).replace(/\s+/g, ' ')}`);
+    try { await page.screenshot({ path: path.join(out, `fail-${results.length}.png`), fullPage: true }); } catch {}
+    fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
+    throw err;
+  }
+}
+const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
+const bodyText = () => page.evaluate(() => document.body.innerText);
+async function expectText(t) {
+  const txt = await bodyText();
+  expect(txt.includes(t), `page should contain "${t}"`);
+}
+/** True when an element whose own text is exactly the label is on the page (a row badge, not the banner copy). */
+const hasBadge = (label) => page.$$eval('span', (els, l) => els.some((el) => el.innerText.trim() === l), label);
+async function notice() {
+  await page.waitForSelector('[role=status], [role=alert]', { timeout: 10000 });
+  return page.$eval('[role=status], [role=alert]', (el) => el.textContent.trim());
+}
+async function go(p) {
+  await page.goto(BASE + p, { waitUntil: 'load' });
+}
+async function submitAndWait(selector) {
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(selector)]);
+}
+async function signIn(identifier, password) {
+  await go('/login');
+  await page.type('input[name=identifier]', identifier);
+  await page.type('input[name=password]', password);
+  await submitAndWait('form[action="/login"] button');
+}
+/** First sign-in: enrol the authenticator from the setup key shown on the page, then confirm a code. */
+async function enrolAuthenticator() {
+  await page.waitForSelector('[data-testid=totp-secret]');
+  const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
+  const code = totpAt(base32Decode(secret), Date.now() / 1000);
+  await page.type('form[action="/mfa/setup"] input[name=code]', code);
+  await submitAndWait('form[action="/mfa/setup"] button');
+}
+async function newCustomerPage() {
+  const ctx = await browser.createBrowserContext();
+  const p = await ctx.newPage();
+  await p.setViewport({ width: 1280, height: 900 });
+  return p;
+}
+function cents(text) {
+  const m = /-?\$([\d,]+)\.(\d{2})/.exec(text);
+  if (!m) return null;
+  const v = Number(m[1].replace(/,/g, '')) * 100 + Number(m[2]);
+  return text.trim().startsWith('-') || /-\$/.test(m[0]) ? -v : v;
+}
+
+// ---- browser -------------------------------------------------------------------------------------------
+let browser;
+async function launch() {
+  if (process.env.CHROME_PATH) {
+    return puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  }
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const chromium = require('@sparticuz/chromium');
+  const exe = await chromium.default.executablePath();
+  return puppeteer.launch({ executablePath: exe, headless: true, args: chromium.default.args });
+}
+
+browser = await launch();
+try {
+  // Customers who have not been decided yet cannot sign in.
+  const pendingCtx = await newCustomerPage();
+  page = pendingCtx;
+  await step('pending customer is told the enrollment awaits approval', async () => {
+    await signIn(seed.people[0], CUSTOMER_PASSWORD);
+    await expectText('waiting for administrator approval');
+  });
+
+  // ---- admin ----
+  const adminPage = await newCustomerPage();
+  page = adminPage;
+  await step('admin signs in with password and enrols an authenticator', async () => {
+    await signIn(ADMIN.email, ADMIN.password);
+    await enrolAuthenticator();
+    expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
+    expect(await page.$('[data-fictional-banner]'), 'fictional banner must show on every page');
+    await page.screenshot({ path: path.join(out, 'admin-dashboard.png'), fullPage: true });
+  });
+
+  await step('approvals page lists enrollments and customers', async () => {
+    await go('/admin');
+    await expectText('Enrollments awaiting review');
+    await expectText('Customers and history');
+    expect(await page.$(`article[data-enrollment="${ids.include}"]`), 'include enrollment listed');
+    await page.screenshot({ path: path.join(out, 'admin-approvals.png'), fullPage: true });
+  });
+
+  await step('approving without choosing a history option is refused', async () => {
+    await page.click(`article[data-enrollment="${ids.nochoice}"] button[value=approve]`);
+    await page.waitForNavigation({ waitUntil: 'load' });
+    expect((await notice()).includes('Choose whether to include standard history'), 'refusal notice');
+    await go('/admin');
+    await expectText('Enrollments awaiting review');
+  });
+
+  await step('approve with "Include standard history" creates fictional history', async () => {
+    await page.click(`article[data-enrollment="${ids.include}"] input[value=include]`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.include}"] button[value=approve]`)]);
+    expect((await notice()) === 'Enrollment approved. Standard history was added.', 'include notice');
+    const row = await page.$eval(`tr[data-customer="${ids.include}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()));
+    expect(Number(row[1]) === 2, `two accounts expected, row=${row}`);
+    expect(Number(row[2]) > 1000, `fictional rows expected, row=${row}`);
+    expect(row[3].startsWith('Running'), 'history running');
+  });
+
+  await step('approve with "No history" creates no accounts', async () => {
+    await go('/admin');
+    await page.click(`article[data-enrollment="${ids.none}"] input[value=none]`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.none}"] button[value=approve]`)]);
+    expect((await notice()) === 'Enrollment approved. No history was added.', 'none notice');
+    const row = await page.$eval(`tr[data-customer="${ids.none}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()));
+    expect(Number(row[1]) === 0 && Number(row[2]) === 0, `no accounts or rows expected, row=${row}`);
+  });
+
+  await step('reject marks the enrollment rejected', async () => {
+    await go('/admin');
+    await page.click(`article[data-enrollment="${ids.reject}"] button[value=reject]`);
+    await page.waitForNavigation({ waitUntil: 'load' });
+    expect((await notice()) === 'Enrollment rejected.', 'reject notice');
+    expect(!(await page.$(`article[data-enrollment="${ids.reject}"]`)), 'rejected enrollment leaves the queue');
+  });
+
+  await step('pausing and resuming history for a customer updates the screen', async () => {
+    await go('/admin');
+    const rowSel = `tr[data-customer="${ids.include}"]`;
+    const before = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].innerText.trim());
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
+    expect((await notice()) === 'Automatic history paused for this customer.', 'pause notice');
+    expect((await page.$eval(rowSel, (tr) => tr.innerText)).includes('Paused'), 'row shows Paused');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="/admin/customers/history"] button`)]);
+    expect((await notice()) === 'Automatic history resumed for this customer.', 'resume notice');
+    const after = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].innerText.trim());
+    expect(before === after, 'pausing does not delete or add fictional rows');
+  });
+
+  await step('approvals page fits a phone-width screen without sideways scrolling', async () => {
+    await page.setViewport({ width: 390, height: 844 });
+    await go('/admin');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow <= 1, `page overflows by ${overflow}px`);
+    await page.screenshot({ path: path.join(out, 'admin-phone.png'), fullPage: true });
+    await page.setViewport({ width: 1280, height: 900 });
+  });
+
+  // ---- customers ----
+  const includeCtx = await newCustomerPage();
+  page = includeCtx;
+  await step('customer with history sees the reconciled balances and fictional labels', async () => {
+    await signIn(seed.people[0], CUSTOMER_PASSWORD);
+    await enrolAuthenticator();
+    expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
+    const txt = await bodyText();
+    expect(txt.includes('$245,282.75'), 'checking ending balance matches the original reconciliation ($245,282.75)');
+    expect(txt.includes('$100,000.00'), 'savings ending balance matches the original reconciliation ($100,000.00)');
+    expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
+    expect(await page.$('[data-fictional-banner]'), 'fictional banner');
+    await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
+  });
+
+  await step('customer statements are labelled simulated and reconcile', async () => {
+    await go('/statements');
+    expect(await page.$('[data-simulated-statement]'), 'statements index is labelled simulated');
+    const link = await page.$('a[href^="/statements/"]');
+    expect(link, 'at least one statement link');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), link.click()]);
+    expect(page.url().includes('/statements/'), 'statement page');
+    expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
+    const figures = await page.$$eval('[data-testid], dd', (els) => els.map((el) => el.innerText.trim()));
+    const [opening, credits, debits, closing] = await page.$$eval('dl dd', (els) => els.map((el) => el.innerText.trim()));
+    expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), `opening + credits + debits must equal closing (${figures.join(' | ')})`);
+    expect((await page.$$('[data-testid=statement-rows] tbody tr')).length > 0, 'statement lists activity');
+    expect(await hasBadge('Simulated'), 'statement rows carry a Simulated badge');
+    await page.screenshot({ path: path.join(out, 'customer-statement.png'), fullPage: true });
+  });
+
+  await step('customer dashboard fits a phone-width screen', async () => {
+    await page.setViewport({ width: 390, height: 844 });
+    await go('/dashboard');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow <= 1, `dashboard overflows by ${overflow}px`);
+    await page.setViewport({ width: 1280, height: 900 });
+  });
+
+  const noneCtx = await newCustomerPage();
+  page = noneCtx;
+  await step('customer approved with "No history" sees an empty dashboard', async () => {
+    await signIn(seed.people[1], CUSTOMER_PASSWORD);
+    await enrolAuthenticator();
+    await expectText('No accounts yet.');
+  });
+
+  const rejectCtx = await newCustomerPage();
+  page = rejectCtx;
+  await step('rejected customer is refused at sign-in', async () => {
+    await signIn(seed.people[2], CUSTOMER_PASSWORD);
+    await expectText('This enrollment was not approved.');
+  });
+
+  const noChoiceCtx = await newCustomerPage();
+  page = noChoiceCtx;
+  await step('customer whose decision was refused is still waiting', async () => {
+    await signIn(seed.people[3], CUSTOMER_PASSWORD);
+    await expectText('waiting for administrator approval');
+  });
+} finally {
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
+  await browser.close();
+}
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);

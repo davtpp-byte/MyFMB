@@ -83,6 +83,67 @@ final class DashboardController
         self::send('transactions/index', 'Transactions — FMB', $user, ['rows' => $rows]);
     }
 
+    /** Statement index: every account with the months that have posted activity. */
+    public static function statements(): void
+    {
+        $user = Guard::requireUser();
+        $accounts = Db::all('SELECT id, name, type, account_number FROM accounts WHERE user_id = ? ORDER BY created_at, id', [$user['id']]);
+        $months = [];
+        foreach ($accounts as $a) {
+            $months[(int) $a['id']] = array_map(
+                static fn (array $r): string => (string) $r['ym'],
+                Db::all("SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m') AS ym FROM transactions
+                         WHERE account_id = ? AND status = 'COMPLETED' ORDER BY ym DESC LIMIT 60", [$a['id']])
+            );
+        }
+        self::send('statements/index', 'Statements — FMB', $user, ['accounts' => $accounts, 'months' => $months]);
+    }
+
+    /**
+     * One monthly statement. Opening balance is the sum of posted activity before the month; closing is the
+     * opening balance plus the month's posted activity. Only COMPLETED rows are included.
+     */
+    public static function statement(array $params): void
+    {
+        $user = Guard::requireUser();
+        $id = (int) $params['id'];
+        $period = (string) $params['period'];
+        if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $period, $m)) {
+            Http::abort(404);
+        }
+        $account = Db::one('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [$id, $user['id']]);
+        if ($account === null) {
+            Http::abort(404);
+        }
+        $start = sprintf('%04d-%02d-01 00:00:00.000000', (int) $m[1], (int) $m[2]);
+        $end = (new \DateTimeImmutable($start, new \DateTimeZone('UTC')))->modify('+1 month')->format('Y-m-d H:i:s.u');
+        $opening = (int) Db::one("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE account_id = ? AND status = 'COMPLETED' AND created_at < ?", [$id, $start])['s'];
+        $rows = Db::all("SELECT id, amount, description, counterparty, is_history, created_at FROM transactions
+                         WHERE account_id = ? AND status = 'COMPLETED' AND created_at >= ? AND created_at < ? ORDER BY created_at ASC, id ASC",
+            [$id, $start, $end]);
+        $credits = 0;
+        $debits = 0;
+        foreach ($rows as $r) {
+            $amount = (int) $r['amount'];
+            if ($amount >= 0) {
+                $credits += $amount;
+            } else {
+                $debits += $amount;
+            }
+        }
+        $simulated = $rows !== [] && (int) Db::one('SELECT SUM(is_history) AS n FROM transactions WHERE account_id = ? AND created_at >= ? AND created_at < ?', [$id, $start, $end])['n'] > 0;
+        self::send('statements/show', 'Statement — FMB', $user, [
+            'account' => $account,
+            'period' => $period,
+            'rows' => $rows,
+            'opening' => $opening,
+            'credits' => $credits,
+            'debits' => $debits,
+            'closing' => $opening + $credits + $debits,
+            'simulated' => $simulated,
+        ]);
+    }
+
     /** @return list<array<string,mixed>> */
     public static function accountsFor(int $userId): array
     {
