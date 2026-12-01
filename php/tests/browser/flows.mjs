@@ -92,7 +92,13 @@ async function expectText(t) {
 /** True when an element whose own text is exactly the label is on the page (a row badge, not the banner copy). */
 const hasBadge = (label) => page.$$eval('span', (els, l) => els.some((el) => el.textContent.trim() === l), label);
 async function notice() {
-  await page.waitForSelector('[role=status], [role=alert]', { timeout: 10000 });
+  try {
+    await page.waitForSelector('[role=status], [role=alert]', { timeout: 10000 });
+  } catch (e) {
+    // Show where we ended up and what the page said, so a server error or a redirect is visible in the report.
+    const said = (await bodyText()).replace(/\s+/g, ' ').trim().slice(0, 300);
+    throw new Error(`no notice on ${page.url()}; page says: "${said}"`);
+  }
   return page.$eval('[role=status], [role=alert]', (el) => el.textContent.trim());
 }
 async function go(p) {
