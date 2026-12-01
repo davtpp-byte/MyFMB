@@ -26,9 +26,10 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 
 | `63838b8`, `dccbf84` | `46735449290`, **`46736153937`** | `46735449290`: the Apache check failed on one storage-path expectation (403 vs 404; both block). Fixed in `dccbf84`. **`dccbf84`, run `46736153937`: all four jobs passed**, with the owner's exact root `.htaccess` (byte-identical copy) under Apache with PHP 8.2 CGI, the `ea-php82` handler mapped as the cPanel server does, and the browser flows on the subfolder. |
 
+| **`94ed4f5`** | **`46745969653`** | **All five jobs passed.** The temporary preflight now takes its token in a POST form only (never in a URL). Its test checks the server log for the token, excluding one deliberate probe. Guide order: preflight before the application upload. |
 | **`a593276`** | **`46741367358`** | **All five jobs passed.** New: a MySQL 8.0.46 job (PHP 8.2 CLI, migrations twice, the first-administrator refusals, integration suite, clean-install rehearsal, one-time setup runner, temporary preflight page). The MariaDB integration job also runs the setup runner check. |
 
-**Verified commit for MySQL 8.0.46 and the no-Terminal install tools: `a593276`, run `46741367358`.** The later commits change documentation only.
+**Verified commit for the no-Terminal preflight (token in a form, not a URL): `94ed4f5`, run `46745969653`.** Earlier: `a593276`, run `46741367358`, MySQL 8.0.46 job. The later commits change documentation only.
 
 **Verified commit for the subfolder layout and the owner's root `.htaccess`: `dccbf84`, run `46736153937`.** The later commits change documentation only.
 
