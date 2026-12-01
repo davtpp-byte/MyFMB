@@ -99,6 +99,16 @@ The tool adds the generated standard history only to customers with no completed
 replaces activity that already exists, so it is safe to run again. Generated history is simulated and
 is labelled as such.
 
+**This is an intentional difference from the original TypeScript script.** The original
+`scripts/backfill-history.ts --apply` replaced each matched user's transaction history. The PHP tool never
+deletes or replaces anything. Customers who already have activity are reported as `SKIP_HAS_ACTIVITY`.
+
+- Each customer is written in a single database transaction. If any step fails, that customer's partial work
+  is rolled back completely, the other customers continue, and the command exits with status 1.
+- One customer is about 1,784 generated events. This was measured at about 133 ms and about 4 MB of PHP memory.
+- Run the dry run first and read the plan. Do not run `--apply` on the live database without a fresh backup
+  and an agreed maintenance window. This release was verified only on an empty CI database.
+
 ## 6. Create the first administrator (once, over SSH)
 
 ```
@@ -126,6 +136,24 @@ In cPanel → **Cron Jobs**, run every minute:
 
 The worker posts scheduled payments only when their posting time arrives. It uses a file lock, so an
 overlapping run exits immediately. Check `~/fmb-app/storage/logs/` if payments do not post.
+
+The same run also collects administrator notifications and passes them to the Telegram outbox. While
+Telegram is off (the default), nothing is sent. A notification failure never undoes a posting.
+
+## 8a. Telegram notifications (off by default)
+
+Settings are in `config/.env` (see `config/env.example`). Keep the file at `chmod 600`.
+
+- `TELEGRAM_MODE=off` (default): nothing is sent, and notifications wait in the outbox.
+- `TELEGRAM_MODE=mock`: **simulated** only. Notifications are recorded as `MOCK_SENT` and nothing leaves the server.
+  Allowed only when `FMB_ENVIRONMENT` is `development` or `test`. Production rejects it.
+- `TELEGRAM_MODE=live`: real delivery. It needs `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_USER_ID`,
+  `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_DB_USER_ID`, a 32+ character `TELEGRAM_WEBHOOK_SECRET`, and an
+  `https://` `APP_BASE_URL`. If anything is missing or invalid, the mode becomes `invalid`: nothing is sent and
+  nothing falls back to mock. `/admin/telegram` shows the problem codes (never the values).
+
+Live webhook registration is a manual step that the operator performs on the live host. Do not configure it
+from a test environment. Live delivery has not been tested against the real Telegram Bot API.
 
 ## 9. Backups
 
@@ -168,8 +196,10 @@ ignores extra tables and columns. To roll back the code:
   pages, and the statement pages carry a "SIMULATED STATEMENT — FICTIONAL DATA" banner.
 - Administrators can pause and resume history per customer. Pausing keeps existing rows.
 
-## 13. Not yet in this release (see docs/php-feature-parity.md)
+## 13. Not in this release (see docs/php-feature-parity.md, section 7 and 8)
 
-Transfers, bill pay, mobile deposit, cards management, settings, receipts, linked accounts, microdeposit
-verification, the Telegram outbox and webhook actions, and Stripe. Do not describe the release as
-complete while any of these are open.
+- **Plaid linking is not ported.** Linked accounts are entered manually and verified with simulated microdeposits.
+  Plaid controls are hidden. Do not describe the release as having Plaid.
+- **Mobile deposit does not capture or deposit a check.** Submitting the form only records the amount and check number for approval.
+- **Live Telegram delivery is unverified against the Bot API.** Keep `TELEGRAM_MODE` at `off` until the operator has tested it.
+- **Stripe** is not ported.

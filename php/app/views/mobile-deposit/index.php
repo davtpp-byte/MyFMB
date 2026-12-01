@@ -5,7 +5,7 @@ use Fmb\MobileDeposit;
 ?>
 <h1 class="text-2xl font-bold text-bank-navy">Mobile deposit</h1>
 <p class="mb-3 text-sm text-gray-700">Enter the check details and submit. An administrator reviews the deposit; the balance changes when it is approved.</p>
-<p class="mb-5 rounded border border-amber-400 bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950" data-simulated-deposit>Simulated: no check image is captured, uploaded or read. Only the amount and check number are recorded for review.</p>
+<p class="mb-5 rounded border border-amber-400 bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950" data-simulated-deposit>Simulated: submitting this form does not deposit a check. Also, no check image is captured, uploaded or read. It records the amount and check number for an administrator to review, and your balance changes only after approval.</p>
 
 <?php if (!empty($notice)): ?>
   <div role="<?= $notice['error'] ? 'alert' : 'status' ?>" class="mb-4 rounded border px-4 py-3 text-sm <?= $notice['error'] ? 'border-bank-red bg-red-50 text-bank-redDark' : 'border-teal-600 bg-teal-50 text-teal-900' ?>"><?= e($notice['text']) ?></div>

@@ -85,7 +85,7 @@ final class Backfill
     private static function users(?string $emailFilter): array
     {
         if ($emailFilter !== null && $emailFilter !== '') {
-            return Db::all('SELECT id, email, role FROM users WHERE email = ? ORDER BY created_at, id', [strtolower($emailFilter)]);
+            return Db::all("SELECT id, email, role FROM users WHERE email = ? AND role = 'CUSTOMER' ORDER BY created_at, id", [strtolower($emailFilter)]);
         }
         return Db::all("SELECT id, email, role FROM users WHERE role = 'CUSTOMER' ORDER BY created_at, id");
     }
