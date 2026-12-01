@@ -48,7 +48,13 @@ for ext in pdo pdo_mysql mbstring openssl ctype json hash; do
 done
 check "reports the server version" 'grep -q "Server version:" "$TMP/report.txt"'
 check "reports a result line" 'grep -q "^RESULT:" "$TMP/report.txt"'
-check "the token never appears in the server log" '! grep -qF "$TOKEN" "$TMP/server.log"'
+if grep -qF "$TOKEN" "$TMP/server.log"; then
+  bad "the token never appears in the server log"
+  echo "-- server log with the token redacted (CI-only, random token):"
+  sed "s/$TOKEN/[TOKEN]/g" "$TMP/server.log" | head -60
+else
+  ok "the token never appears in the server log"
+fi
 
 echo "== nothing secret is shown"
 DBPASS="$(grep '^DB_PASSWORD=' "$ENVSRC" | cut -d= -f2-)"
