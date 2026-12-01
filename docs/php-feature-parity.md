@@ -4,7 +4,7 @@ Status key: **Verified** = implemented and covered by a test that runs in CI (na
 **Written, unverified** = implemented, but no test has run it yet. **Partial** = some of it exists.
 **Not started**. Nothing here is "ready to host" until every required line is Verified.
 
-Last updated for branch `arena/097dfb49-myfmb` (CI green at `41c3a01`, run `46627952227`). Commands for the unit suite and the migration tests are in `php/tests/run.php`.
+Last updated for branch `arena/097dfb49-myfmb` (CI green at `38cf564`, run `46647434495`: unit/lint and integration including browser flows). Commands for the unit suite and the migration tests are in `php/tests/run.php`. Browser flows: `php/tests/browser/flows.mjs` (15 steps, CI only).
 
 ## 1. Automatic history (priority 1)
 
@@ -23,10 +23,10 @@ Last updated for branch `arena/097dfb49-myfmb` (CI green at `41c3a01`, run `4662
 | Continuation never touches customer rows (reference set) | `history-continue.ts` `lastGeneratedAt` | Verified in CI at `41c3a01` | `HistoryServiceTest::testCustomerRowsAreNeverTouched` |
 | Pause/resume history per customer (admin only, actor and time recorded) | `admin-actions.ts` `setHistoryPausedAction` | Verified in CI at `41c3a01` | `HistoryServiceTest::testPausedHistoryIsNotContinued`; admin route `POST /admin/customers/history` |
 | Extra product accounts continue from their own opening | `history-continue.ts` extra-account branch | Verified in CI at `41c3a01` | `HistoryServiceTest::testExtraProductAccountContinuesFromItsOwnOpening` |
-| Enrollment approval UI (queue of pending enrollments, include/none radio) | `src/app/(app)/admin/page.tsx` | Written, not browser-tested | `admin/queue.php` Enrollments section; rendered and screenshotted at 390px and 1280px (fixture data, no DB) |
-| Admin history panel (paused/running badge, pause button) | `admin/page.tsx` | Written, not browser-tested | `admin/queue.php` Customers and history section |
+| Enrollment approval UI (queue of pending enrollments, include/none radio) | `src/app/(app)/admin/page.tsx` | Verified in CI (browser) at `38cf564` | `flows.mjs`: refusal without a choice, include, none, reject |
+| Admin history panel (paused/running badge, pause button) | `admin/page.tsx` | Verified in CI (browser) at `38cf564` | `flows.mjs`: pause and resume update the screen |
 | Checking floor ($5,000) for generated debits | `history-continue.ts` `insertEvents` | Verified (unit) | `CheckingFloorTest` (7 cases, incl. original history triggers zero skips) |
-| Fictional labelling in UI (site banner, Simulated badges on dashboard, transactions, account pages) | original shows demo notice | Written, rendered only | layout + views; no statements page exists yet |
+| Fictional labelling in UI (site banner, Simulated badges on dashboard, transactions, account pages) | original shows demo notice | Verified in CI (browser) for dashboard and statements | `flows.mjs`: fictional banner, Simulated badge, statement labelled simulated |
 | Backfill script for existing customers | `scripts/backfill-history.ts` | Not started | — |
 
 ## 2. Payments (priority 2)
@@ -51,7 +51,7 @@ The full integration job (including all payment tests) passed in CI run `4662795
 
 | Route group | Status |
 |---|---|
-| Dashboard, account detail, transactions | Written (views exist); not browser-tested |
+| Dashboard, account detail, transactions | Verified in CI (browser) for the dashboard only (signed-in view, Simulated badges, phone width, "No history" empty state). Account detail and transactions not browser-tested. |
 | Transfers, bill pay, mobile deposit, cards, settings, statements, receipts, linked accounts, products, services, receive, help | Not started |
 | Customer-facing product applications | Not started |
 
@@ -73,9 +73,10 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 ## Known gaps (as of this checklist)
 
-- The enrollment and history admin views are not written yet. The routes work but cannot be reached from the UI.
-- The DB-backed tests run only in CI (no MariaDB in this sandbox). They passed in CI run `46627952227` at `41c3a01`.
-- No browser flow test has run: no MySQL/MariaDB server is available in this sandbox, so browser tests can only run in CI.
-- At 390px the page content does not fill the viewport width (grey strip on the right); to fix before release.
-- No statements page exists, so the statement labelling requirement is not yet met.
-- No browser (end-to-end) tests exist yet.
+- Not started: transfers, bill pay, mobile deposit, cards, settings, receipts, linked accounts, product applications, admin credit/debit forms, bulk approvals, microdeposits, Telegram outbox, webhook actions, backfill script.
+- Statement reconciliation is verified in the browser for September 2026 only. Statement views have no integration test of their own.
+- The DB-backed and browser tests run only in CI; this sandbox has no MariaDB.
+- Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`.
+- Golden parity is verified by unit tests (run under WASM) and not yet as a CI integration check.
+- Artifact download of browser output failed (EOF) on several runs; only step status is confirmed by CI.
+- Not ready to host: see `docs/cpanel-deployment.md` (draft).
