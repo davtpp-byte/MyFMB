@@ -1,48 +1,81 @@
 # FMB PHP application: cPanel deployment, cron, backups, updates and rollback
 
-**Status: draft. Do not deploy to a live host until the owner has approved a release.** The steps below
-are verified in CI (Apache + MariaDB 11.4, browser flows) for the features listed in
-`docs/php-feature-parity.md`. Features marked "Not started" there are not in the release, so this
-guide does not make the application ready to host.
+**Status: release candidate, not approved for a live host.** The steps below are verified in CI (Apache +
+MariaDB 11.4, browser flows, the built release folder) for the features listed in `docs/php-feature-parity.md`,
+including its explicit exceptions (section 7 there). Do not deploy until the owner has approved the release,
+and until the preflight in section 0 has been completed on the real host.
 
 Everything here is a demonstration bank. Balances, transactions and statements are fictional, and the
 pages say so. Do not enter real account numbers, real identities or real payment credentials.
 
+## 0. Preflight: check your cPanel account before you upload
+
+Do these checks first and write down each result. Report them before anyone merges or deploys.
+
+1. **PHP version.** Over SSH, run `/usr/local/bin/ea-php83 -r 'echo PHP_VERSION, " ", PHP_SAPI, "\n";'`.
+   Expected: `8.3.x cli`. In cPanel, **MultiPHP Manager** should show PHP 8.3 for the domain. This is the only PHP version the release was tested with.
+2. **Extensions.** Run `/usr/local/bin/ea-php83 -m`. The list must include `PDO`, `pdo_mysql`, `mbstring`, `openssl` and `ctype`.
+   If one is missing, enable it in cPanel → **Select PHP Version** (the Extensions list for PHP 8.3).
+3. **URL fopen (needed only later, for live Telegram).** Run `/usr/local/bin/ea-php83 -i | grep allow_url_fopen`. Expected: `On`. Leave Telegram off until you approve live delivery.
+4. **MySQL or MariaDB.** In cPanel → **MySQL Databases**, note the server. Over SSH, if you have a client, run `mysql --version`.
+   The tested server is **MariaDB 11.4**. The schema also needs enforced CHECK constraints, so the minimum is MySQL 8.0.16 or MariaDB 10.2.1. Any other version is untested. Record the exact version.
+5. **Create a database and user.** See section 3. This confirms that MySQL Databases works for your account.
+6. **Cron Jobs.** In cPanel → **Cron Jobs**, the page must load and let you add a job (section 8). Do not add it until the release is approved.
+7. **Document root.** In cPanel → **Domains** (or **Subdomains** / **Addon Domains**), find the domain and note its current document root.
+   - If the domain already serves a website from `public_html`, changing its document root takes that site offline. Decide that first.
+   - The new document root must be `fmb-app/public` inside your home folder. cPanel normally allows this, so `public_html` is not needed. If the field refuses it, stop and report that. Do not work around it by copying the application into `public_html`.
+8. **HTTPS.** In cPanel → **SSL/TLS Status**, the domain must show a valid certificate. Keep `FMB_COOKIE_SECURE=true`.
+9. **Home path and free name.** Run `echo $HOME` and `ls -la ~`. There must be no existing `fmb-app` folder you need to keep.
+10. **Writable storage.** Run `touch ~/fmb-app-writetest && rm ~/fmb-app-writetest`. It must succeed. The app writes logs and locks under `~/fmb-app/storage`.
+
 ## 1. What gets uploaded
 
-The repository's `php/` folder is the release. Use the layout below. Nothing outside `public_html` is
-web-accessible.
+Build the upload folder from a commit on any machine with git. Only committed files are included:
 
 ```
-~/public_html/        <- document root: the contents of php/public/ (index.php, .htaccess, assets/)
+git fetch origin
+bash php/tools/build-release.sh <commit>
+```
+
+The script prints `verify-release: ok` only when no test, tool, fixture, development page, database, secret or
+backup is present, and every required file is. The output is:
+
+```
+dist/fmb-app/                 <- upload the CONTENTS of this folder to ~/fmb-app/
+dist/fmb-app.tar.gz           <- the same, as one archive (optional)
+```
+
+On the host the layout is:
+
+```
 ~/fmb-app/
-   app/               <- php/app/     (bootstrap, src/, views/, migrations/)
-   bin/               <- php/bin/     (migrate.php, create-admin.php, worker.php, backfill-history.php)
-   config/            <- you create it: .env (never uploaded from git)
-   storage/           <- created by the app: logs/, locks/ (never web-accessible)
+   public/        <- DOCUMENT ROOT. index.php, .htaccess, assets/ (the only web-reachable folder)
+   app/           <- application code, views, migrations (outside the web root)
+   bin/           <- migrate.php, create-admin.php, worker.php, backfill-history.php
+   config/        <- env.example (template). You create .env here (section 4). Never uploaded from git.
+   storage/       <- logs/ and locks/ are created here at run time (protected by .htaccess)
+   RELEASE.txt    <- the commit the folder was built from
 ```
 
-`public_html/index.php` looks for `../fmb-app/app/bootstrap.php` on cPanel, so this layout is required.
-Do **not** upload `php/tests/`, `php/tools/` or `php/tests/browser/` (CI-only fixtures and checks).
+Then point the domain's document root at `fmb-app/public`: cPanel → **Domains** → **Manage** → **Document Root**.
+Leave `public_html` as it is. Do not copy the application into `public_html`, and do not point the document root
+at the repository or at `~/fmb-app` itself.
 
-Build the release from a commit, not from a working copy:
+Upload by File Manager (upload `fmb-app.tar.gz` to your home folder, then **Extract**) or by SFTP.
 
-```
-git archive --format=tar --prefix=fmb-release/ <commit> php/app php/bin php/public php/config/env.example | gzip > fmb-release.tgz
-```
-
-Unpack it so that the `php/` contents sit as shown above (`app/`, `bin/` and `public/` are the release's
-folders; move `public/` into `~/public_html/` and the rest into `~/fmb-app/`).
-
-```
-```
+Do **not** upload `php/tests/`, `php/tools/`, `php/tests/browser/`, `.git`, `.env` files, database files, dumps or backups.
+These are CI-only checks and build tools.
 
 ## 2. PHP and database requirements
 
-- PHP 8.3 (cPanel MultiPHP, for example `ea-php83`) with the `pdo_mysql`, `mbstring` and `openssl` extensions.
-- MySQL 8.0.16+ or MariaDB 10.4+ (the schema uses enforced CHECK constraints).
-- Apache 2.4 with `mod_rewrite`, `mod_headers` and `mod_expires`, and `AllowOverride All` for `public_html`.
-- HTTPS. Set `FMB_COOKIE_SECURE=true` (the default in `env.example`).
+- **PHP 8.3** (cPanel MultiPHP, `ea-php83`). The release was tested with PHP 8.3 only.
+- Extensions: `pdo`, `pdo_mysql`, `mbstring`, `openssl`, `ctype`. `json` and `hash` ship with PHP.
+- `allow_url_fopen = On` and `openssl` are needed only for live Telegram delivery, which is off in this release.
+- **Database:** MariaDB 11.4 is the tested server. The minimum is MySQL 8.0.16 or MariaDB 10.2.1, because older
+  servers ignore CHECK constraints. Other versions are untested.
+- **Apache** 2.4 with `mod_rewrite`, `mod_headers` and `mod_expires`, and `AllowOverride All` for the document root.
+  CI tests these modules with Apache and `mod_php`. cPanel uses its own Apache build, so check item 7 in section 0.
+- **HTTPS** with a valid certificate.
 
 ## 3. Create a fresh database (never reuse the original production database)
 
@@ -60,12 +93,13 @@ Over SSH, on the host:
 
 ```
 mkdir -p ~/fmb-app/config
-cp <release>/php/config/env.example ~/fmb-app/config/.env   # the template ships in the release
+cp ~/fmb-app/config/env.example ~/fmb-app/config/.env   # the template ships in the upload
 chmod 600 ~/fmb-app/config/.env
 openssl rand -base64 32      # paste as APP_ENCRYPTION_KEY
 ```
 
 Fill in `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `APP_ENCRYPTION_KEY`, and keep `FMB_COOKIE_SECURE=true`.
+For this release keep `FMB_ENVIRONMENT=production` and `TELEGRAM_MODE=off`. Do not change them until you approve Telegram.
 
 **Back up `APP_ENCRYPTION_KEY` separately, offline.** It encrypts authenticator secrets. A database
 backup without this key cannot restore enrolled authenticators.
@@ -122,7 +156,7 @@ administrator to enrol an authenticator app.
 
 ## 7. Point the domain and check
 
-1. Copy `php/public/*` into `~/public_html/` (or point the domain's document root at a `public` folder).
+1. Confirm the domain's document root is `fmb-app/public` (section 1). The upload needs no copy into `public_html`.
 2. Visit `https://your-domain.example/login`. You should see the sign-in page and the demo banner.
 3. Sign in as the administrator, enrol the authenticator, then open **Approvals**.
 
@@ -170,12 +204,12 @@ Test a restore into a scratch database (never the live one) at least once before
 
 ## 10. Update to a new release
 
-1. Upload the new release to `~/fmb-app-new/` and keep the current `~/fmb-app/` unchanged.
+1. Upload the new release folder (built as in section 1) to `~/fmb-app-new/` and keep the current `~/fmb-app/` unchanged.
 2. Take a database dump (step 9).
 3. Copy the existing `~/fmb-app/config/.env` into `~/fmb-app-new/config/.env` (same database, same key), then run
    `bin/migrate.php --status` and `bin/migrate.php` from `~/fmb-app-new/`.
-4. Swap the folders: `mv ~/fmb-app ~/fmb-app-old && mv ~/fmb-app-new ~/fmb-app`, and copy the new
-   `public/` contents over `~/public_html/`.
+4. Swap the folders: `mv ~/fmb-app ~/fmb-app-old && mv ~/fmb-app-new ~/fmb-app`. The document root
+   (`fmb-app/public`) then serves the new release with no further change.
 5. Check the login page and an admin page. Keep `~/fmb-app-old/` until the new release has run for a day.
 
 ## 11. Rollback

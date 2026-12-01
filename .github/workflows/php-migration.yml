@@ -143,6 +143,22 @@ jobs:
       - name: HTTP smoke tests against Apache
         run: bash php/tests/http-smoke.sh http://127.0.0.1:8080
 
+      - name: Release artifact builds from the commit, passes verification, and serves in production configuration
+        run: |
+          set -e
+          bash php/tools/build-release.sh HEAD
+          ART="dist/fmb-app"
+          php -S 127.0.0.1:8099 -t "$ART/public" "$ART/public/index.php" >/tmp/artifact-server.log 2>&1 &
+          sleep 2
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/login)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/assets/app.css)" = "200"
+          # Not served from the artifact: the simulator (anonymous request), and the live webhook (Telegram is off here).
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/dev/telegram)" != "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8099/telegram/webhook)" = "404"
+          # Customer areas redirect anonymous visitors to sign-in; nothing is shown.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/admin)" != "200"
+          pkill -f "php -S 127.0.0.1:8099" || true
+
       - name: Worker CLI runs safely with nothing due, and an overlapping run exits cleanly
         run: |
           set -e

@@ -100,8 +100,18 @@ admin page). Deliberate deviation from the original: the original counts mismatc
 | Simulator page and administrator outbox page | Verified (browser) | browser: outbox shows mode `mock` and `MOCK_SENT` rows; simulator banner and rows |
 | Live delivery to the Telegram Bot API | **Not verified** | No live bot, token, or network route to `api.telegram.org` exists in CI. Live transport is unexercised and must be tested by the operator before enabling (section 7). |
 
-Simulator button presses are covered by the integration tests through the same `Webhook::handle` path. The browser flows
-do not press simulator buttons, because that could change enrollments that later steps depend on.
+Simulator button presses are covered in two places. Integration tests call the same `Webhook::handle` path. The browser flows
+press the simulator's real buttons (`POST /dev/telegram/press`) for three mobile deposits, each approved, scheduled or
+rejected through the server's mode selection and confirmation steps (`flows.mjs`, steps "simulator: ..."):
+
+| Press sequence | Ledger assertion (read from the database by `tests/browser/ledger.php`) |
+|---|---|
+| Approve → Normal mode → Confirm | balance rises by exactly the deposit; leg `COMPLETED` and posted; a repeated Approve reports "already reviewed" and changes nothing |
+| Approve → Real-life mode → chosen date → Confirm scheduled approval | balance unchanged; leg `PROCESSING` with a scheduled date |
+| Reject → Confirm rejection | balance unchanged; leg `REJECTED` |
+| A customer's press of the same route | refused (status other than 200) |
+
+The notifications come from `bin/worker.php` (run by the flow), not from a fixture.
 
 ## 6. Production deployment (priority 6)
 
@@ -113,6 +123,8 @@ do not press simulator buttons, because that could change enrollments that later
 | Cron command for posting and notifications | Verified | `CronWorkerTest`; CI worker step |
 | Install guide | Written, operator to follow | `docs/cpanel-deployment.md` (migrations 0001–0004, backfill, cron, Telegram settings) |
 | Backup, update and rollback procedures | Written in the install guide | Not tested on a real host |
+| Release folder built from a commit, with a verifier that rejects tests, tools, fixtures, development pages, databases, backups and secrets | `php/tools/build-release.sh`, `php/tools/verify-release.sh` | CI step "Release artifact builds from the commit…": builds from `HEAD`, verifies, serves the folder with the built-in PHP server, and checks that the simulator and the webhook are not served |
+| Upload layout: document root is `fmb-app/public`; code, config and storage are outside it | `docs/cpanel-deployment.md` section 1 | Checked by the CI artifact step (the served folder is the release layout). Not checked on a real cPanel host: preflight in section 0 is required. |
 
 ## 7. Exceptions and differences from the original
 

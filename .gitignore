@@ -33,3 +33,6 @@ php/vendor/
 # Browser flow checks (CI only): installed packages and generated screenshots and fixtures
 php/tests/browser/node_modules/
 php/tests/browser/out/
+
+# Release build output (upload folder and archive): built locally, never committed
+/dist/

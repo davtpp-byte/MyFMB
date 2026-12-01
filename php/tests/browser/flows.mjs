@@ -5,6 +5,7 @@
  * Writes screenshots and results.json to ./out. Exits non-zero on the first failed check.
  */
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,6 +85,30 @@ async function step(name, fn) {
   }
 }
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
+const ROOT = path.resolve(here, '..', '..', '..');
+/** Ledger state from the CI-only helper (real database values, not screen text). */
+function ledger(args) {
+  return JSON.parse(execFileSync('php', ['php/tests/browser/ledger.php', ...args], { cwd: ROOT, env: process.env, encoding: 'utf8' }));
+}
+/** Runs the cron command itself, so the notifications come from bin/worker.php exactly as in production. */
+function runWorker() {
+  return execFileSync('php', ['php/bin/worker.php'], { cwd: ROOT, env: process.env, encoding: 'utf8' });
+}
+/** Presses one simulator button inside a scope ('[data-sim-message]' or '[data-sim-reply]'), through the real POST route. */
+async function simButton(label, scope) {
+  const buttons = await page.$$(`${scope} form button`);
+  for (const b of buttons) {
+    const text = await b.evaluate((el) => el.textContent.trim());
+    const hit = label instanceof RegExp ? label.test(text) : text.startsWith(label);
+    if (hit) {
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), b.click()]);
+      return;
+    }
+  }
+  const seen = await page.$$eval(`${scope} form button`, (els) => els.map((el) => el.textContent.trim()));
+  throw new Error(`simulator button "${label}" not found in ${scope}; buttons were ${JSON.stringify(seen)}`);
+}
+const replyText = () => page.$eval('[data-sim-reply] [role=status]', (el) => el.textContent.trim());
 const bodyText = () => page.evaluate(() => document.body.textContent);
 async function expectText(t) {
   const txt = await bodyText();
@@ -721,6 +746,90 @@ try {
     await go('/cards');
     expect((await page.$$('[data-card]')).length === before + 1, 'exactly one new card after approval');
     expect(/visa/i.test(await bodyText()), 'the Visa debit card is listed');
+  });
+
+  // ---- Telegram simulator: real button presses through mode selection and confirmation, checked against the ledger ----
+  const deposits = {
+    normal: { chk: 'CHK2001', amount: '75.20', cents: 7520 },
+    realLife: { chk: 'CHK2002', amount: '64.10', cents: 6410 },
+    reject: { chk: 'CHK2003', amount: '12.30', cents: 1230 },
+  };
+  await step('three mobile deposits wait for review; the cron command queues their simulated notifications', async () => {
+    page = includeCtx;
+    for (const d of Object.values(deposits)) {
+      await go('/mobile-deposit');
+      await page.type('form[data-deposit-form] input[name=amount]', d.amount);
+      await page.type('form[data-deposit-form] input[name=checkNumber]', d.chk);
+      await submitAndWait('form[data-deposit-form] button');
+      expect((await notice()).startsWith('Mobile deposit submitted'), `deposit ${d.chk}, got "${await notice()}"`);
+    }
+    runWorker();
+    for (const d of Object.values(deposits)) {
+      const found = ledger(['pending', EMAIL_INCLUDE, String(d.cents)]);
+      d.reference = found.reference;
+      d.notificationId = found.notificationId;
+    }
+  });
+
+  await step('simulator: Normal mode, confirmed, posts the deposit and the balance rises by exactly that amount', async () => {
+    const d = deposits.normal;
+    const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    expect(before.legs.length === 0 || before.legs.every((l) => l.status === 'PENDING_APPROVAL'), 'deposit is still pending before approval');
+    page = adminPage;
+    await go(`/dev/telegram?item=${d.notificationId}`);
+    await simButton('Approve', '[data-sim-message]');
+    await simButton('Normal mode', '[data-sim-reply]');
+    await simButton('Confirm: approve and post now', '[data-sim-reply]');
+    expect((await replyText()).includes('approved and posted'), `reply was "${await replyText()}"`);
+    const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    expect(after.total - before.total === d.cents, `balance must rise by ${d.cents}, rose by ${after.total - before.total}`);
+    expect(after.legs.length === 1 && after.legs[0].amount === d.cents && after.legs[0].status === 'COMPLETED' && after.legs[0].posted === 1, `posted leg expected, got ${JSON.stringify(after.legs)}`);
+
+    // A repeated press of the same approval does nothing a second time.
+    await go(`/dev/telegram?item=${d.notificationId}`);
+    await simButton('Approve', '[data-sim-message]');
+    expect((await replyText()).includes('already been reviewed'), `repeat press reply was "${await replyText()}"`);
+    const again = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    expect(again.total === after.total && again.legs.length === 1, 'a repeated approval must change nothing');
+  });
+
+  await step('simulator: Real-life mode, a chosen date and confirmation schedule the deposit; the balance waits for posting', async () => {
+    const d = deposits.realLife;
+    const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    page = adminPage;
+    await go(`/dev/telegram?item=${d.notificationId}`);
+    await simButton('Approve', '[data-sim-message]');
+    await simButton('Real-life mode', '[data-sim-reply]');
+    await simButton(/^\d{4}-\d{2}-\d{2} \(simulated\)$/, '[data-sim-reply]');
+    await simButton('Confirm scheduled approval', '[data-sim-reply]');
+    expect((await replyText()).includes('Processing; expected to post'), `reply was "${await replyText()}"`);
+    const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    expect(after.total === before.total, `balance must not move before posting, moved by ${after.total - before.total}`);
+    expect(after.legs.length === 1 && after.legs[0].status === 'PROCESSING' && after.legs[0].scheduled === 1 && after.legs[0].posted === 0, `scheduled leg expected, got ${JSON.stringify(after.legs)}`);
+  });
+
+  await step('simulator: rejecting, confirmed, declines the deposit and nothing moves', async () => {
+    const d = deposits.reject;
+    const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    page = adminPage;
+    await go(`/dev/telegram?item=${d.notificationId}`);
+    await simButton('Reject', '[data-sim-message]');
+    await simButton('Confirm rejection', '[data-sim-reply]');
+    expect((await replyText()).includes('Payment rejected. No balance change was made.'), `reply was "${await replyText()}"`);
+    const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
+    expect(after.total === before.total, 'a rejected deposit must not move any balance');
+    expect(after.legs.length === 1 && after.legs[0].status === 'REJECTED', `rejected leg expected, got ${JSON.stringify(after.legs)}`);
+  });
+
+  await step('a customer cannot press a simulator button (the press route refuses non-administrators)', async () => {
+    page = includeCtx;
+    const status = await page.evaluate(async (base) => {
+      const body = new FormData();
+      body.append('callback', 'A'.repeat(43));
+      const res = await fetch(base + '/dev/telegram/press', { method: 'POST', body, redirect: 'manual' });
+      return res.status;
+    }, BASE);
+    expect(status !== 200, `press must be refused to a customer, got ${status}`);
   });
 
   await step('customer cannot open the administrator queue or the Telegram simulator', async () => {
