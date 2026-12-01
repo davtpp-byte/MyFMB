@@ -6,7 +6,11 @@ BASE="${1:-http://127.0.0.1:8080}"
 JAR="$(mktemp)"
 pass=0; fail=0
 check() { # name expected actual
-  if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "  ok   $1 ($3)"; else fail=$((fail+1)); echo "  FAIL $1: expected '$2', got '$3'"; fi
+  if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "  ok   $1 ($3)"; else
+    fail=$((fail+1)); echo "  FAIL $1: expected '$2', got '$3'"
+    # Surfaced as a GitHub annotation so the failure is visible without the raw job log.
+    [ "${GITHUB_ACTIONS:-}" = "true" ] && echo "::error title=HTTP smoke failed::$1: expected '$2', got '$3'"
+  fi
 }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 loc()  { curl -s -o /dev/null -w '%{redirect_url}' "$@"; }

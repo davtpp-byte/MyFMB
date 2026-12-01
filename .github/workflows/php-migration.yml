@@ -140,4 +140,4 @@ jobs:
 
       - name: Apache error log (for diagnosis)
         if: always()
-        run: sudo tail -n 50 /var/log/apache2/fmb-error.log || true
+        run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true
