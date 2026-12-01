@@ -17,7 +17,7 @@ web-accessible.
 ~/public_html/        <- document root: the contents of php/public/ (index.php, .htaccess, assets/)
 ~/fmb-app/
    app/               <- php/app/     (bootstrap, src/, views/, migrations/)
-   bin/               <- php/bin/     (migrate.php, create-admin.php, worker.php)
+   bin/               <- php/bin/     (migrate.php, create-admin.php, worker.php, backfill-history.php)
    config/            <- you create it: .env (never uploaded from git)
    storage/           <- created by the app: logs/, locks/ (never web-accessible)
 ```
@@ -83,6 +83,21 @@ Migrations are additive and forward-only. `0001_initial_schema.sql` is the base 
 `0002_features.sql` adds the tables and columns for statements, cards, payees, product applications,
 external accounts, money requests, processor events, the Telegram outbox, and history pause and
 review tracking.
+`0003_bill_payments.sql` adds bill payments. `0004_remaining_features.sql` adds the Telegram
+outbox statuses `SENDING`, `MOCK_SENT` and `OBSOLETE`. Both are additive.
+
+## 5a. Backfill standard history for existing customers (optional, over SSH)
+
+```
+cd ~/fmb-app
+/usr/local/bin/ea-php83 bin/backfill-history.php                          # dry run: prints the plan, writes nothing
+/usr/local/bin/ea-php83 bin/backfill-history.php --email=ops@your-domain.example   # dry run, one customer
+/usr/local/bin/ea-php83 bin/backfill-history.php --apply                  # writes the plan
+```
+
+The tool adds the generated standard history only to customers with no completed activity. It never
+replaces activity that already exists, so it is safe to run again. Generated history is simulated and
+is labelled as such.
 
 ## 6. Create the first administrator (once, over SSH)
 

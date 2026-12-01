@@ -47,6 +47,9 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
           <a class="hover:underline" href="/transfers">Transfers</a>
           <a class="hover:underline" href="/bill-pay">Bill pay</a>
           <a class="hover:underline" href="/cards">Cards</a>
+          <a class="hover:underline" href="/linked-accounts">Linked accounts</a>
+          <a class="hover:underline" href="/mobile-deposit">Mobile deposit</a>
+          <a class="hover:underline" href="/products">Products</a>
           <a class="hover:underline" href="/settings">Settings</a>
           <?php if ($isAdmin): ?><a class="font-semibold text-red-200 hover:underline" href="/admin">Approvals</a><?php endif; ?>
           <form method="post" action="/logout" class="inline">

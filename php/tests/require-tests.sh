@@ -34,6 +34,11 @@ else
     'FmbTest\ServicesTest::testPasscodeChangeNeedsCurrentPasscodeAndAuthenticatorCode'
     'FmbTest\ServicesTest::testFiveWrongCodesLockPasscodeChanges'
     'FmbTest\ServicesTest::testUsernameIsClaimedOnceAndFollowsTheRules'
+    'FmbTest\RemainingFeaturesTest::testVerificationAcceptsEitherOrderAndStoresOnlyLastFour'
+    'FmbTest\RemainingFeaturesTest::testFiveWrongAnswersLockTheChallenge'
+    'FmbTest\RemainingFeaturesTest::testWithdrawalWaitsForApprovalAndNeedsVerifiedDestination'
+    'FmbTest\RemainingFeaturesTest::testMobileDepositIsCappedAndPostsOnlyWhenApproved'
+    'FmbTest\RemainingFeaturesTest::testDebitCardIssuedOnApprovalAndOneCardPerAccount'
   )
 fi
 

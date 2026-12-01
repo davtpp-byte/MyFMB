@@ -11,8 +11,11 @@ use Fmb\Db;
 use Fmb\Enrollment;
 use Fmb\Guard;
 use Fmb\Http;
+use Fmb\LinkedAccounts;
 use Fmb\Logger;
+use Fmb\Notices;
 use Fmb\Payments;
+use Fmb\ProductApplications;
 use Fmb\PaymentException;
 use Fmb\Session;
 use Fmb\View;
@@ -55,6 +58,17 @@ final class AdminController
                     (SELECT COUNT(*) FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = u.id AND t.is_history = 1) AS history_rows
              FROM users u WHERE u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED' ORDER BY u.created_at DESC, u.id DESC LIMIT 100"
         );
+        $externals = Db::all(
+            "SELECT e.id, e.institution_name, e.nickname, e.account_type, e.account_mask, e.status, e.microdeposit_amount1, e.microdeposit_amount2,
+                    e.microdeposit_expires_at, e.microdeposit_attempts, e.created_at, u.first_name, u.last_name, u.email
+             FROM external_accounts e JOIN users u ON u.id = e.user_id
+             WHERE e.status IN ('PENDING_APPROVAL', 'CHALLENGE_ACTIVE') ORDER BY e.created_at ASC, e.id ASC LIMIT 100"
+        );
+        $productApps = Db::all(
+            "SELECT pa.id, pa.product_code, pa.kind, pa.nickname, pa.linked_account_id, pa.created_at, u.first_name, u.last_name, u.email, u.enrollment_status
+             FROM product_applications pa JOIN users u ON u.id = pa.user_id
+             WHERE pa.status = 'PENDING_APPROVAL' ORDER BY pa.created_at ASC, pa.id ASC LIMIT 100"
+        );
         $creditAccounts = Db::all(
             "SELECT a.id, a.type, a.name, a.account_number, u.first_name, u.last_name, u.email
              FROM accounts a JOIN users u ON u.id = a.user_id
@@ -71,6 +85,8 @@ final class AdminController
             'q' => $q,
             'earliest' => $earliest,
             'creditAccounts' => $creditAccounts,
+            'externals' => $externals,
+            'productApps' => $productApps,
             'today' => $now->format('Y-m-d'),
             'notice' => self::notice(),
         ], ['user' => $admin, 'mode' => $mode, 'admin' => true]);
@@ -216,6 +232,44 @@ final class AdminController
         Http::redirect('/admin?notice=bulk&action=' . $action . '&ok=' . $ok . '&failed=' . $failed . '#payments');
     }
 
+    /** Starts a microdeposit challenge or rejects a linked external destination. */
+    public static function external(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $id = (int) Http::post('externalAccountId');
+        $decision = (string) Http::post('decision');
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $code = match ($decision) {
+            'issue' => LinkedAccounts::issueChallenge((int) $admin['id'], $id, $now),
+            'reject' => LinkedAccounts::reject((int) $admin['id'], $id, $now),
+            default => 'external-unavailable',
+        };
+        // The detail is the fixed code only: microdeposit amounts are never written to the audit trail.
+        self::audit((int) $admin['id'], 'external.' . $decision, 'external:' . $id, $code);
+        $ok = in_array($code, ['challenge-issued', 'external-rejected'], true);
+        Http::redirect('/admin?' . ($ok ? 'notice=' : 'error=') . rawurlencode($code) . '#linked');
+    }
+
+    /** Approves (with an explicit history choice) or rejects a product application. */
+    public static function product(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $id = (int) Http::post('applicationId');
+        $decision = (string) Http::post('decision');
+        $code = ProductApplications::review((int) $admin['id'], $id, $decision, (string) Http::post('historyChoice'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        self::audit((int) $admin['id'], 'product.' . $decision, 'application:' . $id, $code);
+        $ok = in_array($code, ['product-approved', 'product-approved-history', 'product-rejected'], true);
+        Http::redirect('/admin?' . ($ok ? 'notice=' : 'error=') . rawurlencode($code) . '#products');
+    }
+
     private static function notice(): ?array
     {
         $notice = Http::query('notice');
@@ -232,7 +286,7 @@ final class AdminController
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
                 'credit-submitted' => ['text' => 'Payment submitted for approval. It posts only after an administrator approves it.', 'error' => false],
                 'bulk' => self::bulkNotice(),
-                default => null,
+                default => Notices::get($notice, false),
             };
         }
         if ($error !== null) {
@@ -252,7 +306,7 @@ final class AdminController
                 'credit-error' => ['text' => 'Check the payment details: sender 2–65 characters, a valid amount and date, and the optional source last four digits.', 'error' => true],
                 'credit-confirm' => ['text' => 'Confirm the details before submitting. Bulk credits need the second confirmation too.', 'error' => true],
                 'credit-limit' => ['text' => 'The amount is above the limit for this payment method.', 'error' => true],
-                default => ['text' => 'The payment could not be processed. No balances were changed.', 'error' => true],
+                default => Notices::get($error, true) ?? ['text' => 'The payment could not be processed. No balances were changed.', 'error' => true],
             };
         }
         return null;

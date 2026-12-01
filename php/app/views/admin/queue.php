@@ -10,6 +10,8 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
 <nav aria-label="Admin sections" class="mb-4 flex flex-wrap gap-3 text-sm font-semibold text-bank-blue">
   <a class="hover:underline" href="#payments">Payments</a>
   <a class="hover:underline" href="#enrollments">Enrollments</a>
+  <a class="hover:underline" href="#linked">Linked accounts</a>
+  <a class="hover:underline" href="#products">Products</a>
   <a class="hover:underline" href="#customers">Customers and history</a>
 </nav>
 <h2 id="payments" class="mb-1 text-xl font-bold text-bank-navy">Payment approvals</h2>
@@ -167,6 +169,56 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
           <button name="decision" value="approve" class="rounded bg-bank-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Approve</button>
           <button name="decision" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark">Reject</button>
         </div>
+      </form>
+    </article>
+  <?php endforeach; ?>
+</section>
+
+<section id="linked" aria-labelledby="linked-heading" class="mt-10">
+  <h2 id="linked-heading" class="mb-1 text-xl font-bold text-bank-navy">Linked accounts awaiting verification</h2>
+  <p class="mb-4 text-sm text-gray-700">Start verification to create two simulated microdeposit amounts for the customer. The amounts are shown here once, are never written to the audit log or Telegram, and expire after 7 days. Five incorrect attempts lock the challenge.</p>
+  <?php if (($externals ?? []) === []): ?>
+    <p class="rounded bg-white p-4 text-sm shadow-panel">No linked accounts are waiting.</p>
+  <?php endif; ?>
+  <?php foreach (($externals ?? []) as $x): ?>
+    <article class="mb-4 rounded bg-white p-4 shadow-panel" data-external-admin="<?= (int) $x['id'] ?>">
+      <h3 class="font-semibold"><?= e($x['first_name'] . ' ' . $x['last_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($x['email']) ?></span></h3>
+      <p class="text-sm"><?= e($x['nickname']) ?> · <?= e($x['institution_name']) ?> · <?= e(ucfirst(strtolower((string) $x['account_type']))) ?> · •••• <?= e($x['account_mask']) ?></p>
+      <p class="text-xs text-gray-500">Status: <?= e($x['status'] === 'CHALLENGE_ACTIVE' ? 'Verification in progress' : 'Waiting for review') ?><?php if ($x['status'] === 'CHALLENGE_ACTIVE'): ?> · attempts used <?= (int) $x['microdeposit_attempts'] ?> of 5<?php endif; ?></p>
+      <form method="post" action="/admin/external" class="mt-3 flex flex-wrap gap-3">
+        <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+        <input type="hidden" name="externalAccountId" value="<?= (int) $x['id'] ?>">
+        <?php if ($x['status'] === 'PENDING_APPROVAL'): ?>
+          <button name="decision" value="issue" class="rounded bg-bank-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Start verification (simulated)</button>
+        <?php endif; ?>
+        <button name="decision" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark hover:bg-red-50">Reject</button>
+      </form>
+    </article>
+  <?php endforeach; ?>
+</section>
+
+<section id="products" aria-labelledby="products-heading" class="mt-10">
+  <h2 id="products-heading" class="mb-1 text-xl font-bold text-bank-navy">Product applications awaiting review</h2>
+  <p class="mb-4 text-sm text-gray-700">Approving creates the account (and, for card products, the card) on the customer's accounts. Choose whether to add the standard generated history first; the history is simulated and labelled as such.</p>
+  <?php if (($productApps ?? []) === []): ?>
+    <p class="rounded bg-white p-4 text-sm shadow-panel">No product applications are waiting.</p>
+  <?php endif; ?>
+  <?php foreach (($productApps ?? []) as $app): $product = \Fmb\Products::byCode((string) $app['product_code']); ?>
+    <article class="mb-4 rounded bg-white p-4 shadow-panel" data-application-admin="<?= (int) $app['id'] ?>">
+      <h3 class="font-semibold"><?= e($app['first_name'] . ' ' . $app['last_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($app['email']) ?></span></h3>
+      <p class="text-sm"><?= e($product['name'] ?? $app['product_code']) ?><?php if (!empty($app['nickname'])): ?> · <?= e($app['nickname']) ?><?php endif; ?></p>
+      <form method="post" action="/admin/products" class="mt-3 flex flex-wrap items-end gap-3">
+        <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+        <input type="hidden" name="applicationId" value="<?= (int) $app['id'] ?>">
+        <?php if (($product['kind'] ?? '') !== 'DEBIT_CARD'): ?>
+          <fieldset class="text-sm">
+            <legend class="mb-1 font-semibold">Generated history</legend>
+            <label class="mr-3"><input type="radio" name="historyChoice" value="include"> Include (simulated)</label>
+            <label><input type="radio" name="historyChoice" value="none" checked> None</label>
+          </fieldset>
+        <?php endif; ?>
+        <button name="decision" value="approve" class="rounded bg-bank-blue px-3 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Approve</button>
+        <button name="decision" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark hover:bg-red-50">Reject</button>
       </form>
     </article>
   <?php endforeach; ?>

@@ -57,15 +57,18 @@ The full integration job (including all payment tests) passed in CI run `4662795
 | Cards: freeze and unfreeze, daily limit | Verified in CI at `d0b781c` | `ServicesTest` (cards: freeze and unfreeze, ownership, closed and unknown cards, limit validation); browser: freeze, unfreeze, zero limit refused, limit saved (`flows.mjs`). Port of the card actions in `actions.ts`. Card issuing is not implemented. |
 | Settings: profile, Username / User ID, passcode change | Verified in CI at `d0b781c` | `ServicesTest` (profile blanks and phone, passcode needs current passcode and authenticator code, five wrong codes lock for 15 minutes, Username / User ID rules and one-time claim); browser: `@` refused, username claimed, wrong code refused, passcode changed. |
 | Transaction receipts | Verified in CI at `d0b781c` | Receipt page reached from the transactions list (`transactions/receipt.php`); browser: receipt opens with amount and reference. Simulated history rows are labelled as simulated. |
+| Linked accounts: add (last four only), simulated microdeposit verification, withdrawal to a verified destination | Implemented; integration tests written (`RemainingFeaturesTest`), **not yet run** | Port of `addExternalAccountAction` and the withdrawal path. Five attempts, seven-day expiry, either order. The two amounts are simulated and never logged. Browser flow not written. |
+| Mobile check deposit (amount and check number only) | Implemented; integration test written, **not yet run** | Port of the mobile deposit form. Simulated: no check image is captured or read (gap, see below). $5,000 cap enforced on the server. Browser flow not written. |
+| Customer product applications (accounts and debit or credit cards) | Implemented; integration test written, **not yet run** | `ProductApplications::apply` and `review`. Cards are created only when an administrator approves, as in `review-service.ts`. There is no separate card-issuance action in the original. Browser flow not written. |
 | Customer-facing product applications | Not started |
 
 ## 4. Microdeposit workflow (priority 4)
 
-Not started. Schema (`external_accounts`) is in migration `0002_features.sql`. Original semantics to preserve: two amounts, expiry, attempt limit, verified only on exact match, and no amounts in logs or Telegram.
+Implemented in PHP (`LinkedAccounts`, `AdminController::external`). Integration test cases: either order verifies, five wrong attempts lock, expiry refuses and can be reissued. Not yet run in CI. Browser flow not written. Deliberate deviation: the original counts mismatches but never enforces a limit; the port enforces five. Plaid linking is not ported (gap).
 
 ## 5. Telegram outbox, webhook and approvals (priority 5)
 
-Not started. Schema (`admin_notifications`, `telegram_actions`, `processor_events`) is in migration `0002_features.sql`. Required: private authenticated webhook actions, explicit approval modes, confirmations, opaque expiring callback IDs, replay protection, retries. Nothing will be configured against live Telegram or Stripe without approval.
+Partly implemented, not yet verified: `Telegram\Config`, `Transport` (HTTP only in `TELEGRAM_MODE=live`), `Callbacks` (single-use, 24-hour), `Outbox` (collect and dispatch, mock writes `MOCK_SENT`), `Webhook` and `TelegramController`, the admin outbox page, and migration `0004_remaining_features.sql` (adds `SENDING`, `MOCK_SENT`, `OBSOLETE`). No integration or browser tests yet. Schema is in migration `0002_features.sql`. Required: private authenticated webhook actions, explicit approval modes, confirmations, opaque expiring callback IDs, replay protection, retries. Nothing will be configured against live Telegram or Stripe without approval.
 
 ## 6. Production deployment (priority 6)
 
@@ -77,10 +80,14 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 ## Known gaps (as of this checklist)
 
-- Not started: card issuing, mobile deposit, linked accounts, product applications, microdeposits, Telegram outbox, webhook actions, history backfill script. Done: admin credits and bulk review, transfers, bill pay. There is no admin debit in the original app; none was added.
+- Not yet done in this checklist: card issuing as a separate action (the original has none; cards come only from approved product applications, which is what is ported), browser flows for linked accounts, mobile deposit, product applications and the Telegram outbox, integration tests for the Telegram outbox, webhook and callbacks, and the history backfill tool's batching by 400 rows (the port writes one customer at a time).
+- Backfill deliberately differs from the original: `php/bin/backfill-history.php` never replaces existing activity. A customer with any completed transaction is reported as `SKIP_HAS_ACTIVITY`. The dry run is the default; `--apply` and `--email=` are opt-in.
+- Mobile deposit does not capture or store check images. The original form requires front and back images in the browser; the port records only the amount and check number and labels the flow as simulated.
+- Plaid linking is not ported. The original enables it only when `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=sandbox` are all set, and the PHP schema has no `linked_banks` table.
+- Telegram gating: the original runs mock mode only when `LOCAL_WORKFLOW_TEST_MODE=true`, the sqlite provider, and no `NETLIFY`. The PHP port uses `TELEGRAM_MODE` (`off`, `mock`, `live`) alone. This is a deliberate gap to decide before any live use. Live delivery stays off until the administrator sets all of the live variables.
 - Statement reconciliation is verified in the browser for September 2026 only. Statement views have no integration test of their own.
 - The DB-backed and browser tests run only in CI; this sandbox has no MariaDB.
 - Browser flows read text via `textContent` (badges are CSS-uppercased). Phone-width check: the Action header in customer tables was an absolutely positioned `sr-only` element escaping its scroll wrapper; wrappers are now `relative`. Redirects: `Http::safePath` now keeps one `#fragment` and rejects `//host` targets (both were bugs found by the new flows).
-- Golden parity tests (`HistoryGoldenTest`, 3 cases) run in the CI unit job, and `php/tests/require-tests.sh` fails the job if any of them is missing or skipped. They also pass locally under WASM (39 unit tests).
+- Golden parity tests (`HistoryGoldenTest`, 3 cases) run in the CI unit job, and `php/tests/require-tests.sh` fails the job if any of them is missing or skipped. The integration list now also requires five `RemainingFeaturesTest` cases.
 - Artifact download of browser output failed (EOF) on several runs; only step status is confirmed by CI.
 - Not ready to host: see `docs/cpanel-deployment.md` (draft).

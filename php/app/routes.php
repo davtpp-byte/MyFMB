@@ -4,6 +4,9 @@ declare(strict_types=1);
 use Fmb\Controllers\AdminController;
 use Fmb\Controllers\AuthController;
 use Fmb\Controllers\DashboardController;
+use Fmb\Controllers\MoneyController;
+use Fmb\Controllers\ProductsController;
+use Fmb\Controllers\TelegramController;
 use Fmb\Controllers\PaymentsCustomerController;
 use Fmb\Controllers\ServicesController;
 use Fmb\Router;
@@ -44,6 +47,15 @@ $router->add('POST', '/settings/passcode', [ServicesController::class, 'passcode
 $router->add('POST', '/settings/username', [ServicesController::class, 'username']);
 $router->add('GET', '/transactions/{id}', [ServicesController::class, 'receipt']);
 
+$router->add('GET', '/linked-accounts', [MoneyController::class, 'linked']);
+$router->add('POST', '/linked-accounts', [MoneyController::class, 'addLinked']);
+$router->add('POST', '/linked-accounts/withdraw', [MoneyController::class, 'withdraw']);
+$router->add('POST', '/linked-accounts/{id}/verify', [MoneyController::class, 'verifyLinked']);
+$router->add('GET', '/mobile-deposit', [MoneyController::class, 'deposit']);
+$router->add('POST', '/mobile-deposit', [MoneyController::class, 'submitDeposit']);
+$router->add('GET', '/products', [ProductsController::class, 'index']);
+$router->add('POST', '/products/apply', [ProductsController::class, 'apply']);
+
 $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);
 $router->add('POST', '/admin/payments/review', [AdminController::class, 'review']);
@@ -51,5 +63,11 @@ $router->add('POST', '/admin/enrollment', [AdminController::class, 'enrollment']
 $router->add('POST', '/admin/credits', [AdminController::class, 'credit']);
 $router->add('POST', '/admin/payments/bulk', [AdminController::class, 'bulkReview']);
 $router->add('POST', '/admin/customers/history', [AdminController::class, 'historyPause']);
+$router->add('POST', '/admin/external', [AdminController::class, 'external']);
+$router->add('POST', '/admin/products', [AdminController::class, 'product']);
+$router->add('GET', '/admin/telegram', [TelegramController::class, 'outbox']);
+
+// Telegram webhook: no session or CSRF; the secret token header is checked inside the controller.
+$router->add('POST', '/telegram/webhook', [TelegramController::class, 'webhook']);
 
 return $router;
