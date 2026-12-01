@@ -20,12 +20,15 @@ use Throwable;
  *   only by "Sign in to the dashboard" wording.
  * - Failed deliveries retry with exponential backoff (15 s doubling, capped at one hour).
  * - Requests reviewed before delivery are marked OBSOLETE and are not sent.
- * - Mode off sends nothing; mode mock records MOCK_SENT (simulated); mode live really sends.
+ * - Mode off sends nothing; mode mock records MOCK_SENT (simulated); mode live really sends; an invalid
+ *   configuration sends nothing at all.
  */
 final class Outbox
 {
     public const ACTIONABLE = ['payment', 'enrollment', 'product'];
     public const BATCH = 25;
+    /** After this many failed deliveries the row stops retrying and is marked FAILED for review. */
+    public const MAX_ATTEMPTS = 12;
 
     public static function id(string $kind, string $target): string
     {
@@ -98,12 +101,18 @@ final class Outbox
     /**
      * Sends due notifications. Returns the number of rows processed.
      *
+     * An invalid configuration sends nothing and records nothing as sent. It never falls back to mock.
+     *
      * @param Transport|null $transport required for live mode; tests pass a fake
      */
     public static function dispatch(DateTimeImmutable $now, ?Transport $transport = null): int
     {
         $mode = Config::mode();
-        if ($mode === 'off' || !Config::ready() || !Callbacks::actorActive()) {
+        if ($mode === 'invalid') {
+            Logger::error('telegram delivery blocked: configuration is invalid', ['problems' => implode(',', Config::problems())]);
+            return 0;
+        }
+        if ($mode === 'off' || !Callbacks::actorActive()) {
             return 0;
         }
         if ($mode === 'live' && $transport === null) {
@@ -130,18 +139,27 @@ final class Outbox
                     Db::run("UPDATE admin_notifications SET status = 'OBSOLETE' WHERE id = ?", [$n['id']]);
                     continue;
                 }
+                $message = self::message((string) $n['kind'], (string) $n['target'], (string) $n['text'], $now);
                 if ($mode === 'mock') {
+                    // Simulated: the message and its buttons are built exactly as for live, then recorded only.
                     Db::run(
                         "UPDATE admin_notifications SET status = 'MOCK_SENT', sent_at = ?, last_error = NULL WHERE id = ?",
                         [$now->format('Y-m-d H:i:s.u'), $n['id']]
                     );
                     continue;
                 }
-                $message = self::message((string) $n['kind'], (string) $n['target'], (string) $n['text'], $now);
                 $transport->send(Config::adminChatId(), $message['text'], $message['buttons']);
                 Db::run("UPDATE admin_notifications SET status = 'SENT', sent_at = ?, last_error = NULL WHERE id = ?", [$now->format('Y-m-d H:i:s.u'), $n['id']]);
             } catch (Throwable) {
                 // The error text is generic on purpose: transport errors can contain the bot token.
+                if ($attempts >= self::MAX_ATTEMPTS) {
+                    Db::run(
+                        "UPDATE admin_notifications SET status = 'FAILED', last_error = 'Delivery failed; stopped after retries' WHERE id = ?",
+                        [$n['id']]
+                    );
+                    Logger::error('telegram delivery stopped after retries', ['kind' => (string) $n['kind']]);
+                    continue;
+                }
                 $delay = min(3600, 15 * (2 ** min($attempts, 8)));
                 Db::run(
                     "UPDATE admin_notifications SET status = 'PENDING', last_error = 'Delivery failed; retry scheduled', next_attempt_at = ? WHERE id = ?",

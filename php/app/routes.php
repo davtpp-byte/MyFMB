@@ -66,6 +66,9 @@ $router->add('POST', '/admin/customers/history', [AdminController::class, 'histo
 $router->add('POST', '/admin/external', [AdminController::class, 'external']);
 $router->add('POST', '/admin/products', [AdminController::class, 'product']);
 $router->add('GET', '/admin/telegram', [TelegramController::class, 'outbox']);
+// Simulator: exists only in mock mode (development or test environment). Admin only.
+$router->add('GET', '/dev/telegram', [TelegramController::class, 'simulator']);
+$router->add('POST', '/dev/telegram/press', [TelegramController::class, 'press']);
 
 // Telegram webhook: no session or CSRF; the secret token header is checked inside the controller.
 $router->add('POST', '/telegram/webhook', [TelegramController::class, 'webhook']);

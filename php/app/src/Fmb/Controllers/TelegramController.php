@@ -5,8 +5,9 @@ namespace Fmb\Controllers;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use Fmb\Http;
+use Fmb\Db;
 use Fmb\Guard;
+use Fmb\Http;
 use Fmb\Logger;
 use Fmb\Telegram\Config;
 use Fmb\Telegram\Outbox;
@@ -14,14 +15,17 @@ use Fmb\Telegram\Webhook;
 use Fmb\View;
 
 /**
- * Telegram webhook (POST /telegram/webhook, no session, no CSRF: authenticated by the secret token header)
- * and the administrator's outbox screen.
+ * Telegram endpoints:
+ *  - POST /telegram/webhook: real webhook. Served only in live mode, and only with the exact secret header.
+ *  - GET /admin/telegram: the administrator's outbox. Shows the mode and configuration problem codes only.
+ *  - GET|POST /dev/telegram: SIMULATOR. Exists only in mock mode, which itself requires a development or test
+ *    environment. It sends the configured administrator's identity through the same Webhook::handle path.
  */
 final class TelegramController
 {
     public static function webhook(): void
     {
-        if (Config::mode() === 'off') {
+        if (Config::mode() !== 'live') {
             Http::abort(404);
         }
         $header = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? null;
@@ -34,23 +38,87 @@ final class TelegramController
         if (!is_array($update)) {
             Http::abort(400);
         }
-        $result = Webhook::handle($update, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        $result = Webhook::handle($update, self::now());
         http_response_code(200);
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
-    /** Administrator screen: delivery mode and the latest outbox rows. Simulated rows are labelled as such. */
+    /** Administrator screen: mode, problem codes, and the latest outbox rows. */
     public static function outbox(): void
     {
         $admin = Guard::requireAdmin();
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
         echo View::page('Telegram outbox — FMB', 'admin/telegram', [
-            'user' => $admin,
             'mode' => Config::mode(),
-            'ready' => Config::ready(),
+            'requested' => Config::requestedMode(),
+            'environment' => Config::environment(),
+            'problems' => Config::problems(),
             'rows' => Outbox::recent(100),
         ], ['user' => $admin, 'mode' => 'NORMAL', 'admin' => true]);
+    }
+
+    /** Simulator page (mock mode only). Optional ?item=<outbox id> shows that notification's buttons. */
+    public static function simulator(): void
+    {
+        $admin = Guard::requireAdmin();
+        self::requireSimulator();
+        $message = null;
+        $item = Http::query('item');
+        if ($item !== null && preg_match('/^[a-f0-9]{40}$/', $item) === 1) {
+            $row = Db::one('SELECT id, kind, target, text FROM admin_notifications WHERE id = ?', [$item]);
+            if ($row !== null) {
+                $message = Outbox::message((string) $row['kind'], (string) $row['target'], (string) $row['text'], self::now());
+            }
+        }
+        self::render($admin, $message, null);
+    }
+
+    /** Simulated button press. Builds the same kind of update Telegram would send, from the configured admin. */
+    public static function press(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        self::requireSimulator();
+        $data = (string) Http::post('callback');
+        if (preg_match('/^[A-Za-z0-9_-]{43}$/', $data) !== 1) {
+            Http::abort(400);
+        }
+        $update = [
+            'update_id' => random_int(1, 2_000_000_000),
+            'callback_query' => [
+                'id' => 'simulated',
+                'from' => ['id' => Config::adminUserId()],
+                'message' => ['chat' => ['id' => Config::adminChatId(), 'type' => 'private']],
+                'data' => $data,
+            ],
+        ];
+        $result = Webhook::handle($update, self::now());
+        self::render($admin, null, $result['reply'] ?? ['text' => 'No reply.', 'reply_markup' => ['inline_keyboard' => []]]);
+    }
+
+    /** @param array<string,mixed>|null $message @param array<string,mixed>|null $reply */
+    private static function render(array $admin, ?array $message, ?array $reply): void
+    {
+        http_response_code(200);
+        header('Content-Type: text/html; charset=utf-8');
+        echo View::page('Telegram simulator — FMB', 'dev/telegram', [
+            'rows' => Outbox::recent(20),
+            'message' => $message,
+            'reply' => $reply,
+        ], ['user' => $admin, 'mode' => 'NORMAL', 'admin' => true]);
+    }
+
+    private static function requireSimulator(): void
+    {
+        if (Config::mode() !== 'mock') {
+            Http::abort(404);
+        }
+    }
+
+    private static function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('now', new DateTimeZone('UTC'));
     }
 }

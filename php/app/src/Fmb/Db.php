@@ -89,15 +89,29 @@ final class Db
         return self::run($sql, $params)->fetchAll();
     }
 
-    /** Runs $fn inside a transaction. Rolls back on any throwable and rethrows. */
+    /**
+     * Runs $fn inside a transaction. Rolls back on any throwable and rethrows.
+     * Nested calls use a savepoint, so an outer caller (for example one customer's whole backfill) can make
+     * several steps atomic: if any step fails, the savepoint and everything inside it is rolled back.
+     */
     public static function transaction(callable $fn): mixed
     {
         $pdo = self::connect();
+        if ($pdo->inTransaction()) {
+            $savepoint = 'fmb_sp_' . bin2hex(random_bytes(4));
+            $pdo->exec('SAVEPOINT ' . $savepoint);
+            try {
+                $result = $fn($pdo);
+                $pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+                return $result;
+            } catch (Throwable $e) {
+                $pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                throw $e;
+            }
+        }
         // READ COMMITTED: every plain read inside the transaction sees the latest committed row,
         // so balance and reservation checks made after taking an account lock are never stale.
-        if (!$pdo->inTransaction()) {
-            $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-        }
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $pdo->beginTransaction();
         try {
             $result = $fn($pdo);

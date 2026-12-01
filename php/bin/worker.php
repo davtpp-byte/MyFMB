@@ -6,6 +6,8 @@ declare(strict_types=1);
  *   * * * * * /usr/local/bin/ea-php83 /home/USER/fmb-app/bin/worker.php >/dev/null 2>&1
  *
  * - Posts only scheduled payments whose posting time has arrived (never early).
+ * - Then collects and sends administrator notifications (Telegram outbox). Delivery is off unless configured;
+ *   a notification failure never blocks posting, and an invalid Telegram configuration sends nothing.
  * - Non-blocking file lock: an overlapping run exits immediately, so runs cannot pile up.
  * - Idempotent: rows are claimed under account locks; re-running is harmless.
  */
@@ -17,6 +19,7 @@ require __DIR__ . '/../app/bootstrap.php';
 
 use Fmb\Logger;
 use Fmb\Payments;
+use Fmb\Telegram\Outbox;
 
 $lockDir = FMB_APP_ROOT . '/../storage/locks';
 if (!is_dir($lockDir) && !@mkdir($lockDir, 0o750, true) && !is_dir($lockDir)) {
@@ -39,6 +42,16 @@ try {
         Logger::info('worker run', ['counts' => json_encode($counts)]);
     }
     echo 'Worker finished: ' . ($counts === [] ? 'nothing due' : json_encode($counts)) . "\n";
+    $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    try {
+        $queued = Outbox::collect($now);
+        $sent = Outbox::dispatch($now);
+        echo "Notifications: queued scans {$queued}, processed {$sent}\n";
+    } catch (Throwable $e) {
+        // Posting already finished above; a notification failure is reported but does not undo it.
+        Logger::error('outbox run failed', ['class' => get_class($e)]);
+        fwrite(STDERR, 'Notification run failed (' . get_class($e) . ").\n");
+    }
     flock($handle, LOCK_UN);
     exit(0);
 } catch (Throwable $e) {

@@ -51,3 +51,4 @@ foreach ($rows as $row) {
     echo $line . "\n";
 }
 echo "Summary: " . json_encode($counts) . " over " . count($rows) . " customer(s).\n";
+exit(($counts['FAILED'] ?? 0) > 0 ? 1 : 0);

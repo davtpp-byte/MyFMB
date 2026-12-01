@@ -6,6 +6,7 @@ namespace Fmb;
 use DateTimeImmutable;
 use Fmb\History\Generator;
 use Fmb\History\Service as HistoryService;
+use Fmb\Logger;
 
 /**
  * Backfill for existing customers (port of scripts/backfill-history.ts).
@@ -44,7 +45,9 @@ final class Backfill
     }
 
     /**
-     * Applies the plan. Returns the same shape, with status ADDED, SKIP_HAS_ACTIVITY or NOT_ADDED per user.
+     * Applies the plan, one customer at a time. Each customer's opening history AND continuation run in one
+     * transaction, so a customer's ledger is either complete or untouched. A failure is recorded for that
+     * customer only (status FAILED, no details) and the run continues with the next customer.
      *
      * @return list<array{email:string,role:string,status:string,summary:?array<string,mixed>,continued:int}>
      */
@@ -53,26 +56,27 @@ final class Backfill
         $rows = [];
         foreach (self::users($emailFilter) as $user) {
             $id = (int) $user['id'];
-            $status = 'NOT_ADDED';
-            $summary = null;
-            $continued = 0;
-            if (self::hasActivity($id)) {
-                $status = 'SKIP_HAS_ACTIVITY';
-            } else {
-                $added = HistoryService::includeHistory($id);
-                if ($added) {
-                    $status = 'ADDED';
-                    $summary = Generator::userHistory((string) $user['email'])['summary'];
-                    $continued = HistoryService::continueUser($id, $now->getTimestamp())['added'];
-                }
+            $row = ['email' => (string) $user['email'], 'role' => (string) $user['role'], 'status' => 'NOT_ADDED', 'summary' => null, 'continued' => 0];
+            try {
+                Db::transaction(function () use ($id, $user, $now, &$row): void {
+                    if (self::hasActivity($id)) {
+                        $row['status'] = 'SKIP_HAS_ACTIVITY';
+                        return;
+                    }
+                    if (HistoryService::includeHistory($id)) {
+                        $row['status'] = 'ADDED';
+                        $row['summary'] = Generator::userHistory((string) $user['email'])['summary'];
+                        $row['continued'] = HistoryService::continueUser($id, $now->getTimestamp())['added'];
+                    }
+                });
+            } catch (\Throwable) {
+                // Generic on purpose: no customer data or SQL text in the report or the log.
+                $row['status'] = 'FAILED';
+                $row['summary'] = null;
+                $row['continued'] = 0;
+                Logger::error('history backfill failed for one customer', ['user_id' => $id]);
             }
-            $rows[] = [
-                'email' => (string) $user['email'],
-                'role' => (string) $user['role'],
-                'status' => $status,
-                'summary' => $summary,
-                'continued' => $continued,
-            ];
+            $rows[] = $row;
         }
         return $rows;
     }

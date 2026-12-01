@@ -176,7 +176,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
 
 <section id="linked" aria-labelledby="linked-heading" class="mt-10">
   <h2 id="linked-heading" class="mb-1 text-xl font-bold text-bank-navy">Linked accounts awaiting verification</h2>
-  <p class="mb-4 text-sm text-gray-700">Start verification to create two simulated microdeposit amounts for the customer. The amounts are shown here once, are never written to the audit log or Telegram, and expire after 7 days. Five incorrect attempts lock the challenge.</p>
+  <p class="mb-4 text-sm text-gray-700">Start verification to create two simulated microdeposit amounts for the customer. While verification is in progress, the two amounts are shown here so you can share them with the customer. They are never written to the audit log or Telegram, and the challenge expires after 7 days. Five incorrect attempts lock the challenge.</p>
   <?php if (($externals ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">No linked accounts are waiting.</p>
   <?php endif; ?>
@@ -185,6 +185,9 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
       <h3 class="font-semibold"><?= e($x['first_name'] . ' ' . $x['last_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($x['email']) ?></span></h3>
       <p class="text-sm"><?= e($x['nickname']) ?> · <?= e($x['institution_name']) ?> · <?= e(ucfirst(strtolower((string) $x['account_type']))) ?> · •••• <?= e($x['account_mask']) ?></p>
       <p class="text-xs text-gray-500">Status: <?= e($x['status'] === 'CHALLENGE_ACTIVE' ? 'Verification in progress' : 'Waiting for review') ?><?php if ($x['status'] === 'CHALLENGE_ACTIVE'): ?> · attempts used <?= (int) $x['microdeposit_attempts'] ?> of 5<?php endif; ?></p>
+      <?php if ($x['status'] === 'CHALLENGE_ACTIVE'): ?>
+      <p class="mt-2 text-sm font-semibold" data-microdeposit-amounts>Share with the customer: <?= e(\Fmb\Money::format((int) $x['microdeposit_amount1'])) ?> and <?= e(\Fmb\Money::format((int) $x['microdeposit_amount2'])) ?></p>
+      <?php endif; ?>
       <form method="post" action="/admin/external" class="mt-3 flex flex-wrap gap-3">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
         <input type="hidden" name="externalAccountId" value="<?= (int) $x['id'] ?>">
