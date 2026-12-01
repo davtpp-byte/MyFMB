@@ -16,7 +16,7 @@ use Fmb\Money;
 <?php if ($transactions === []): ?>
   <p class="rounded bg-white p-4 text-sm shadow-panel">No activity on this account.</p>
 <?php else: ?>
-  <div class="overflow-x-auto rounded bg-white shadow-panel">
+  <div class="overflow-x-auto relative rounded bg-white shadow-panel">
     <table class="w-full min-w-[560px] text-sm">
       <thead class="bg-bank-sand text-left text-xs uppercase tracking-wide text-bank-navy">
         <tr><th class="px-3 py-2">Date</th><th class="px-3 py-2">Description</th><th class="px-3 py-2">Status</th><th class="px-3 py-2 text-right">Amount</th></tr>

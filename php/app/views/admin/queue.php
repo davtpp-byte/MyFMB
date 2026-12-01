@@ -107,7 +107,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
   <?php if (($customers ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">No approved customers yet.</p>
   <?php else: ?>
-    <div class="overflow-x-auto rounded bg-white shadow-panel">
+    <div class="overflow-x-auto relative rounded bg-white shadow-panel">
       <table class="w-full min-w-[640px] text-sm">
         <thead class="bg-bank-sand text-left text-xs uppercase tracking-wide text-bank-navy">
           <tr><th class="px-3 py-2">Customer</th><th class="px-3 py-2">Accounts</th><th class="px-3 py-2">Fictional rows</th><th class="px-3 py-2">History</th><th class="px-3 py-2"><span class="sr-only">Action</span></th></tr>
