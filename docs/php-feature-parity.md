@@ -19,6 +19,12 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 | `485ef00` | `46706628263` | Artifact login and webhook checks passed; the stylesheet returned 404 because the server document root was the repository root. Fixed in the next commit. |
 | `eac9b8d` | `46707504612` | Artifact step passed; browser flows failed at the new simulator ledger step (CI seed flag not passed to the helper). Fixed in the next commit. |
 | `22bf49f` | `46708129993` | **All jobs passed**, including every browser flow, the simulator steps (mode selection, confirmation, reject, repeat, customer refusal) with ledger checks, and the release-artifact step. This is the release candidate. |
+| `bd86feb` | `46720760340` | Subfolder layout commit. Unit test failed: a folder in `APP_BASE_URL` was not reported while Telegram was off. Fixed next. |
+| `44eee9b` | `46721126125` | Unit tests passed on PHP 8.3. Browser flows and subfolder checks failed (simulator not found; a test expected an old cookie name; the CI log folder could not be changed by the runner). Fixed next. |
+| `db3e283`, `63412ec`, `5eca40d`, `9d7e254` | `46722162641`, `46723023435`, `46723698027`, `46725063726` | Four fixes in test tooling and diagnostics, one run each. The last run found the real defect: the simulator's view is removed from the release build, so the page returned a 500 under a test environment. |
+| **`20771af`** | **`46726330332`** | **All four jobs passed**: unit and lint (PHP 8.3), full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4), subfolder layout under Apache (PHP 8.3, MariaDB 11.4), and integration with Apache and CLI. **Verified commit for the subfolder layout.** |
+
+Subfolder verified at `20771af`, run `46726330332`. The record commit after it changes documentation only.
 
 Release candidate verified: `22bf49f`, run `46708129993`. The record commit after it changes documentation only, and the workflow's path filter does not rerun CI for documentation-only commits.
 
