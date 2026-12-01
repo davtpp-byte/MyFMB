@@ -12,6 +12,11 @@ mkdir -p "$HOST/fmb-app" "$HOST/public_html/fmb.com"
 cp -R "$PRIV/." "$HOST/fmb-app/"
 cp -R "$PUB/." "$HOST/public_html/fmb.com/"
 mkdir -p "$HOST/fmb-app/storage"
+# CI ONLY overlay: the simulator view is removed from the release (build-release.sh) on purpose. The test host
+# needs it, because the browser flows press the simulator under a development environment. Shipped folders never get it.
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+mkdir -p "$HOST/fmb-app/app/views/dev"
+cp "$REPO_ROOT/php/app/views/dev/"*.php "$HOST/fmb-app/app/views/dev/"
 # Stand-in root .htaccess: directory listings off, dotfiles and config-like files denied, nothing else.
 cat > "$HOST/public_html/.htaccess" <<'HT'
 # STAND-IN for the existing root .htaccess (CI only).

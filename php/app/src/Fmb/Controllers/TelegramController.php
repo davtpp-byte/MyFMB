@@ -118,7 +118,8 @@ final class TelegramController
 
     private static function requireSimulator(): void
     {
-        if (Config::mode() !== 'mock') {
+        // A build without the development views never serves the simulator, even if the settings say mock.
+        if (Config::mode() !== 'mock' || !is_file(dirname(__DIR__, 3) . '/views/dev/telegram.php')) {
             Http::abort(404);
         }
     }
