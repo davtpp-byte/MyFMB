@@ -226,22 +226,40 @@ final class Service
             return 0;
         }
         $isCredit = Products::isCreditAccountType((string) $account['type']);
-        $balance = (int) $account['balance'];
+        $plan = self::applyFloor((int) $account['balance'], $events, $isCredit);
+        if ($plan['rows'] === []) {
+            return 0;
+        }
+        foreach ($plan['rows'] as $row) {
+            self::insertRow((int) $account['id'], $row['event'], $row['balance']);
+        }
+        Db::run('UPDATE accounts SET balance = ? WHERE id = ?', [$plan['balance'], (int) $account['id']]);
+        return count($plan['rows']);
+    }
+
+    /**
+     * Pure floor rule (unit-tested). Walks the events in order from $startBalance. A debit on a non-credit account
+     * whose resulting balance would be below CHECKING_FLOOR_CENTS is skipped and does not move the balance.
+     * Credits always post, and debits on credit (card) accounts are never skipped.
+     *
+     * @param list<array<string,mixed>> $events
+     * @return array{rows:list<array{event:array<string,mixed>,balance:int}>,balance:int,skipped:int}
+     */
+    public static function applyFloor(int $startBalance, array $events, bool $isCredit): array
+    {
+        $balance = $startBalance;
         $rows = [];
+        $skipped = 0;
         foreach ($events as $e) {
-            $next = $balance + $e['amount'];
-            if (!$isCredit && $e['amount'] < 0 && $next < self::CHECKING_FLOOR_CENTS) {
+            $next = $balance + (int) $e['amount'];
+            if (!$isCredit && (int) $e['amount'] < 0 && $next < self::CHECKING_FLOOR_CENTS) {
+                $skipped++;
                 continue;
             }
             $balance = $next;
-            $rows[] = $e;
-            self::insertRow((int) $account['id'], $e, $balance);
+            $rows[] = ['event' => $e, 'balance' => $balance];
         }
-        if ($rows === []) {
-            return 0;
-        }
-        Db::run('UPDATE accounts SET balance = ? WHERE id = ?', [$balance, (int) $account['id']]);
-        return count($rows);
+        return ['rows' => $rows, 'balance' => $balance, 'skipped' => $skipped];
     }
 
     /** @param array<string,mixed> $e */

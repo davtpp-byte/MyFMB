@@ -38,7 +38,7 @@ use Fmb\Money;
     <ul class="divide-y divide-bank-line rounded bg-white shadow-panel">
       <?php foreach ($recent as $t): ?>
         <li class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-          <span class="min-w-0"><span class="block truncate font-medium"><?= e($t['description']) ?></span><span class="text-xs text-gray-500"><?= e($t['account_name']) ?> · <?= e($statusLabels[$t['status']] ?? $t['status']) ?></span></span>
+          <span class="min-w-0"><span class="block truncate font-medium"><?= e($t['description']) ?><?php if (!empty($t['is_history'])): ?><span class="ml-1 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wide text-amber-950" title="Generated demo activity. Fictional, not a real transaction.">Simulated</span><?php endif; ?></span><span class="text-xs text-gray-500"><?= e($t['account_name']) ?> · <?= e($statusLabels[$t['status']] ?? $t['status']) ?></span></span>
           <span class="shrink-0 font-mono <?= (int) $t['amount'] < 0 ? 'text-bank-ink' : 'text-teal-800' ?>"><?= e(Money::format((int) $t['amount'], true)) ?></span>
         </li>
       <?php endforeach; ?>

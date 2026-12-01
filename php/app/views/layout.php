@@ -32,6 +32,10 @@ $isRealLife = ($mode ?? 'NORMAL') === 'REAL_LIFE';
     </div>
   <?php endif; ?>
 
+  <div role="note" data-fictional-banner class="border-b border-amber-400 bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-amber-950">
+    Demo bank: every balance, transaction and history entry shown here is fictional. Rows marked <span class="rounded border border-amber-500 bg-white px-1 text-[11px] uppercase">Simulated</span> are generated demo activity.
+  </div>
+
   <header class="bg-bank-navy text-white">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
       <a href="<?= $user ? '/dashboard' : '/login' ?>" class="inline-flex items-center" aria-label="FMB home"><img src="/assets/fmb-logo-white.svg" alt="FMB" class="h-7 w-auto"></a>

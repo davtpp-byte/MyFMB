@@ -44,9 +44,21 @@ final class AdminController
             $window = BusinessCalendar::postingWindow($method, $now);
             $earliest[$method] = $window !== null ? $window['earliest'] : null;
         }
+        $enrollments = Db::all(
+            "SELECT id, email, first_name, last_name, created_at FROM users
+             WHERE role = 'CUSTOMER' AND enrollment_status = 'PENDING_APPROVAL' ORDER BY created_at ASC, id ASC LIMIT 100"
+        );
+        $customers = Db::all(
+            "SELECT u.id, u.email, u.first_name, u.last_name, u.history_paused, u.history_paused_at,
+                    (SELECT COUNT(*) FROM accounts a WHERE a.user_id = u.id) AS account_count,
+                    (SELECT COUNT(*) FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = u.id AND t.is_history = 1) AS history_rows
+             FROM users u WHERE u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED' ORDER BY u.created_at DESC, u.id DESC LIMIT 100"
+        );
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
         echo View::page('Approvals — FMB', 'admin/queue', [
+            'enrollments' => $enrollments,
+            'customers' => $customers,
             'groups' => $groups,
             'mode' => $mode,
             'q' => $q,

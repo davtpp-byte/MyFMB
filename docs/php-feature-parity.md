@@ -23,8 +23,10 @@ Last updated for branch `arena/097dfb49-myfmb` (CI green at `41c3a01`, run `4662
 | Continuation never touches customer rows (reference set) | `history-continue.ts` `lastGeneratedAt` | Verified in CI at `41c3a01` | `HistoryServiceTest::testCustomerRowsAreNeverTouched` |
 | Pause/resume history per customer (admin only, actor and time recorded) | `admin-actions.ts` `setHistoryPausedAction` | Verified in CI at `41c3a01` | `HistoryServiceTest::testPausedHistoryIsNotContinued`; admin route `POST /admin/customers/history` |
 | Extra product accounts continue from their own opening | `history-continue.ts` extra-account branch | Verified in CI at `41c3a01` | `HistoryServiceTest::testExtraProductAccountContinuesFromItsOwnOpening` |
-| Enrollment approval UI (queue of pending enrollments, include/none radio) | `src/app/(app)/admin/page.tsx` | Not started | route `POST /admin/enrollment` exists; no view yet |
-| Admin history panel (paused/running badge, pause button) | `admin/page.tsx` | Not started | route exists; no view yet |
+| Enrollment approval UI (queue of pending enrollments, include/none radio) | `src/app/(app)/admin/page.tsx` | Written, not browser-tested | `admin/queue.php` Enrollments section; rendered and screenshotted at 390px and 1280px (fixture data, no DB) |
+| Admin history panel (paused/running badge, pause button) | `admin/page.tsx` | Written, not browser-tested | `admin/queue.php` Customers and history section |
+| Checking floor ($5,000) for generated debits | `history-continue.ts` `insertEvents` | Verified (unit) | `CheckingFloorTest` (7 cases, incl. original history triggers zero skips) |
+| Fictional labelling in UI (site banner, Simulated badges on dashboard, transactions, account pages) | original shows demo notice | Written, rendered only | layout + views; no statements page exists yet |
 | Backfill script for existing customers | `scripts/backfill-history.ts` | Not started | — |
 
 ## 2. Payments (priority 2)
@@ -73,5 +75,7 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 
 - The enrollment and history admin views are not written yet. The routes work but cannot be reached from the UI.
 - The DB-backed tests run only in CI (no MariaDB in this sandbox). They passed in CI run `46627952227` at `41c3a01`.
-- The floor skip rule has no dedicated test yet.
+- No browser flow test has run: no MySQL/MariaDB server is available in this sandbox, so browser tests can only run in CI.
+- At 390px the page content does not fill the viewport width (grey strip on the right); to fix before release.
+- No statements page exists, so the statement labelling requirement is not yet met.
 - No browser (end-to-end) tests exist yet.

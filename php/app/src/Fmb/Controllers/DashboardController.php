@@ -43,7 +43,7 @@ final class DashboardController
         self::continueHistory((int) $user['id']);
         $accounts = self::accountsFor((int) $user['id']);
         $recent = Db::all(
-            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, a.name AS account_name
+            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, t.is_history, a.name AS account_name
              FROM transactions t JOIN accounts a ON a.id = t.account_id
              WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 15',
             [$user['id']]
@@ -64,7 +64,7 @@ final class DashboardController
         }
         $account['available'] = Payments::availableCents($id);
         $transactions = Db::all(
-            'SELECT id, amount, type, category, description, counterparty, payment_method, status, scheduled_for, posted_at, balance_after, created_at
+            'SELECT id, amount, type, category, description, counterparty, payment_method, status, scheduled_for, posted_at, balance_after, is_history, created_at
              FROM transactions WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 200',
             [$id]
         );
@@ -75,7 +75,7 @@ final class DashboardController
     {
         $user = Guard::requireUser();
         $rows = Db::all(
-            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, a.name AS account_name, a.id AS account_id
+            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, t.is_history, a.name AS account_name, a.id AS account_id
              FROM transactions t JOIN accounts a ON a.id = t.account_id
              WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 200',
             [$user['id']]

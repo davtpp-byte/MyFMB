@@ -12,6 +12,7 @@ use Fmb\Money;
 </dl>
 
 <h2 class="mb-2 text-lg font-semibold text-bank-navy">Activity</h2>
+<p class="mb-2 text-xs text-gray-600">Rows marked <strong>Simulated</strong> are fictional demo activity generated for this demonstration account.</p>
 <?php if ($transactions === []): ?>
   <p class="rounded bg-white p-4 text-sm shadow-panel">No activity on this account.</p>
 <?php else: ?>
@@ -24,7 +25,7 @@ use Fmb\Money;
         <?php foreach ($transactions as $t): ?>
           <tr class="border-t border-bank-line">
             <td class="px-3 py-2 whitespace-nowrap"><?= e(substr((string) $t['created_at'], 0, 10)) ?></td>
-            <td class="px-3 py-2"><?= e($t['description']) ?><?php if (!empty($t['counterparty'])): ?><div class="text-xs text-gray-500"><?= e($t['counterparty']) ?></div><?php endif; ?></td>
+            <td class="px-3 py-2"><?= e($t['description']) ?><?php if (!empty($t['is_history'])): ?><span class="ml-1 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wide text-amber-950" title="Generated demo activity. Fictional, not a real transaction.">Simulated</span><?php endif; ?><?php if (!empty($t['counterparty'])): ?><div class="text-xs text-gray-500"><?= e($t['counterparty']) ?></div><?php endif; ?></td>
             <td class="px-3 py-2"><?= e($statusLabels[$t['status']] ?? $t['status']) ?><?php if ($t['status'] === 'PROCESSING' && !empty($t['scheduled_for'])): ?><div class="text-xs text-gray-500">Posts <?= e(\Fmb\BusinessCalendar::formatEastern(new DateTimeImmutable((string) $t['scheduled_for'], new DateTimeZone('UTC')))) ?></div><?php endif; ?></td>
             <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $t['amount'], true)) ?></td>
           </tr>
