@@ -104,7 +104,13 @@ jobs:
 
       - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
         run: |
-          WEBROOT="$GITHUB_WORKSPACE/php/public"
+          # Serve a copy of the release tree from a path Apache can traverse (the runner's home
+          # directory is not readable by the web-server user). Same layout as a cPanel deploy:
+          # public/ is the document root and app/ sits beside it, outside the web root.
+          rm -rf /tmp/fmb-site && mkdir -p /tmp/fmb-site
+          cp -r php/public php/app /tmp/fmb-site/
+          chmod -R a+rX /tmp/fmb-site
+          WEBROOT="/tmp/fmb-site/public"
           sudo tee /etc/apache2/sites-available/fmb.conf >/dev/null <<EOF
           Listen 8080
           <VirtualHost *:8080>
@@ -119,7 +125,6 @@ jobs:
           EOF
           sudo a2dissite 000-default || true
           sudo a2ensite fmb
-          sudo chmod o+rx "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/php" || true
           sudo systemctl restart apache2
           sleep 2
           curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/login
