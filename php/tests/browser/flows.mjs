@@ -665,36 +665,56 @@ try {
     expect(!(await page.$(`article[data-group="${key}"]`)), 'approved deposit leaves the queue');
   });
 
-  await step('customer applies for a savings product and a debit card; both wait for review', async () => {
+  // The existing checking account already has a debit card (one card per account), so the debit card is drawn from
+  // a NEW checking account: Business Checking is applied for, approved, and then selected for the card.
+  await step('customer applies for a savings product and Business Checking; both wait for review', async () => {
     page = includeCtx;
     await go('/products');
     await submitAndWait('article[data-product="HIGH_YIELD_SAVINGS"] form[data-apply-form] button');
     expect((await notice()) === 'Application submitted. The product will appear on your accounts after it is approved.', `savings, got "${await notice()}"`);
     await go('/products');
-    expect(await page.$('article[data-product="DEBIT_VISA"] select[name=linkedAccountId]'), 'debit card needs a checking account to draw from');
+    await submitAndWait('article[data-product="BUSINESS_CHECKING"] form[data-apply-form] button');
+    expect((await notice()) === 'Application submitted. The product will appear on your accounts after it is approved.', `checking, got "${await notice()}"`);
+  });
+
+  await step('administrator approves the savings and checking applications', async () => {
+    page = adminPage;
+    await go('/admin');
+    const findApp = (productName) => page.$$eval('article[data-application-admin]', (els, name) => {
+      const hit = els.find((el) => el.textContent.includes(name) && el.textContent.includes('Ivy Include'));
+      return hit ? hit.getAttribute('data-application-admin') : null;
+    }, productName);
+    for (const name of ['High-Yield Savings', 'Business Checking']) {
+      await go('/admin');
+      const id = await findApp(name);
+      expect(id, `${name} application is in the queue`);
+      await submitAndWait(`article[data-application-admin="${id}"] button[value=approve]`);
+      expect((await notice()).startsWith('Application approved'), `${name} approved, got "${await notice()}"`);
+    }
+  });
+
+  await step('customer applies for a debit card on the new checking account', async () => {
+    page = includeCtx;
+    await go('/products');
+    const options = await page.$$eval('article[data-product="DEBIT_VISA"] select[name=linkedAccountId] option', (os) => os.map((o) => ({ value: o.value, text: o.textContent })));
+    const fresh = options.find((o) => /business/i.test(o.text));
+    expect(fresh, `the new checking account must be offered for the card, options: ${JSON.stringify(options)}`);
+    await page.select('article[data-product="DEBIT_VISA"] select[name=linkedAccountId]', fresh.value);
     await submitAndWait('article[data-product="DEBIT_VISA"] form[data-apply-form] button');
     expect((await notice()) === 'Application submitted. The product will appear on your accounts after it is approved.', `debit, got "${await notice()}"`);
   });
 
-  await step('administrator approves both applications; the debit card then appears on Cards', async () => {
-    page = adminPage;
-    await go('/admin');
-    const findApp = (productName) => page.$$eval('article[data-application-admin]', (els, args) => {
-      const hit = els.find((el) => el.textContent.includes(args[0]) && el.textContent.includes('Ivy Include'));
-      return hit ? hit.getAttribute('data-application-admin') : null;
-    }, [productName]);
-    const savingsId = await findApp('High-Yield Savings');
-    expect(savingsId, 'savings application is in the queue');
-    await submitAndWait(`article[data-application-admin="${savingsId}"] button[value=approve]`);
-    expect((await notice()).startsWith('Application approved'), `savings approved, got "${await notice()}"`);
-    await go('/admin');
-    const debitId = await findApp('FMB Visa Debit Card');
-    expect(debitId, 'debit application is in the queue');
+  await step('administrator approves the debit card; exactly one card is added to Cards', async () => {
     page = includeCtx;
     await go('/cards');
     const before = (await page.$$('[data-card]')).length;
     page = adminPage;
     await go('/admin');
+    const debitId = await page.$$eval('article[data-application-admin]', (els) => {
+      const hit = els.find((el) => el.textContent.includes('FMB Visa Debit Card') && el.textContent.includes('Ivy Include'));
+      return hit ? hit.getAttribute('data-application-admin') : null;
+    });
+    expect(debitId, 'debit application is in the queue');
     await submitAndWait(`article[data-application-admin="${debitId}"] button[value=approve]`);
     expect((await notice()).startsWith('Application approved'), `debit approved, got "${await notice()}"`);
     page = includeCtx;
