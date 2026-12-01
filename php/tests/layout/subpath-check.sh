@@ -56,7 +56,9 @@ status "login with a wrong CSRF token is refused" 403 -c "$JAR" -b "$JAR" \
 echo "== private files and the rest of the account"
 status "application code is not reachable (sibling of public_html)" 404 "$ORIGIN/fmb-app/app/bootstrap.php"
 status "config is not reachable" 404 "$ORIGIN/fmb-app/config/env.example"
-status "storage is not reachable" 404 "$ORIGIN$B/../../fmb-app/storage/.htaccess"
+# Apache denies .ht* files with 403; the router emulation has no such rule and returns 404. Both block the file.
+if [ "$MODE" = apache ]; then STORAGE_WANT=403; else STORAGE_WANT=404; fi
+status "storage is not reachable" "$STORAGE_WANT" "$ORIGIN$B/../../fmb-app/storage/.htaccess"
 status "index.php is a route, not a file to browse" 404 "$ORIGIN$B/index.php"
 status "simulator page is not served to an anonymous visitor" 303 "$ORIGIN$B/dev/telegram"
 status "Telegram webhook is closed while delivery is off or mock" 404 -X POST -H 'content-type: application/json' --data '{"update_id":1}' "$ORIGIN$B/telegram/webhook"

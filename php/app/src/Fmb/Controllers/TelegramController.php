@@ -65,14 +65,20 @@ final class TelegramController
         $admin = Guard::requireAdmin();
         self::requireSimulator();
         $message = null;
+        $notFound = false;
         $item = Http::query('item');
         if ($item !== null && preg_match('/^[a-f0-9]{40}$/', $item) === 1) {
             $row = Db::one('SELECT id, kind, target, text FROM admin_notifications WHERE id = ?', [$item]);
             if ($row !== null) {
                 $message = Outbox::message((string) $row['kind'], (string) $row['target'], (string) $row['text'], self::now());
+            } else {
+                $notFound = true;
             }
+        } elseif ($item !== null) {
+            $notFound = true;
         }
-        self::render($admin, $message, null);
+        $reply = $notFound ? ['text' => 'No notification matches that link. Run the worker, then open the item again.', 'reply_markup' => ['inline_keyboard' => []]] : null;
+        self::render($admin, $message, $reply);
     }
 
     /** Simulated button press. Builds the same kind of update Telegram would send, from the configured admin. */
