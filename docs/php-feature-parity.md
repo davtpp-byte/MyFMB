@@ -13,8 +13,9 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 | `629e7bd` | `46694643275` | Unit/lint, integration (incl. Telegram, cron, backfill, `RemainingFeaturesTest`), and the clean-install rehearsal passed. Browser flows at this commit predate the new steps. |
 | `9769a58` | `46695538971` | Browser flows failed at one new step (one debit card per account). Fixed in the next commit; not a verified pass. |
 | `e0526ae` | `46696215126` | **All jobs passed**, including every browser flow (new and existing) |
+| `70637a2` | `46697864982` | **All jobs passed**, including every browser flow. This is the release candidate: its code is identical to the commit that records this table. |
 
-Final verified commit and run: see the last line of this file.
+Release candidate verified: `70637a2`, run `46697864982`. The record commit after it changes documentation only.
 
 Test commands: `php php/tests/run.php` (unit), `bash php/tests/require-tests.sh` (unit, fails if a required test is
 missing or skipped), `bash php/tests/require-tests.sh --integration` (MariaDB), `bash php/tests/rehearsal/clean-install.sh`
