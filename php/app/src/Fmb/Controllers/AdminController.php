@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Fmb\BusinessCalendar;
 use Fmb\Db;
+use Fmb\Enrollment;
 use Fmb\Guard;
 use Fmb\Http;
 use Fmb\Logger;
@@ -92,6 +93,40 @@ final class AdminController
         }
     }
 
+    /** Approves or rejects a pending enrollment, with an explicit include/none history choice on approval. */
+    public static function enrollment(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $userId = (int) Http::post('userId');
+        $decision = (string) Http::post('decision');
+        $code = Enrollment::review((int) $admin['id'], $userId, $decision, (string) Http::post('historyChoice'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        self::audit((int) $admin['id'], 'enrollment.' . $decision, 'user:' . $userId, $code);
+        Http::redirect('/admin?notice=' . rawurlencode($code));
+    }
+
+    /** Pauses or resumes automatic history for one customer. Admin-only; the actor and time are recorded. */
+    public static function historyPause(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $userId = (int) Http::post('userId');
+        $paused = (string) Http::post('paused') === 'yes';
+        $now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+        $result = Db::run(
+            "UPDATE users SET history_paused = ?, history_paused_at = ?, history_paused_by_id = ? WHERE id = ? AND role = 'CUSTOMER'",
+            [$paused ? 1 : 0, $paused ? $now : null, $paused ? (int) $admin['id'] : null, $userId]
+        )->rowCount();
+        if ($result !== 1) {
+            Http::redirect('/admin?error=customer-unavailable');
+        }
+        self::audit((int) $admin['id'], $paused ? 'history.pause' : 'history.resume', 'user:' . $userId, '');
+        Http::redirect('/admin?notice=' . ($paused ? 'history-paused' : 'history-resumed'));
+    }
+
     /** Fixed notice codes only; no customer-supplied or exception text is reflected into the page. */
     private static function notice(): ?array
     {
@@ -100,6 +135,11 @@ final class AdminController
         if ($notice !== null) {
             return match ($notice) {
                 'approved' => ['text' => 'Approved and posted. Balances updated.', 'error' => false],
+                'enrollment-approved' => ['text' => 'Enrollment approved. No history was added.', 'error' => false],
+                'enrollment-approved-history' => ['text' => 'Enrollment approved. Standard history was added.', 'error' => false],
+                'enrollment-rejected' => ['text' => 'Enrollment rejected.', 'error' => false],
+                'history-paused' => ['text' => 'Automatic history paused for this customer.', 'error' => false],
+                'history-resumed' => ['text' => 'Automatic history resumed for this customer.', 'error' => false],
                 'scheduled' => ['text' => 'Scheduled. Balances change only when the posting time arrives.', 'error' => false],
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
                 default => null,
@@ -115,6 +155,10 @@ final class AdminController
                 'balance-capacity' => ['text' => 'This posting would exceed the account balance limit.', 'error' => true],
                 'schedule' => ['text' => 'The posting date is not eligible. Choose a valid business day and reason.', 'error' => true],
                 'invalid-mode' => ['text' => 'Unknown approval mode.', 'error' => true],
+                'enrollment-unavailable' => ['text' => 'That enrollment was already decided or is no longer pending.', 'error' => true],
+                'enrollment-history-choice' => ['text' => 'Choose whether to include standard history before approving.', 'error' => true],
+                'enrollment-history-error' => ['text' => 'The enrollment was approved, but the history could not be added. Check the logs and retry.', 'error' => true],
+                'customer-unavailable' => ['text' => 'That customer could not be found.', 'error' => true],
                 default => ['text' => 'The payment could not be processed. No balances were changed.', 'error' => true],
             };
         }

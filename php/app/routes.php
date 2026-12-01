@@ -30,5 +30,7 @@ $router->add('GET', '/transactions', [DashboardController::class, 'transactions'
 $router->add('GET', '/admin', [AdminController::class, 'queue']);
 $router->add('POST', '/admin/mode', [AdminController::class, 'setMode']);
 $router->add('POST', '/admin/payments/review', [AdminController::class, 'review']);
+$router->add('POST', '/admin/enrollment', [AdminController::class, 'enrollment']);
+$router->add('POST', '/admin/customers/history', [AdminController::class, 'historyPause']);
 
 return $router;

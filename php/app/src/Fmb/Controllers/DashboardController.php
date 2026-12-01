@@ -5,6 +5,8 @@ namespace Fmb\Controllers;
 
 use Fmb\Db;
 use Fmb\Guard;
+use Fmb\History\Service as HistoryService;
+use Fmb\Logger;
 use Fmb\Http;
 use Fmb\Payments;
 use Fmb\View;
@@ -22,9 +24,23 @@ final class DashboardController
         'FAILED' => 'Failed',
     ];
 
+    /**
+     * Posts any pattern activity due since the last load (as the original did on every dashboard view).
+     * Failures are logged without fixed-text leakage and never block the page.
+     */
+    private static function continueHistory(int $userId): void
+    {
+        try {
+            HistoryService::continueUser($userId, time());
+        } catch (\Throwable $e) {
+            Logger::error('history continuation failed', ['user_id' => $userId]);
+        }
+    }
+
     public static function dashboard(): void
     {
         $user = Guard::requireUser();
+        self::continueHistory((int) $user['id']);
         $accounts = self::accountsFor((int) $user['id']);
         $recent = Db::all(
             'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, a.name AS account_name
