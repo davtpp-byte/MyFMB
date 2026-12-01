@@ -13,9 +13,14 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 | `629e7bd` | `46694643275` | Unit/lint, integration (incl. Telegram, cron, backfill, `RemainingFeaturesTest`), and the clean-install rehearsal passed. Browser flows at this commit predate the new steps. |
 | `9769a58` | `46695538971` | Browser flows failed at one new step (one debit card per account). Fixed in the next commit; not a verified pass. |
 | `e0526ae` | `46696215126` | **All jobs passed**, including every browser flow (new and existing) |
-| `70637a2` | `46697864982` | **All jobs passed**, including every browser flow. This is the release candidate: its code is identical to the commit that records this table. |
+| `70637a2` | `46697864982` | **All jobs passed**, including every browser flow (the earlier release candidate, before the simulator flows and release artifact were added). |
+| `4ed1254` | `46705060602` | Failed at the new release-artifact step (no output, the step exited early). Fixed in the next commit. |
+| `83e3a82` | `46705924607` | Failed at the release-artifact step (router and server document root). Fixed in the next commit. |
+| `485ef00` | `46706628263` | Artifact login and webhook checks passed; the stylesheet returned 404 because the server document root was the repository root. Fixed in the next commit. |
+| `eac9b8d` | `46707504612` | Artifact step passed; browser flows failed at the new simulator ledger step (CI seed flag not passed to the helper). Fixed in the next commit. |
+| `22bf49f` | `46708129993` | **All jobs passed**, including every browser flow, the simulator steps (mode selection, confirmation, reject, repeat, customer refusal) with ledger checks, and the release-artifact step. This is the release candidate. |
 
-Release candidate verified: `70637a2`, run `46697864982`. The record commit after it changes documentation only.
+Release candidate verified: `22bf49f`, run `46708129993`. The record commit after it changes documentation only, and the workflow's path filter does not rerun CI for documentation-only commits.
 
 Test commands: `php php/tests/run.php` (unit), `bash php/tests/require-tests.sh` (unit, fails if a required test is
 missing or skipped), `bash php/tests/require-tests.sh --integration` (MariaDB), `bash php/tests/rehearsal/clean-install.sh`
