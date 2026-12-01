@@ -312,6 +312,11 @@ jobs:
         if: always()
         run: sudo tail -n 50 /var/log/apache2/fmb-sub-error.log | sed 's/^/::warning title=apache-error-log::/' || true
 
+      - name: Apache subfolder application log (for diagnosis)
+        if: failure()
+        run: |
+          for f in /var/www/fmb-logs-sub/*; do [ -f "$f" ] && sudo tail -n 30 "$f"; done | sed 's/^/::warning title=sub-app-log::/' || true
+
   php82:
     name: Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4)
     runs-on: ubuntu-24.04
@@ -399,6 +404,11 @@ jobs:
       - name: PHP 8.2 server log (for diagnosis)
         if: failure()
         run: tail -n 80 "$RUNNER_TEMP/server82.log" | sed 's/^/::warning title=php82-server-log::/' || true
+
+      - name: PHP 8.2 application log (for diagnosis)
+        if: failure()
+        run: |
+          for f in "$RUNNER_TEMP/fmb-logs"/*; do [ -f "$f" ] && tail -n 30 "$f"; done | sed 's/^/::warning title=php82-app-log::/' || true
 
       - name: Upload browser screenshots and results (PHP 8.2)
         if: always()

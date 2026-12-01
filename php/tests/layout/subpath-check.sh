@@ -17,7 +17,8 @@ bad()  { fail=$((fail+1)); echo "  FAIL $1"; [ "${GITHUB_ACTIONS:-}" = true ] &&
 status() { local name="$1" want="$2"; shift 2
   local got; got="$(curl -s -o "$BODY" -D "$HDR" -w '%{http_code}' "$@")" || got=000
   if [ "$got" = "$want" ]; then ok "$name ($got)"; else bad "$name: expected $want, got $got"; fi; }
-location() { grep -i '^location:' "$HDR" | tr -d '\r' | awk '{print $2}'; }
+# The Location header as a path: Apache may send an absolute URL, so the origin is removed.
+location() { grep -i '^location:' "$HDR" | tr -d '\r' | awk '{print $2}' | sed -e "s#^$ORIGIN##" -e 's#^https\?://[^/]*##'; }
 
 echo "== direct visits and refresh (folder)"
 if [ "$MODE" = apache ]; then
@@ -44,7 +45,8 @@ TOKEN="$(grep -o 'name="_csrf" value="[^"]*"' "$BODY" | head -1 | sed 's/.*value
 [ -n "$TOKEN" ] && ok "login form carries a CSRF token" || bad "no CSRF token on login form"
 if grep -q 'fmb_bank_csrf' "$JAR"; then ok "anonymous CSRF cookie is named fmb_bank_csrf"; else bad "CSRF cookie name"; fi
 if [ "$MODE" = apache ]; then
-  grep -q "fmb_bank_csrf.*$B/" "$JAR" && ok "CSRF cookie is scoped to $B/" || bad "CSRF cookie path: $(grep fmb_bank_csrf "$JAR" || echo none)"
+  # Netscape cookie file: domain, flag, path, secure, expiry, name, value. The path is field 3.
+  [ "$(awk '$6=="fmb_bank_csrf"{print $3}' "$JAR")" = "$B/" ] && ok "CSRF cookie is scoped to $B/" || bad "CSRF cookie path: $(awk '$6=="fmb_bank_csrf"{print $3}' "$JAR" || echo none)"
 fi
 status "login with wrong password is refused, not a server error" 200 -c "$JAR" -b "$JAR" \
   --data-urlencode "_csrf=$TOKEN" --data-urlencode "identifier=ops@example.test" --data-urlencode "password=wrong-password-123" \
