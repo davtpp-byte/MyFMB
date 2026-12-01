@@ -21,6 +21,8 @@ status() { local name="$1" want="$2"; shift 2
 location() { grep -i '^location:' "$HDR" | tr -d '\r' | awk '{print $2}' | sed -e "s#^$ORIGIN##" -e 's#^https\?://[^/]*##'; }
 
 echo "== direct visits and refresh (folder)"
+# The owner's root handler (application/x-httpd-ea-php82) must run PHP, never serve its source as text.
+if curl -s "$ORIGIN$B/login" | grep -q '<?php'; then bad "PHP source is served as text under $B"; else ok "PHP is executed under $B, not served as source"; fi
 if [ "$MODE" = apache ]; then
   status "folder without slash redirects" 301 "$ORIGIN$B"
   [ "$(location)" = "$B/" ] && ok "folder redirect keeps the folder" || bad "folder redirect target: $(location)"

@@ -225,7 +225,7 @@ jobs:
         run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true
 
   subpath-apache:
-    name: Subfolder layout under Apache (PHP 8.3, MariaDB 11.4)
+    name: Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4)
     runs-on: ubuntu-24.04
     needs: unit
     services:
@@ -244,9 +244,14 @@ jobs:
 
       - name: Install PHP and Apache
         run: |
+          # PHP 8.2 as CGI, the way the cPanel handler works: Apache hands .php files to the
+          # application/x-httpd-ea-php82 handler named in the owner's root .htaccess (mapped below with Action).
+          sudo add-apt-repository -y ppa:ondrej/php
           sudo apt-get update
-          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-mbstring mariadb-client
-          sudo a2enmod rewrite headers expires env
+          sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client
+          sudo update-alternatives --set php /usr/bin/php8.2
+          sudo a2enmod rewrite headers expires env cgi actions alias
+          ls -l /usr/lib/cgi-bin/
           php -v
 
       - name: Build the release folders and the cPanel-style host (private app beside public_html)
@@ -269,6 +274,12 @@ jobs:
           <VirtualHost *:8081>
             DocumentRoot /var/www/fmb-host/public_html
             SetEnv FMB_ENV_FILE /var/www/fmb-env/fmb-sub.env
+            # The handler named in the owner's root .htaccess, as the cPanel server provides it: PHP 8.2 CGI.
+            ScriptAlias /cgi-bin/ /usr/lib/cgi-bin/
+            Action application/x-httpd-ea-php82 /cgi-bin/php8.2
+            <Directory /usr/lib/cgi-bin>
+              Require all granted
+            </Directory>
             <Directory /var/www/fmb-host/public_html>
               AllowOverride All
               Require all granted

@@ -19,9 +19,10 @@ This guide targets the layout of this account:
 
 ## 0. Preflight (complete before any upload, and send the results)
 
-1. **Redacted copy of the existing root `.htaccess`.** Send it to the project owner (remove any secrets or internal IPs; keep every rule). This guide cannot confirm that this layout works until the root rules have been reviewed. Keep this in mind while you read the rest of the guide:
-   - A child `.htaccess` (the one in `fmb.com/`) cannot undo a rule in the parent that runs first. Examples are a `RewriteRule` that sends unknown paths to a root `index.php`, a `Require`/`Deny` covering all of `public_html`, or a redirect that changes `/fmb.com/...` URLs.
-   - If the root rules prevent `/fmb.com/` from reaching its own `.htaccess`, the layout cannot be used as it is, and the rules must change. Those changes must be agreed with the owner first, because they also affect the existing sites.
+1. **Existing root `.htaccess`: received and reviewed.** The owner's `~/public_html/.htaccess` is kept byte-for-byte and never edited. Its content is a cPanel-generated `AddHandler application/x-httpd-ea-php82 .php .php8 .phtml` block and `Options -Indexes`. It has no rewrite, redirect, or deny rules, so it cannot stop `/fmb.com/` from reaching its own `.htaccess`. The folder's `.htaccess` carries the dotfile and SQL denials.
+   - The copy used in CI is `php/tests/fixtures/owner-public_html.htaccess` (SHA-256 `3b209704e7613fbae689fbcdc7e650a38f5debb733cf62d233ceb1be3624aae3`). Compare the host's file with `sha256sum ~/public_html/.htaccess`. If it differs, stop and send the owner the file (secrets removed).
+   - The parent's `AddHandler` line must stay. It is how `.php` runs under PHP 8.2 on this domain. CI reproduces it with PHP-CGI 8.2 behind the handler name (`Action`), so the test runs the exact parent file.
+   - Any future change to the parent file must be agreed with the owner first, because it also affects the existing sites.
 2. **PHP 8.2 for the domain** (cPanel → **MultiPHP Manager**). Do not change it. Over SSH, check the web and command-line versions separately:
    - `/usr/local/bin/ea-php82 -v` must print `PHP 8.2.x`.
    - `/usr/local/bin/ea-php82 -m` must list `PDO`, `pdo_mysql`, `mbstring`, `openssl` and `ctype`.
@@ -34,6 +35,10 @@ This guide targets the layout of this account:
 8. **HTTPS.** In cPanel → **SSL/TLS Status**, `acctfolder.click` must show a valid certificate. Keep `FMB_COOKIE_SECURE=true`.
 
 ## 1. What gets uploaded, and where
+
+**Recommended: one ZIP.** `bash php/tools/build-zip.sh <commit>` writes `dist/fmb-acctfolder-release.zip`. It contains `fmb-app/` (private), `fmb.com/` (public, with its hidden `.htaccess`), and `INSTALL-cPanel.txt`, the step-by-step install. The ZIP is extracted to a scratch folder and checked with `verify-release.sh` before it is reported. The owner's root `.htaccess` is never in the ZIP. Extract the ZIP in your home folder, never in `public_html`, then move `fmb.com` into `public_html`.
+
+The folder-by-folder method below is the same content without the ZIP.
 
 Build the upload folders on any machine with git, from a commit (committed files only):
 

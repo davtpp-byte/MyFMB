@@ -17,18 +17,11 @@ mkdir -p "$HOST/fmb-app/storage"
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 mkdir -p "$HOST/fmb-app/app/views/dev"
 cp "$REPO_ROOT/php/app/views/dev/"*.php "$HOST/fmb-app/app/views/dev/"
-# Stand-in root .htaccess: directory listings off, dotfiles and config-like files denied, nothing else.
-cat > "$HOST/public_html/.htaccess" <<'HT'
-# STAND-IN for the existing root .htaccess (CI only).
-Options -Indexes
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteRule (^|/)\. - [F,L]
-</IfModule>
-<FilesMatch "\.(sql|env|log|ini|bak)$">
-  Require all denied
-</FilesMatch>
-HT
+# The owner's EXACT existing root .htaccess (received from the host). It is copied byte-for-byte and never edited.
+# The host's own file must be compared with this fixture before any install (see docs/cpanel-deployment.md, section 0).
+REPO_ROOT_FIXTURE="$(cd "$(dirname "$0")/../.." && pwd)/tests/fixtures/owner-public_html.htaccess"
+cp "$REPO_ROOT_FIXTURE" "$HOST/public_html/.htaccess"
+cmp -s "$REPO_ROOT_FIXTURE" "$HOST/public_html/.htaccess" || { echo "root .htaccess copy differs from the owner's file" >&2; exit 1; }
 echo '<!doctype html><title>root site</title><p>root site</p>' > "$HOST/public_html/index.html"
 mkdir -p "$HOST/public_html/sibling/deep/route"
 echo '<!doctype html><title>sibling site</title><p>sibling site</p>' > "$HOST/public_html/sibling/index.html"
