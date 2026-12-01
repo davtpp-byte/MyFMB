@@ -4,7 +4,7 @@
 
 :root { color-scheme: light; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
-body { @apply bg-white font-sans text-[14px] leading-[1.5] text-bank-ink antialiased; overflow-x: hidden; }
+body { @apply bg-white font-sans text-[14px] leading-[1.5] text-bank-ink antialiased; overflow-x: hidden; overflow-wrap: anywhere; }
 
 /* Prevent iOS Safari auto-zoom on focus: inputs must be >=16px on small screens */
 @media (max-width: 640px) {

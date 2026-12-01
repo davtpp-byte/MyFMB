@@ -205,7 +205,12 @@ try {
     await page.setViewport({ width: 390, height: 844 });
     await go('/admin');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow <= 1, `page overflows by ${overflow}px`);
+    if (overflow > 1) {
+      const widest = await page.evaluate(() => [...document.querySelectorAll('body *')]
+        .map((el) => ({ w: el.getBoundingClientRect().right, tag: el.tagName.toLowerCase(), cls: (el.className && el.className.baseVal === undefined ? el.className : '').toString().slice(0, 80), text: (el.textContent || '').trim().slice(0, 40) }))
+        .filter((x) => x.w > window.innerWidth + 1).sort((a, b) => b.w - a.w).slice(0, 4));
+      throw new Error(`page overflows by ${overflow}px; widest: ${JSON.stringify(widest)}`);
+    }
     await page.screenshot({ path: path.join(out, 'admin-phone.png'), fullPage: true });
     await page.setViewport({ width: 1280, height: 900 });
   });
