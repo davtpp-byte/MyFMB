@@ -7,26 +7,50 @@
  * It never shows credentials, host names, database names, file paths, environment variables, or phpinfo().
  *
  * 1. Replace the token below with a long random value of your own (24+ characters). Keep it private.
- * 2. Open:  https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php?k=YOUR-TOKEN
- * 3. To remove it: open the same address with &delete=1 added, or delete the folder fmb-preflight-TEMP in File Manager.
+ * 2. Open https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php (no token in the address).
+ *    Type the token into the form and press Run. The token is sent in the form, never in the address.
+ * 3. To remove it: use the delete form on the same page, or delete the folder fmb-preflight-TEMP in File Manager.
  */
 
 const PREFLIGHT_TOKEN = 'REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN';
+
+$tokenReady = strlen(PREFLIGHT_TOKEN) >= 24 && !str_starts_with(PREFLIGHT_TOKEN, 'REPLACE-');
+if (!$tokenReady) {
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Not found.\n";
+    exit;
+}
+
+// The token is typed into a form and sent in the POST body. It never goes in the address bar, the logs' URL, or history.
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    header('X-Robots-Tag: noindex, nofollow');
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>FMB preflight (temporary)</title>'
+        . '<body style="font-family:sans-serif;max-width:40em;margin:2em auto">'
+        . '<h1>FMB preflight (temporary)</h1>'
+        . '<form method="post" action="" autocomplete="off"><p>Enter your preflight token, then press Run:</p>'
+        . '<p><input type="password" name="k" required minlength="24" size="40"> <button type="submit" name="action" value="run">Run preflight</button></p></form>'
+        . '<hr><form method="post" action="" autocomplete="off"><p>When the installation is finished, remove this page with the same token:</p>'
+        . '<p><input type="password" name="k" required size="40"> <button type="submit" name="action" value="delete">Delete this preflight file</button></p></form>'
+        . '</body></html>';
+    exit;
+}
 
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store, private');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 
-$given = (string) ($_GET['k'] ?? '');
-$tokenReady = strlen(PREFLIGHT_TOKEN) >= 24 && !str_starts_with(PREFLIGHT_TOKEN, 'REPLACE-');
-if (!$tokenReady || !hash_equals(PREFLIGHT_TOKEN, $given)) {
+$given = (string) ($_POST['k'] ?? '');
+if (!hash_equals(PREFLIGHT_TOKEN, $given)) {
     http_response_code(404);
     echo "Not found.\n";
     exit;
 }
 
-if (($_GET['delete'] ?? '') === '1') {
+if (($_POST['action'] ?? '') === 'delete') {
     $deleted = @unlink(__FILE__);
     echo $deleted
         ? "This preflight file has been deleted. Now delete the folder fmb-preflight-TEMP in File Manager.\n"

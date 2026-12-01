@@ -17,15 +17,10 @@ This guide targets the layout of this account:
 
 **Not changed by this guide:** the domain's document root, existing sites, the root `.htaccess`, the domain-wide PHP version, DNS.
 
-## Installing without Terminal access (current route)
+## Which guide to follow
 
-If the account has no SSH or cPanel Terminal, follow **`php/release/INSTALL-cPanel.txt`** (also inside the release ZIP). It uses only File Manager, phpMyAdmin and Cron Jobs:
-
-- a temporary, token-protected preflight page (`fmb-preflight-TEMPORARY.zip`), which reports only the PHP version, the required extensions, a few settings, and the database server version, and deletes itself on request;
-- a one-time setup runner, `bin/setup-once.php`, started by one cron line. It applies the migrations, generates `APP_ENCRYPTION_KEY` into `config/.env` (never overwriting an existing key), creates the first administrator from a `setup.json` file that it deletes as soon as it reads it, and then writes a permanent `storage/setup/DONE` lock;
-- the CLI path is confirmed with the host first, or with a one-minute discovery cron line.
-
-The sections below describe the same steps as command lines for an account with Terminal access. The reasons are the same.
+- **Host without Terminal access (the current route): follow only `php/release/INSTALL-cPanel.txt`.** It is the authoritative guide. It is inside the release ZIP and uses File Manager, phpMyAdmin and Cron Jobs.
+- **This file** is a reference for the same design and for accounts that do have Terminal access. Its command-line sections (SSH, `php bin/...`) do not apply to a host without Terminal. Do not follow them there.
 
 ## 0. Preflight (complete before any upload, and send the results)
 

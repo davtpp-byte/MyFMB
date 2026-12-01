@@ -28,22 +28,27 @@ SRV_PID=$!
 for i in $(seq 1 30); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
 URL="http://127.0.0.1:$PORT/fmb-preflight.php"
 
-echo "== the token is required"
-C1="$(curl -s -o "$TMP/none.txt" -w '%{http_code}' "$URL")"
-C2="$(curl -s -o "$TMP/wrong.txt" -w '%{http_code}' "$URL?k=not-the-token")"
-check "no token: 404" '[ "$C1" = 404 ]'
-check "wrong token: 404" '[ "$C2" = 404 ]'
-check "the 404 page reveals nothing" '! grep -q "PHP version" "$TMP/none.txt" "$TMP/wrong.txt"'
+echo "== the token is typed in a form (POST), never in the address"
+C1="$(curl -s -o "$TMP/form.txt" -w '%{http_code}' "$URL")"
+check "page without token: 200 form" '[ "$C1" = 200 ]'
+check "form page shows no report" '! grep -q "PHP version" "$TMP/form.txt"'
+check "form page has no token value" '! grep -qF "$TOKEN" "$TMP/form.txt"'
+C2="$(curl -s -o "$TMP/getq.txt" -w '%{http_code}' "$URL?k=$TOKEN")"
+check "token in the address is ignored (no report)" '! grep -q "PHP version" "$TMP/getq.txt"'
+C3="$(curl -s -o "$TMP/wrong.txt" -w '%{http_code}' --data-urlencode "k=not-the-token" -d action=run "$URL")"
+check "wrong token (POST): 404" '[ "$C3" = 404 ]'
+check "the 404 reveals nothing" '! grep -q "PHP version" "$TMP/wrong.txt"'
 
-echo "== the correct token gives the report"
-C3="$(curl -s -o "$TMP/report.txt" -w '%{http_code}' "$URL?k=$TOKEN")"
-check "correct token: 200" '[ "$C3" = 200 ]'
+echo "== the correct token (POST) gives the report"
+C4="$(curl -s -o "$TMP/report.txt" -w '%{http_code}' --data-urlencode "k=$TOKEN" -d action=run "$URL")"
+check "correct token (POST): 200" '[ "$C4" = 200 ]'
 check "reports the PHP version" 'grep -q "PHP version" "$TMP/report.txt"'
 for ext in pdo pdo_mysql mbstring openssl ctype json hash; do
   check "reports extension $ext" "grep -q 'extension $ext' \"\$TMP/report.txt\""
 done
 check "reports the server version" 'grep -q "Server version:" "$TMP/report.txt"'
 check "reports a result line" 'grep -q "^RESULT:" "$TMP/report.txt"'
+check "the token never appears in the server log" '! grep -qF "$TOKEN" "$TMP/server.log"'
 
 echo "== nothing secret is shown"
 DBPASS="$(grep '^DB_PASSWORD=' "$ENVSRC" | cut -d= -f2-)"
@@ -56,12 +61,12 @@ check "no server path shown" '! grep -qF "$TMP" "$TMP/report.txt"'
 check "no phpinfo output" '! grep -qi "phpinfo\|PHP Credits\|Configuration File" "$TMP/report.txt"'
 if [ -n "$KEY" ]; then check "encryption key not shown" '! grep -qF "$KEY" "$TMP/report.txt"'; fi
 
-echo "== self-removal"
-C4="$(curl -s -o "$TMP/del.txt" -w '%{http_code}' "$URL?k=$TOKEN&delete=1")"
+echo "== self-removal (token in the form, not the address)"
+C5="$(curl -s -o "$TMP/del.txt" -w '%{http_code}' --data-urlencode "k=$TOKEN" -d action=delete "$URL")"
 check "delete request answers" 'grep -q "has been deleted" "$TMP/del.txt"'
 check "the file is gone" '[ ! -f "$PF" ]'
-C5="$(curl -s -o /dev/null -w '%{http_code}' "$URL?k=$TOKEN")"
-check "after deletion: not found" '[ "$C5" = 404 ]'
+C6="$(curl -s -o /dev/null -w '%{http_code}' --data-urlencode "k=$TOKEN" -d action=run "$URL")"
+check "after deletion: not found" '[ "$C6" = 404 ]'
 
 echo "preflight checks: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

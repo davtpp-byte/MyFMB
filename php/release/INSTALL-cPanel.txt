@@ -8,9 +8,16 @@ This is a DEMONSTRATION bank. Balances, transactions and statements are fictiona
 Do not enter real account numbers, identities or payment credentials.
 
 WHAT YOU DOWNLOAD (two separate files)
-  fmb-acctfolder-release.zip    the application (contains INSTALL-cPanel.txt, this file)
-  fmb-preflight-TEMPORARY.zip   a temporary checking page. Used in step 3, deleted in step 10.
+  fmb-preflight-TEMPORARY.zip   a temporary checking page. Used first (step 2), deleted in step 10.
+  fmb-acctfolder-release.zip    the application (contains this file). Uploaded only after step 2 passes (step 3).
 Hidden files (.htaccess) are included and required. Enable "Show Hidden Files" in File Manager settings.
+
+ORDER OF THE STEPS
+  Step 0  ask the host two questions (email or ticket). No cron line yet.
+  Step 1  read-only checks in phpMyAdmin.
+  Step 2  the temporary preflight, part 1: PHP version and extensions. Nothing else is uploaded yet.
+  Step 3  upload and extract the application. Only after step 2 has no STOP lines.
+  Steps 4-10 are not started until the host has confirmed the PHP 8.2 command-line path.
 
 NEVER UPLOAD OR CHANGE
   ~/public_html/.htaccess     the owner's root file. Leave it exactly as it is.
@@ -20,6 +27,7 @@ NEVER UPLOAD OR CHANGE
 Where things go
   ~/fmb-app/                    private application (outside the web root; never served)
   ~/public_html/fmb.com/        public web folder (served at /fmb.com/)
+  ~/public_html/fmb-preflight-TEMP/   the temporary preflight page (deleted in step 10)
 
 
 STEP 0. ASK YOUR HOST TWO QUESTIONS (send an email or ticket)
@@ -34,20 +42,8 @@ Copy this into your support request:
       for both the web and the command-line PHP.
    Thank you."
 
-Do not prescribe a cron command until the path is confirmed. Use the path the host gives you.
-If the host cannot answer, the discovery line in step 0a shows the path for you.
-
-Note: the host confirms the path; the cron line you add later uses that path, written here as <PHP82-CLI>.
-
-STEP 0a. OPTIONAL: DISCOVER THE CLI PATH WITH A ONE-MINUTE CRON LINE
---------------------------------------------------------------------
-cPanel > Cron Jobs > add this line, with the schedule "Once per minute (* * * * *)":
-
-  * * * * * (command -v php; ls -l /usr/local/bin/ea-php82 /opt/cpanel/ea-php82/root/usr/bin/php; /usr/local/bin/ea-php82 -v) > $HOME/fmb-cli-check.txt 2>&1
-
-Wait two minutes. In File Manager, open /home/YOURUSER/fmb-cli-check.txt (view it, do not edit).
-Then REMOVE the cron line and DELETE the file.
-The line that ends with "PHP 8.2." is the path to use as <PHP82-CLI>. If a path reports "No such file", it is not the one.
+Do not add any cron line until the host has answered. Write the confirmed path down; the later steps
+use it, written here as <PHP82-CLI>.
 
 
 STEP 1. READ-ONLY CHECKS (phpMyAdmin)
@@ -58,8 +54,34 @@ Open cPanel > phpMyAdmin. On the home page, check:
 Do not change anything in phpMyAdmin at this step.
 
 
-STEP 2. UPLOAD AND EXTRACT THE APPLICATION (File Manager) - not into public_html
+STEP 2. TEMPORARY PREFLIGHT, PART 1 (before the application is uploaded)
+------------------------------------------------------------------------
+  a. Upload fmb-preflight-TEMPORARY.zip to your HOME folder (/home/YOURUSER). Right-click > Extract.
+     This creates ~/fmb-preflight-TEMP/ with one file: fmb-preflight.php.
+  b. Move the folder ~/fmb-preflight-TEMP into ~/public_html/. It becomes ~/public_html/fmb-preflight-TEMP/.
+  c. Choose a token: a long random value of your own, 24 or more letters and digits.
+     Generate it with your password manager. Keep it there. Do not paste it in any chat or email.
+  d. Put the token in the file, on the host only:
+       - Open ~/public_html/fmb-preflight-TEMP/fmb-preflight.php in the File Manager code editor.
+       - Replace REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN with your token, between the quote marks.
+       - Save. Do not change anything else in the file.
+     The token stays in this file only until step 10. It is never placed in an address.
+  e. In a browser open exactly this address, with NOTHING added to the end:
+       https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php
+     A page appears with a box. Type your token into the box, then press "Run preflight".
+     The token travels inside the form, not in the address bar. Do not add ?k= or any other text to the address.
+  f. Read the report. The expected results at this step:
+       - PHP version OK (8.2.x)
+       - every extension OK
+       - "private application folder not found yet" and "settings file not found yet" (expected: nothing is uploaded)
+     If any line says STOP, send the RESULT line and the STOP lines to your support contact, and stop here.
+     Do not send the token.
+  g. Do NOT press "Delete" yet. The preflight is used again in step 6.
+
+
+STEP 3. UPLOAD AND EXTRACT THE APPLICATION (File Manager) - not into public_html
 -------------------------------------------------------------------------------
+Only after step 2 has no STOP lines.
   a. Upload fmb-acctfolder-release.zip into your HOME folder (/home/YOURUSER). Not into public_html.
   b. Right-click the ZIP > Extract. Destination: /home/YOURUSER. This creates ~/fmb-app and ~/fmb.com.
   c. Select the folder ~/fmb.com > Move > destination /home/YOURUSER/public_html.
@@ -68,21 +90,6 @@ STEP 2. UPLOAD AND EXTRACT THE APPLICATION (File Manager) - not into public_html
   e. Check that these exist:
        ~/public_html/fmb.com/.htaccess   ~/public_html/fmb.com/index.php   ~/public_html/fmb.com/assets/
        ~/fmb-app/app/   ~/fmb-app/bin/   ~/fmb-app/config/   ~/fmb-app/storage/
-
-
-STEP 3. TEMPORARY PREFLIGHT, PART 1 (before the database exists)
-----------------------------------------------------------------
-  a. Upload fmb-preflight-TEMPORARY.zip to your HOME folder and Extract it there.
-     This creates ~/fmb-preflight-TEMP/.
-  b. Move the folder ~/fmb-preflight-TEMP into ~/public_html/ (it becomes ~/public_html/fmb-preflight-TEMP/).
-  c. Open ~/public_html/fmb-preflight-TEMP/fmb-preflight.php in the File Manager code editor.
-     Replace REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN with a long random token of your own
-     (24 or more letters and digits; generate it with a password manager). Save. Do NOT paste it in any chat.
-  d. In a browser open:
-       https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php?k=YOUR-TOKEN
-     It shows the PHP version, the extensions, a few settings, and the database checks (which
-     will say the settings file is not found yet). Expected: every extension OK, PHP version OK.
-     Send the report if any line says STOP.
 
 
 STEP 4. CREATE THE DATABASE (cPanel > MySQL Databases)
@@ -117,8 +124,8 @@ STEP 5. CREATE THE SETTINGS FILE (File Manager)
 
 STEP 6. PREFLIGHT, PART 2 (database connection and server version)
 -------------------------------------------------------------------
-Reload https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php?k=YOUR-TOKEN
-Expected: "database connection works. Server version: 8.0.46" (or the host's version), the server version
+Open https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php again (nothing added to the address),
+type the token into the box and press "Run preflight". Expected: "database connection works. Server version: 8.0.46" (or the host's version), the server version
 line OK, and "tables in the new database: 0". Any STOP line must be fixed before step 7.
 
 
@@ -183,8 +190,8 @@ Open https://acctfolder.click/fmb.com/
 
 STEP 10. REMOVE THE TEMPORARY ITEMS
 -----------------------------------
-  - Delete the folder ~/public_html/fmb-preflight-TEMP/ (or open the preflight link with &delete=1 added,
-    and then delete the folder).
+  - On the preflight page, type the token and press "Delete this preflight file". Then in File Manager
+    delete the folder ~/public_html/fmb-preflight-TEMP/ (check it is gone).
   - Delete ~/fmb-cli-check.txt (if you made it), ~/fmb-setup-cron.log, ~/fmb-app/storage/setup/result.txt,
     and ~/fmb-app/storage/cron-php-version.txt.
   - Confirm: no cron line for setup-once.php remains in Cron Jobs.
@@ -197,4 +204,4 @@ ROLLBACK (if something is wrong before the first sign-in)
   2. Delete ~/public_html/fmb.com/ and ~/fmb-app/. Delete the database and its user in MySQL Databases.
   3. Your other sites were never changed.
 
-Full reasons for each step: docs/cpanel-deployment.md in the repository.
+This file is the only guide for the no-Terminal route. It supersedes every command-line instruction elsewhere.
