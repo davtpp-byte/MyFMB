@@ -156,7 +156,7 @@ jobs:
           }
           require '$ART/public/index.php';
           ROUTER
-          php -S 127.0.0.1:8099 /tmp/fmb-artifact-router.php >/tmp/artifact-server.log 2>&1 &
+          php -S 127.0.0.1:8099 -t "$ART/public" /tmp/fmb-artifact-router.php >/tmp/artifact-server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
           ready=0
