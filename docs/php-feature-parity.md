@@ -4,7 +4,7 @@ Status key: **Verified** = implemented and covered by a test that runs in CI (na
 **Written, unverified** = implemented, but no test has run it yet. **Partial** = some of it exists.
 **Not started**. Nothing here is "ready to host" until every required line is Verified.
 
-Last updated for branch `arena/097dfb49-myfmb`. Commands for the unit suite and the migration tests are in `php/tests/run.php`.
+Last updated for branch `arena/097dfb49-myfmb` (CI green at `41c3a01`, run `46627952227`). Commands for the unit suite and the migration tests are in `php/tests/run.php`.
 
 ## 1. Automatic history (priority 1)
 
@@ -14,15 +14,15 @@ Last updated for branch `arena/097dfb49-myfmb`. Commands for the unit suite and 
 | Reconciliation summary (openings, credits, debits, ending balances) | `history.ts` `HistorySummary` | Verified (unit) | same test, summary fields |
 | Continuation generator (after 2026-10-15, two windows) | `src/lib/history-continue.ts` `generateContinuingHistory` | Verified (unit) | `HistoryGoldenTest::testContinuationWindowsMatchOriginal` (window ends 2026-12-01 and 2027-02-15) |
 | Product-history generator (10 catalog codes, 3 keys) | `src/lib/product-history.ts` `generateProductHistory` | Verified (unit) | `HistoryGoldenTest::testProductHistoryMatchesOriginal` (2,985 events) |
-| Include standard history on enrollment approval (creates Everyday Checking and High-Yield Savings, card, bill payees) | `history.ts` `applyUserHistory` / `ensureUserHistory`, `review-service.ts` | Written, unverified (DB) | `HistoryServiceTest::testIncludeHistoryMatchesOriginalReconciliation`, `EnrollmentTest::testApproveWithIncludeAddsStandardHistory` |
-| "None" choice creates no accounts | `review-service.ts` `reviewEnrollment` | Written, unverified (DB) | `EnrollmentTest::testApproveWithoutHistoryCreatesNoAccounts` |
-| Choice required before approval; a decision is taken once | `review-service.ts` | Written, unverified (DB) | `EnrollmentTest::testHistoryChoiceIsRequiredAndDecisionIsTakenOnce` |
-| Reject marks pending activity rejected | `review-service.ts` | Written, unverified (DB) | `EnrollmentTest::testRejectMarksPendingActivityRejected` |
-| Continuation on dashboard load, idempotent, row-locked | `history-continue.ts` `continueUserHistory` | Written, unverified (DB) | `HistoryServiceTest::testContinuationMatchesOriginalWindowsAndIsIdempotent` |
-| Continuation skips discretionary debits below the $5,000 checking floor | `history-continue.ts` `insertEvents` | Written, unverified (DB) | not yet a dedicated test |
-| Continuation never touches customer rows (reference set) | `history-continue.ts` `lastGeneratedAt` | Written, unverified (DB) | `HistoryServiceTest::testCustomerRowsAreNeverTouched` |
-| Pause/resume history per customer (admin only, actor and time recorded) | `admin-actions.ts` `setHistoryPausedAction` | Written, unverified (DB) | `HistoryServiceTest::testPausedHistoryIsNotContinued`; admin route `POST /admin/customers/history` |
-| Extra product accounts continue from their own opening | `history-continue.ts` extra-account branch | Written, unverified (DB) | `HistoryServiceTest::testExtraProductAccountContinuesFromItsOwnOpening` |
+| Include standard history on enrollment approval (creates Everyday Checking and High-Yield Savings, card, bill payees) | `history.ts` `applyUserHistory` / `ensureUserHistory`, `review-service.ts` | Verified in CI at `41c3a01` | `HistoryServiceTest::testIncludeHistoryMatchesOriginalReconciliation`, `EnrollmentTest::testApproveWithIncludeAddsStandardHistory` |
+| "None" choice creates no accounts | `review-service.ts` `reviewEnrollment` | Verified in CI at `41c3a01` | `EnrollmentTest::testApproveWithoutHistoryCreatesNoAccounts` |
+| Choice required before approval; a decision is taken once | `review-service.ts` | Verified in CI at `41c3a01` | `EnrollmentTest::testHistoryChoiceIsRequiredAndDecisionIsTakenOnce` |
+| Reject marks pending activity rejected | `review-service.ts` | Verified in CI at `41c3a01` | `EnrollmentTest::testRejectMarksPendingActivityRejected` |
+| Continuation on dashboard load, idempotent, row-locked | `history-continue.ts` `continueUserHistory` | Verified in CI at `41c3a01` | `HistoryServiceTest::testContinuationMatchesOriginalWindowsAndIsIdempotent` |
+| Continuation skips discretionary debits below the $5,000 checking floor | `history-continue.ts` `insertEvents` | Written, unverified | no dedicated test yet |
+| Continuation never touches customer rows (reference set) | `history-continue.ts` `lastGeneratedAt` | Verified in CI at `41c3a01` | `HistoryServiceTest::testCustomerRowsAreNeverTouched` |
+| Pause/resume history per customer (admin only, actor and time recorded) | `admin-actions.ts` `setHistoryPausedAction` | Verified in CI at `41c3a01` | `HistoryServiceTest::testPausedHistoryIsNotContinued`; admin route `POST /admin/customers/history` |
+| Extra product accounts continue from their own opening | `history-continue.ts` extra-account branch | Verified in CI at `41c3a01` | `HistoryServiceTest::testExtraProductAccountContinuesFromItsOwnOpening` |
 | Enrollment approval UI (queue of pending enrollments, include/none radio) | `src/app/(app)/admin/page.tsx` | Not started | route `POST /admin/enrollment` exists; no view yet |
 | Admin history panel (paused/running badge, pause button) | `admin/page.tsx` | Not started | route exists; no view yet |
 | Backfill script for existing customers | `scripts/backfill-history.ts` | Not started | — |
@@ -31,16 +31,16 @@ Last updated for branch `arena/097dfb49-myfmb`. Commands for the unit suite and 
 
 | Item | Status | Notes |
 |---|---|---|
-Existing payment tests passed in CI run 46580036207 (commit `5b2672f`). They have not been re-run since migration `0002` was added. Re-run is required.
+The full integration job (including all payment tests) passed in CI run `46627952227` at commit `41c3a01`. The job runs every `*Test.php` in `Integration/` and exits non-zero on any failure, so each listed test passed there.
 
-| Normal and Real-life approval modes; switching to Normal never posts approved schedules | Verified in CI at `5b2672f` | `PaymentsTest::testNormalModePostsImmediatelyOnApproval`, `testSwitchingToNormalNeverPostsAlreadyApprovedSchedules` |
-| Real-life scheduling holds funds without moving the balance | Verified in CI at `5b2672f` | `PaymentsTest::testRealLifeModeSchedulesWithoutMovingBalanceAndHoldsFunds`, `testScheduledDebitsReduceAvailableForLaterApprovals` |
-| Scheduled payment never posts early; due payment posts exactly once | Verified in CI at `5b2672f` | `PaymentsTest::testScheduledPaymentNeverPostsEarly`, `testDueScheduledPaymentPostsExactlyOnceAtPostingTime` |
-| Concurrent posting exactly once | Verified in CI at `5b2672f` | `ConcurrencyTest` (CI sets `FMB_TEST_CONCURRENCY=1`) |
-| Insufficient funds, duplicate approval, customer cannot approve | Verified in CI at `5b2672f` | `PaymentsTest::testInsufficientFundsRejectsWithoutPartialChange`, `testDuplicateApprovalIsRejectedAndChargesOnce`, `testCustomerCannotApprove` |
-| Schedule rules: weekend and short-reason rejection, business-day calendar | Verified in CI at `5b2672f` (calendar also golden-tested) | `PaymentsTest::testScheduleRejectsWeekendAndShortReasonForLaterDate`, `BusinessCalendarGoldenTest` |
-| Admin credit posts immediately in Real-life mode | Verified in CI at `5b2672f` | `PaymentsTest::testAdminCreditPostsImmediatelyInRealLifeMode` |
-| Reject declines the whole group | Verified in CI at `5b2672f` | `PaymentsTest::testRejectDeclinesWholeGroup` |
+| Normal and Real-life approval modes; switching to Normal never posts approved schedules | Verified in CI at `41c3a01` | `PaymentsTest::testNormalModePostsImmediatelyOnApproval`, `testSwitchingToNormalNeverPostsAlreadyApprovedSchedules` |
+| Real-life scheduling holds funds without moving the balance | Verified in CI at `41c3a01` | `PaymentsTest::testRealLifeModeSchedulesWithoutMovingBalanceAndHoldsFunds`, `testScheduledDebitsReduceAvailableForLaterApprovals` |
+| Scheduled payment never posts early; due payment posts exactly once | Verified in CI at `41c3a01` | `PaymentsTest::testScheduledPaymentNeverPostsEarly`, `testDueScheduledPaymentPostsExactlyOnceAtPostingTime` |
+| Concurrent posting exactly once | Verified in CI at `41c3a01` | `ConcurrencyTest` (CI sets `FMB_TEST_CONCURRENCY=1`) |
+| Insufficient funds, duplicate approval, customer cannot approve | Verified in CI at `41c3a01` | `PaymentsTest::testInsufficientFundsRejectsWithoutPartialChange`, `testDuplicateApprovalIsRejectedAndChargesOnce`, `testCustomerCannotApprove` |
+| Schedule rules: weekend and short-reason rejection, business-day calendar | Verified in CI at `41c3a01` (calendar also golden-tested) | `PaymentsTest::testScheduleRejectsWeekendAndShortReasonForLaterDate`, `BusinessCalendarGoldenTest` |
+| Admin credit posts immediately in Real-life mode | Verified in CI at `41c3a01` | `PaymentsTest::testAdminCreditPostsImmediatelyInRealLifeMode` |
+| Reject declines the whole group | Verified in CI at `41c3a01` | `PaymentsTest::testRejectDeclinesWholeGroup` |
 | Admin credit and debit *UI* | Not started | the posting logic exists; no form |
 | Bulk approvals (approve several groups at once) | Not started | — |
 | Admin queue search and grouped review | Written, not browser-tested | `admin/queue.php` view and `AdminController::queue` |
@@ -72,5 +72,6 @@ No Composer packages are used. The app is dependency-free: PDO, OpenSSL, and mbs
 ## Known gaps (as of this checklist)
 
 - The enrollment and history admin views are not written yet. The routes work but cannot be reached from the UI.
-- The DB-backed tests (`HistoryServiceTest`, `EnrollmentTest`) have not run locally. They need MariaDB and run in CI only.
+- The DB-backed tests run only in CI (no MariaDB in this sandbox). They passed in CI run `46627952227` at `41c3a01`.
+- The floor skip rule has no dedicated test yet.
 - No browser (end-to-end) tests exist yet.
