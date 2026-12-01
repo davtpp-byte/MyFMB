@@ -117,7 +117,9 @@ final class AdminController
         $decision = (string) Http::post('decision');
         $code = Enrollment::review((int) $admin['id'], $userId, $decision, (string) Http::post('historyChoice'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
         self::audit((int) $admin['id'], 'enrollment.' . $decision, 'user:' . $userId, $code);
-        Http::redirect('/admin?notice=' . rawurlencode($code));
+        // Success codes render as notices; refusals and failures render as errors (fixed text in notice()).
+        $ok = in_array($code, ['enrollment-approved', 'enrollment-approved-history', 'enrollment-rejected'], true);
+        Http::redirect('/admin?' . ($ok ? 'notice=' : 'error=') . rawurlencode($code));
     }
 
     /** Pauses or resumes automatic history for one customer. Admin-only; the actor and time are recorded. */
