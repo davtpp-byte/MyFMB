@@ -52,6 +52,23 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
 // ---- harness -------------------------------------------------------------------------------------------
 const results = [];
 let page;
+async function sidewaysScroll(page) {
+  // What a person can actually do: scroll the page sideways, and find content cut off outside any scroll container.
+  const before = await page.evaluate(() => window.scrollX);
+  await page.evaluate(() => window.scrollTo(10000, 0));
+  const after = await page.evaluate(() => window.scrollX);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const cutOff = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {
+    if (el.getBoundingClientRect().right <= window.innerWidth + 1) return false;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowX;
+      if (o === 'auto' || o === 'hidden' || o === 'scroll') return false;
+    }
+    return true;
+  }).length);
+  return { scrolled: Math.max(0, after - before), cutOff };
+}
+
 async function step(name, fn) {
   try {
     await fn();
@@ -204,22 +221,9 @@ try {
   await step('approvals page fits a phone-width screen without sideways scrolling', async () => {
     await page.setViewport({ width: 390, height: 844 });
     await go('/admin');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (overflow > 1) {
-      const widest = await page.evaluate(() => [...document.querySelectorAll('body *')]
-        .map((el) => ({ w: el.getBoundingClientRect().right, tag: el.tagName.toLowerCase(), cls: (el.className && el.className.baseVal === undefined ? el.className : '').toString().slice(0, 80), text: (el.textContent || '').trim().slice(0, 40) }))
-        .filter((x) => x.w > window.innerWidth + 1).sort((a, b) => b.w - a.w).slice(0, 4));
-      const unclipped = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {
-        if (el.getBoundingClientRect().right <= window.innerWidth + 1) return false;
-        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-          const o = getComputedStyle(p).overflowX;
-          if (o === 'auto' || o === 'hidden' || o === 'scroll') return false;
-        }
-        return true;
-      }).slice(0, 6).map((el) => ({ tag: el.tagName.toLowerCase(), cls: String(el.className).slice(0, 80), right: Math.round(el.getBoundingClientRect().right), text: (el.textContent || '').trim().slice(0, 40) })));
-      widest.push({ unclipped });
-      throw new Error(`page overflows by ${overflow}px; widest: ${JSON.stringify(widest)}`);
-    }
+    const sw = await sidewaysScroll(page);
+    expect(sw.scrolled <= 1, `user can scroll sideways by ${sw.scrolled}px`);
+    expect(sw.cutOff === 0, `${sw.cutOff} element(s) cut off outside a scroll container`);
     await page.screenshot({ path: path.join(out, 'admin-phone.png'), fullPage: true });
     await page.setViewport({ width: 1280, height: 900 });
   });
@@ -263,8 +267,9 @@ try {
   await step('customer dashboard fits a phone-width screen', async () => {
     await page.setViewport({ width: 390, height: 844 });
     await go('/dashboard');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow <= 1, `dashboard overflows by ${overflow}px`);
+    const sw = await sidewaysScroll(page);
+    expect(sw.scrolled <= 1, `dashboard: user can scroll sideways by ${sw.scrolled}px`);
+    expect(sw.cutOff === 0, `dashboard: ${sw.cutOff} element(s) cut off outside a scroll container`);
     await page.setViewport({ width: 1280, height: 900 });
   });
 
