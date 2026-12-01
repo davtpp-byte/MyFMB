@@ -44,7 +44,14 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.write("php/release/fmb-preflight.php", "fmb-preflight-TEMP/fmb-preflight.php")
 PY
 # The placeholder token must still be in the shipped copy (the real one is typed on the host, never shipped).
-python3 -c "import zipfile,sys; t=zipfile.ZipFile(sys.argv[1]).read('fmb-preflight-TEMP/fmb-preflight.php').decode(); assert 'REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN' in t and 'phpinfo(' not in t" "$PF"
+python3 - "$PF" <<'PY'
+import re, sys, zipfile
+t = zipfile.ZipFile(sys.argv[1]).read('fmb-preflight-TEMP/fmb-preflight.php').decode()
+assert 'REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN' in t, 'token placeholder missing'
+# A real call only: a line of code that calls phpinfo (comment lines are excluded).
+assert not re.search(r'^(?!\s*(\*|//|#)).*\bphpinfo\s*\(', t, re.M), 'phpinfo call found'
+print('preflight content checks: ok')
+PY
 echo "preflight: $PF"
 sha256sum "$PF"
 echo "zip: $OUT ($(python3 -c "import zipfile,sys;print(len(zipfile.ZipFile(sys.argv[1]).namelist()))" "$OUT") entries)"

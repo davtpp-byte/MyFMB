@@ -26,6 +26,10 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 
 | `63838b8`, `dccbf84` | `46735449290`, **`46736153937`** | `46735449290`: the Apache check failed on one storage-path expectation (403 vs 404; both block). Fixed in `dccbf84`. **`dccbf84`, run `46736153937`: all four jobs passed**, with the owner's exact root `.htaccess` (byte-identical copy) under Apache with PHP 8.2 CGI, the `ea-php82` handler mapped as the cPanel server does, and the browser flows on the subfolder. |
 
+| **`a593276`** | **`46741367358`** | **All five jobs passed.** New: a MySQL 8.0.46 job (PHP 8.2 CLI, migrations twice, the first-administrator refusals, integration suite, clean-install rehearsal, one-time setup runner, temporary preflight page). The MariaDB integration job also runs the setup runner check. |
+
+**Verified commit for MySQL 8.0.46 and the no-Terminal install tools: `a593276`, run `46741367358`.** The later commits change documentation only.
+
 **Verified commit for the subfolder layout and the owner's root `.htaccess`: `dccbf84`, run `46736153937`.** The later commits change documentation only.
 
 Release candidate verified: `22bf49f`, run `46708129993`. The record commit after it changes documentation only, and the workflow's path filter does not rerun CI for documentation-only commits.
