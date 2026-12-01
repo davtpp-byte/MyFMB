@@ -24,7 +24,9 @@ Branch `arena/097dfb49-myfmb`. CI evidence, all on the GitHub Actions workflow `
 | `db3e283`, `63412ec`, `5eca40d`, `9d7e254` | `46722162641`, `46723023435`, `46723698027`, `46725063726` | Four fixes in test tooling and diagnostics, one run each. The last run found the real defect: the simulator's view is removed from the release build, so the page returned a 500 under a test environment. |
 | **`20771af`** | **`46726330332`** | **All four jobs passed**: unit and lint (PHP 8.3), full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4), subfolder layout under Apache (PHP 8.3, MariaDB 11.4), and integration with Apache and CLI. **Verified commit for the subfolder layout.** |
 
-Subfolder verified at `20771af`, run `46726330332`. The record commit after it changes documentation only.
+| `63838b8`, `dccbf84` | `46735449290`, **`46736153937`** | `46735449290`: the Apache check failed on one storage-path expectation (403 vs 404; both block). Fixed in `dccbf84`. **`dccbf84`, run `46736153937`: all four jobs passed**, with the owner's exact root `.htaccess` (byte-identical copy) under Apache with PHP 8.2 CGI, the `ea-php82` handler mapped as the cPanel server does, and the browser flows on the subfolder. |
+
+**Verified commit for the subfolder layout and the owner's root `.htaccess`: `dccbf84`, run `46736153937`.** The later commits change documentation only.
 
 Release candidate verified: `22bf49f`, run `46708129993`. The record commit after it changes documentation only, and the workflow's path filter does not rerun CI for documentation-only commits.
 
