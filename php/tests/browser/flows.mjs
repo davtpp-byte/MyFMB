@@ -352,12 +352,12 @@ try {
   // ---- customers ----
   const includeCtx = await newCustomerPage();
   page = includeCtx;
-  await step('customer with history signs in and sees simulated balances and labels', async () => {
+  await step('customer with history signs in and sees the account summary without migration-added labels', async () => {
     await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
     expect(!(await page.$('[data-fictional-banner]')), 'the replacement banner must not appear');
-    expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
+    expect(!(await hasBadge('Simulated')), 'the migration-added Simulated badge must not appear (original ledger rows have none)');
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });
 
@@ -530,7 +530,7 @@ try {
       expect(cents(closing) === originalSum(account, '2026-10-01T00:00:00Z'), `${account} closing must equal the original balance at 30 Sep 2026`);
       const [, credits, debits] = await page.$$eval('dl dd', (els) => els.map((el) => el.textContent.trim()));
       expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), 'opening + credits + debits must equal closing');
-      expect(await hasBadge('Simulated'), 'statement rows carry a Simulated badge');
+      expect(!(await hasBadge('Simulated')), 'the migration-added Simulated badge must not appear on statements');
       await page.screenshot({ path: path.join(out, `statement-${account.toLowerCase()}-2026-09.png`), fullPage: true });
     }
   });
@@ -551,7 +551,7 @@ try {
   await step('customer approved with "No history" sees an empty dashboard', async () => {
     await signIn(EMAIL_NONE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
-    await expectText('No accounts yet.');
+    await expectText('Total across 0 accounts');
   });
 
   await step('customer changes profile, claims a Username / User ID, and changes passcode with a fresh authenticator code', async () => {

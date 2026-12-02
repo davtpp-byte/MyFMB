@@ -7,6 +7,7 @@ use Fmb\Db;
 use Fmb\Guard;
 use Fmb\History\Service as HistoryService;
 use Fmb\Logger;
+use Fmb\Overview;
 use Fmb\Http;
 use Fmb\Payments;
 use Fmb\View;
@@ -42,15 +43,9 @@ final class DashboardController
         $user = Guard::requireUser();
         self::continueHistory((int) $user['id']);
         $accounts = self::accountsFor((int) $user['id']);
-        $recent = Db::all(
-            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, t.is_history, a.name AS account_name
-             FROM transactions t JOIN accounts a ON a.id = t.account_id
-             WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 15',
-            [$user['id']]
-        );
-        self::send('dashboard/index', 'Dashboard — FMB', $user, [
+        self::send('dashboard/index', 'Account Summary — FMB', $user, [
             'accounts' => $accounts,
-            'recent' => $recent,
+            'data' => Overview::build((int) $user['id'], $accounts),
         ]);
     }
 
