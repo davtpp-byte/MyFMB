@@ -409,7 +409,8 @@ try {
     await page.type('input[name=amount]', '99999999.00');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button[type=submit]')]);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=step][value=submit]')]);
-    expect((await notice()).startsWith('Insufficient funds'), 'overdraft refused with a notice');
+    // The original's Alert puts a title ('Transfer error') before the message, so match the message anywhere in the alert.
+    expect((await notice()).includes('Insufficient funds'), `overdraft refused with a notice, got "${await notice()}"`);
   });
 
   await step('customer saves a biller and submits two bill payments for approval', async () => {
