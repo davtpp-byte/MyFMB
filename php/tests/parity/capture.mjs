@@ -45,7 +45,7 @@ async function capture(browser, url, viewport, file) {
     await page.evaluate(() => document.fonts.ready);
     await new Promise((r) => setTimeout(r, 300));
     const buffer = await page.screenshot({ path: file, fullPage: true, type: 'png' });
-    return PNG.sync.read(buffer);
+    return PNG.sync.read(Buffer.from(buffer));
   } finally {
     await page.close();
   }
