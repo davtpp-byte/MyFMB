@@ -125,4 +125,5 @@ jobs:
           tail -n 60 "$RUNNER_TEMP/original.log" | sed 's/^/::warning title=original-log::/' || true
           tail -n 60 "$RUNNER_TEMP/php.log" | sed 's/^/::warning title=php-log::/' || true
           # Application log: the unhandled-exception record holds the class, file and line (no secrets).
-          find "$RUNNER_TEMP/fmb-logs" -type f -name '*.log' -exec tail -n 20 {} + 2>/dev/null | sed 's/^/::warning title=php-app-log::/' || true
+          echo "app log lines: $(cat "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | wc -l)"
+          tail -n 20 "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | sed 's/^/::warning title=php-app-log::/' || true
