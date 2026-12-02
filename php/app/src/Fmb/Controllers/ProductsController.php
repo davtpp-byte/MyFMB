@@ -20,7 +20,7 @@ final class ProductsController
         $user = Guard::requireUser();
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
-        echo View::page('Products — FMB', 'products/index', [
+        echo View::page('Open an account — FMB', 'products/index', [
             'user' => $user,
             'products' => Products::CATALOG,
             'applications' => ProductApplications::pendingFor((int) $user['id']),

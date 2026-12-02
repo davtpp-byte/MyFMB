@@ -64,7 +64,7 @@ final class DashboardController
              FROM transactions WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 200',
             [$id]
         );
-        self::send('accounts/show', 'Account — FMB', $user, ['account' => $account, 'transactions' => $transactions]);
+        self::send('accounts/show', 'Account Details — FMB', $user, ['account' => $account, 'transactions' => $transactions]);
     }
 
     /** Category labels, in the original's order (src/app/(app)/transactions/page.tsx). */
@@ -135,7 +135,7 @@ final class DashboardController
                          WHERE account_id = ? AND status = 'COMPLETED' ORDER BY ym DESC LIMIT 60", [$a['id']])
             );
         }
-        self::send('statements/index', 'Statements — FMB', $user, ['accounts' => $accounts, 'months' => $months]);
+        self::send('statements/index', 'Statements & Documents — FMB', $user, ['accounts' => $accounts, 'months' => $months]);
     }
 
     /**

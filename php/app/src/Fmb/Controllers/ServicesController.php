@@ -17,7 +17,7 @@ final class ServicesController
     public static function cards(): void
     {
         $user = Guard::requireUser();
-        self::send('cards/index', 'Cards — FMB', $user, [
+        self::send('cards/index', 'Card Services — FMB', $user, [
             'cards' => Cards::forUser((int) $user['id']),
             'notice' => self::notice(),
         ]);
@@ -51,7 +51,7 @@ final class ServicesController
     {
         $user = Guard::requireUser();
         $fresh = Db::one('SELECT id, email, first_name, last_name, phone, username, mfa_enabled FROM users WHERE id = ?', [(int) $user['id']]);
-        self::send('settings/index', 'Settings — FMB', $user, [
+        self::send('settings/index', 'Customer Service & Settings — FMB', $user, [
             'profile' => $fresh,
             'notice' => self::notice(),
         ]);
@@ -116,7 +116,7 @@ final class ServicesController
         if ($row === null) {
             Http::abort(404);
         }
-        self::send('transactions/receipt', 'Receipt — FMB', $user, [
+        self::send('transactions/receipt', 'Transaction receipt — FMB', $user, [
             'txn' => $row,
             'statusLabels' => DashboardController::STATUS_LABELS,
         ]);

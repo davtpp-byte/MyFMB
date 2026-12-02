@@ -77,7 +77,7 @@ final class AdminController
         );
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
-        echo View::page('Approvals — FMB', 'admin/queue', [
+        echo View::page('Admin approvals — FMB', 'admin/queue', [
             'enrollments' => $enrollments,
             'customers' => $customers,
             'groups' => $groups,

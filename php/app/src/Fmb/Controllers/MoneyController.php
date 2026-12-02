@@ -19,7 +19,7 @@ final class MoneyController
     public static function linked(): void
     {
         $user = Guard::requireUser();
-        self::send('linked/index', 'Linked accounts — FMB', $user, [
+        self::send('linked/index', 'Linked Accounts — FMB', $user, [
             'externals' => LinkedAccounts::listFor((int) $user['id']),
             'accounts' => MobileDeposit::activeAccounts((int) $user['id']),
             'notice' => self::notice(),
@@ -91,7 +91,7 @@ final class MoneyController
     public static function deposit(): void
     {
         $user = Guard::requireUser();
-        self::send('mobile-deposit/index', 'Mobile deposit — FMB', $user, [
+        self::send('mobile-deposit/index', 'Mobile Deposit — FMB', $user, [
             'accounts' => MobileDeposit::activeAccounts((int) $user['id']),
             'notice' => self::notice(),
         ]);

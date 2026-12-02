@@ -43,7 +43,7 @@ final class AuthController
         }
         $secret = Auth::pendingSecret($challenge['user_id']) ?? Auth::beginSetup($challenge['user_id']);
         $account = self::label($challenge['user_id']);
-        self::send('auth/mfa_setup', 'Set Up Authenticator — FMB', [
+        self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'uri' => Totp::provisioningUri($account, $secret),
@@ -63,7 +63,7 @@ final class AuthController
         }
         $secret = Auth::pendingSecret($challenge['user_id']) ?? Auth::beginSetup($challenge['user_id']);
         $account = self::label($challenge['user_id']);
-        self::send('auth/mfa_setup', 'Set Up Authenticator — FMB', [
+        self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'error' => $result['message'] ?? 'That code is not valid.',
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
