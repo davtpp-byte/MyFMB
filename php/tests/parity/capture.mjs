@@ -73,16 +73,17 @@ async function facts(browser, url, viewport) {
     await page.evaluate(() => document.fonts.ready);
     return await page.evaluate(() => {
       const vw = window.innerWidth;
+      // Text per element (not per text node), so one sentence split by {interpolation} stays whole.
+      const BLOCK = new Set(['DIV','P','SECTION','UL','OL','LI','TABLE','THEAD','TBODY','TR','FORM','HEADER','NAV','MAIN','FOOTER','ASIDE','H1','H2','H3','H4','H5','H6','DETAILS','SUMMARY']);
       const lines = [];
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        const parent = node.parentElement;
-        if (!parent || parent.closest('script,style,noscript')) continue;
-        const style = getComputedStyle(parent);
+      for (const el of document.body.querySelectorAll('*')) {
+        if (el.closest('script,style,noscript')) continue;
+        const style = getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden') continue;
-        const t = node.textContent.replace(/\s+/g, ' ').trim();
-        if (t) lines.push(t);
+        const hasBlockChild = [...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim());
+        if (hasBlockChild) continue;
+        const t = el.textContent.replace(/\s+/g, ' ').trim();
+        if (t && t.length < 400) lines.push(t);
       }
       const overflow = [];
       for (const el of document.body.querySelectorAll('*')) {

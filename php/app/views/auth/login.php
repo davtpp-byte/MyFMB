@@ -24,8 +24,13 @@
     </div>
     <div class="w-full">
       <label for="login-passcode" class="mb-1 block text-[12px] font-bold text-gray-700">Passcode</label>
-      <input id="login-passcode" name="password" type="password" required maxlength="256" autocomplete="current-password" placeholder="••••••••"
-             class="h-10 w-full rounded border border-gray-400 bg-white px-3 text-[16px] text-gray-900 placeholder:text-gray-400 focus:border-bank-blue focus:outline-none focus:ring-2 focus:ring-blue-100 sm:text-[14px]">
+      <div class="relative">
+        <input id="login-passcode" name="password" type="password" required maxlength="256" autocomplete="current-password" placeholder="••••••••" autocapitalize="none" autocorrect="off" spellcheck="false" aria-controls="login-passcode"
+               class="h-10 w-full rounded border border-gray-400 bg-white px-3 text-[16px] text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:border-bank-blue focus:ring-blue-100 sm:text-[14px] pr-16">
+        <div class="absolute inset-y-0 right-1 flex items-center">
+          <button type="button" data-password-toggle="login-passcode" aria-label="Show password" aria-controls="login-passcode" data-testid="password-toggle-login-passcode" class="h-8 rounded px-2 text-[12px] font-semibold text-bank-link underline underline-offset-2 hover:text-bank-blueDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bank-blue focus-visible:ring-offset-1">Show</button>
+        </div>
+      </div>
     </div>
     <div class="flex items-center justify-between">
       <label class="flex items-center gap-2 text-[12px] text-gray-600">
@@ -36,6 +41,6 @@
         <p class="mt-1 max-w-[220px] text-[10.5px] leading-relaxed text-gray-500">Contact customer service if you need help resetting your passcode.</p>
       </details>
     </div>
-    <button type="submit" class="inline-flex h-11 w-full items-center justify-center gap-2 rounded border border-bank-red bg-bank-red px-7 text-[14px] font-semibold text-white hover:bg-bank-redDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bank-red focus-visible:ring-offset-1">Log in securely</button>
+    <button type="submit" class="inline-flex items-center justify-center gap-2 rounded font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bank-red focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 bg-bank-red text-white border border-bank-red hover:bg-bank-redDark focus-visible:ring-bank-red h-11 px-7 text-[14px] w-full">Log in securely</button>
   </form>
 </div>
