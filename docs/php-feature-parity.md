@@ -144,6 +144,42 @@ The notifications come from `bin/worker.php` (run by the flow), not from a fixtu
 | Release folder built from a commit, with a verifier that rejects tests, tools, fixtures, development pages, databases, backups and secrets | `php/tools/build-release.sh`, `php/tools/verify-release.sh` | CI step "Release artifact builds from the commit…": builds from `HEAD`, verifies, serves the folder with the built-in PHP server, and checks that the simulator and the webhook are not served |
 | Upload layout: document root is `fmb-app/public`; code, config and storage are outside it | `docs/cpanel-deployment.md` section 1 | Checked by the CI artifact step (the served folder is the release layout). Not checked on a real cPanel host: preflight in section 0 is required. |
 
+## 6a. Visual parity by route (CI, desktop 1440×900 and mobile 390×844)
+
+Each route is compared against the original Next.js app, signed in as the same seeded test customer or admin
+(`php/tests/parity/`). A route passes only if its title, controls, seeded values, text and pixels match within
+0.05% of pixels. Results below are from the last CI runs on the stated commit. Anything not listed was not checked.
+
+| Route | Desktop | Mobile | Last checked | Open differences |
+|---|---|---|---|---|
+| `/login` | pass | pass | `5672748` and `aa8bd3a` | none |
+| `/signup` | pass | pass | `5672748` and `aa8bd3a` | none |
+| `/dashboard` | pass | pass | `5672748` and `aa8bd3a` | none |
+| `/transactions` | pass | pass | `5672748` | none |
+| `/transfer` | pass | fail | `5672748` and `aa8bd3a` | mobile bottom bar (shared shell) |
+| `/transfer?tab=withdraw` | pass | fail | `5672748` and `aa8bd3a` | mobile bottom bar |
+| `/transfer?tab=transfer` | pass | not reported | `5672748` and `aa8bd3a` | mobile not in report |
+| `/transfer?tab=deposit` | not reported | fail | `aa8bd3a` | mobile bottom bar (0.074%) |
+| `/transfer?tab=send`, `/transfer?tab=bogus` | not reported | not reported | — | not in the last reports; not claimed |
+| `/receive` | fail | fail | `aa8bd3a` | 16 px vertical offset in the request form; not claimed as parity |
+| `/bill-pay` | fail | not reported | `aa8bd3a` | payments and billers layout |
+| `/cards` | fail | fail | `aa8bd3a` | card tiles and limit form layout |
+| `/statements` | fail | fail | `5672748` and `aa8bd3a` | layout; PHP has a "Simulated" note (disclosure, section 7) |
+| `/mobile-deposit` | fail | not reported | `aa8bd3a` | original check-image controls cannot be ported; section 7 |
+| `/linked-accounts` | fail | fail | `5672748` and `aa8bd3a` | Plaid not ported; manual entry only (section 7) |
+| `/products`, `/settings`, `/services`, `/help`, `/statements/{month}`, receipts, `/admin` | not verified | not verified | — | not in the current CI contract; not claimed |
+
+"not reported" means the route was not listed as passing or failing in that CI report, because the report was truncated.
+Such rows are not claimed as passing.
+
+Notes:
+- The mobile bottom bar difference appears on the signed-in transfer routes and is part of the shared shell. It is
+  listed in the table rows above and is being reviewed in the shell stage.
+- `/receive` renders with the correct title in `aa8bd3a`. Its pixel layout still differs, so it is not claimed as parity.
+- The "Simulated" text is a separate disclosure question. It is not part of the layout work and does not block it.
+- The CI report was truncated by GitHub's annotation limits in earlier runs. The report now uses 8 notices, which still
+  leaves some routes out. Rows marked "not reported" need a run with a narrower `PARITY_ONLY` list to verify.
+
 ## 7. Exceptions and differences from the original
 
 These are intentional, documented differences. None is hidden.
