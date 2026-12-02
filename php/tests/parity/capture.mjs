@@ -381,10 +381,13 @@ function writeReport(rows) {
 
 const failedRows = results.filter((r) => !r.passed).length;
 // GitHub keeps about 10 notices or errors per step, so the whole report goes into a few large notices.
-const CHUNK = 8000;
+// GitHub truncates one annotation message at 4096 characters, so chunks stay well below that after escaping.
+const CHUNK = 3500;
+const MAX_CHUNKS = 14;
 const text = reportLines.join('\n');
 const chunks = [];
 for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
-chunks.slice(0, 8).forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${Math.min(chunks.length, 8)}::${escapeAnnotation(chunk)}`));
+if (chunks.length > MAX_CHUNKS) throw new Error(`parity report needs ${chunks.length} chunks; limit is ${MAX_CHUNKS}`);
+chunks.forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${chunks.length}::${escapeAnnotation(chunk)}`));
 console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed`);
 if (failed) process.exitCode = 1;
