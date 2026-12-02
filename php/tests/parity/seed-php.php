@@ -33,7 +33,7 @@ if (strtotime($anchorTime) === false) { fwrite(STDERR, "FIXTURE_ANCHOR is not a 
 $at = static fn (int $minutesAgo): string => (new DateTimeImmutable($anchorTime, $utc))
     ->modify('-' . $minutesAgo . ' minutes')->format('Y-m-d H:i:s');
 
-Db::transaction(static function () use ($fixture, $at, $utc): void {
+Db::transaction(static function () use ($fixture, $at, $utc, $anchorTime): void {
     $userIds = [];
     foreach ($fixture['users'] as $c) {
         Db::run('DELETE FROM users WHERE email = ?', [$c['email']]);
