@@ -9,6 +9,8 @@ use Fmb\BillPay;
 use Fmb\Db;
 use Fmb\Guard;
 use Fmb\Http;
+use Fmb\LinkedAccounts;
+use Fmb\Money;
 use Fmb\PaymentException;
 use Fmb\Transfers;
 use Fmb\View;
