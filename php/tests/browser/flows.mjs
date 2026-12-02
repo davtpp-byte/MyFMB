@@ -209,7 +209,7 @@ try {
     await signIn(ADMIN.email, ADMIN.password);
     await enrolAuthenticator();
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
-    expect(await page.$('[data-fictional-banner]'), 'the replacement banner must not appear on any page');
+    expect(!(await page.$('[data-fictional-banner]')), 'the replacement banner must not appear on any page');
     await page.screenshot({ path: path.join(out, 'admin-dashboard.png'), fullPage: true });
   });
 
