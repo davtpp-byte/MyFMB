@@ -62,6 +62,63 @@ function padTo(png, width, height) {
   return out;
 }
 
+
+// Layout and wording facts read from the rendered page. Used to explain pixel differences.
+async function facts(browser, url, viewport) {
+  const page = await browser.newPage();
+  try {
+    await page.setViewport(VIEWPORTS[viewport]);
+    await page.setBypassCSP(true);
+    await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready);
+    return await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const lines = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const parent = node.parentElement;
+        if (!parent || parent.closest('script,style,noscript')) continue;
+        const style = getComputedStyle(parent);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        const t = node.textContent.replace(/\s+/g, ' ').trim();
+        if (t) lines.push(t);
+      }
+      const overflow = [];
+      for (const el of document.body.querySelectorAll('*')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > vw + 0.5) overflow.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} right=${Math.round(r.right)}`);
+        if (overflow.length >= 5) break;
+      }
+      const landmarks = {};
+      for (const sel of ['header', 'nav', 'main', 'footer', 'h1']) {
+        const el = document.querySelector(sel);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          landmarks[sel] = `x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
+        }
+      }
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollHeight: document.documentElement.scrollHeight,
+        lines,
+        overflow,
+        landmarks,
+      };
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+function diffLines(a, b) {
+  const setA = new Set(a), setB = new Set(b);
+  return {
+    onlyOriginal: [...new Set(a)].filter((x) => !setB.has(x)),
+    onlyPhp: [...new Set(b)].filter((x) => !setA.has(x)),
+  };
+}
+
 const executablePath = process.env.CHROME_PATH;
 const browser = await puppeteer.launch({
   executablePath,
@@ -96,6 +153,18 @@ try {
           differentPixels: mismatch,
           differentPercent: Number(pct.toFixed(3)),
         });
+        const fo = await facts(browser, `${ORIGINAL}${pagePath}`, viewport);
+        const fp = await facts(browser, `${PHP}${pagePath}`, viewport);
+        const words = diffLines(fo.lines, fp.lines);
+        row.facts = { original: { scrollWidth: fo.scrollWidth, scrollHeight: fo.scrollHeight, landmarks: fo.landmarks, overflow: fo.overflow }, php: { scrollWidth: fp.scrollWidth, scrollHeight: fp.scrollHeight, landmarks: fp.landmarks, overflow: fp.overflow }, onlyOriginal: words.onlyOriginal, onlyPhp: words.onlyPhp };
+        console.log(`::notice title=layout ${pagePath} ${viewport}::original scrollWidth ${fo.scrollWidth} height ${fo.scrollHeight}; php scrollWidth ${fp.scrollWidth} height ${fp.scrollHeight}`);
+        for (const sel of Object.keys(fo.landmarks)) {
+          if (fo.landmarks[sel] !== fp.landmarks[sel]) console.log(`::notice title=layout ${pagePath} ${viewport}::${sel}: original ${fo.landmarks[sel]} | php ${fp.landmarks[sel] ?? 'missing'}`);
+        }
+        if (fo.overflow.length) console.log(`::notice title=overflow-original ${pagePath} ${viewport}::${fo.overflow.join(' | ').slice(0, 900)}`);
+        if (fp.overflow.length) console.log(`::notice title=overflow-php ${pagePath} ${viewport}::${fp.overflow.join(' | ').slice(0, 900)}`);
+        console.log(`::notice title=words-only-original ${pagePath} ${viewport}::${words.onlyOriginal.slice(0, 40).join(' | ').slice(0, 1500) || 'none'}`);
+        console.log(`::notice title=words-only-php ${pagePath} ${viewport}::${words.onlyPhp.slice(0, 40).join(' | ').slice(0, 1500) || 'none'}`);
         const sizeNote = a.width !== b.width || a.height !== b.height ? ` size differs (original ${a.width}x${a.height}, php ${b.width}x${b.height})` : '';
         const level = pct > FAIL_ABOVE ? 'error' : 'notice';
         if (pct > FAIL_ABOVE) failed = true;
