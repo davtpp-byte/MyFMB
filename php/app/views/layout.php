@@ -1,11 +1,15 @@
 <?php
 /**
- * Page shell. Mirrors the original Next.js shell: src/components/AppShell.tsx for signed-in pages
- * and src/app/(auth)/layout.tsx for sign-in pages. Markup, classes and wording follow the original.
+ * Page shell. Markup, classes and wording follow the original Next.js shell:
+ *   signed-in pages  -> src/components/AppShell.tsx
+ *   sign-in pages    -> src/app/(auth)/layout.tsx
+ *   root layout      -> src/app/layout.tsx (body carries no classes; globals.css styles it)
  *
  * @var string $title @var string $content @var array|null $user @var string $mode @var bool $isAdmin @var array|null $flash
  */
 use Fmb\Csrf;
+use Fmb\Http;
+use Fmb\Icons;
 
 $signedIn = $user !== null;
 $tabs = [
@@ -21,53 +25,58 @@ $tabs = [
 if ($isAdmin) {
     $tabs[] = ['href' => '/admin', 'label' => 'Admin approvals'];
 }
+// Same order and icons as MORE_LINKS in AppShell.tsx.
 $moreLinks = [
-    ['href' => '/transfers', 'label' => 'Send money'],
-    ['href' => '/transfers', 'label' => 'Receive money'],
-    ['href' => '/mobile-deposit', 'label' => 'Deposit a check'],
-    ['href' => '/transfers', 'label' => 'Add funds from bank'],
-    ['href' => '/bill-pay', 'label' => 'Pay bills'],
-    ['href' => '/products', 'label' => 'Open an account'],
-    ['href' => '/cards', 'label' => 'Cards & products'],
-    ['href' => '/transactions', 'label' => 'Recent activity'],
-    ['href' => '/statements', 'label' => 'Statements & documents'],
-    ['href' => '/linked-accounts', 'label' => 'Linked accounts'],
-    ['href' => '/services', 'label' => 'All services'],
-    ['href' => '/help', 'label' => 'Help & support'],
-    ['href' => '/settings', 'label' => 'Services & settings'],
+    ['href' => '/transfers', 'label' => 'Send money', 'icon' => 'Send'],
+    ['href' => '/receive', 'label' => 'Receive money', 'icon' => 'HandCoins'],
+    ['href' => '/mobile-deposit', 'label' => 'Deposit a check', 'icon' => 'Camera'],
+    ['href' => '/transfers', 'label' => 'Add funds from bank', 'icon' => 'Landmark'],
+    ['href' => '/bill-pay', 'label' => 'Pay bills', 'icon' => 'ReceiptText'],
+    ['href' => '/products', 'label' => 'Open an account', 'icon' => 'Landmark'],
+    ['href' => '/cards', 'label' => 'Cards & products', 'icon' => 'CreditCard'],
+    ['href' => '/transactions', 'label' => 'Recent activity', 'icon' => 'History'],
+    ['href' => '/statements', 'label' => 'Statements & documents', 'icon' => 'FileText'],
+    ['href' => '/linked-accounts', 'label' => 'Linked accounts', 'icon' => 'Landmark'],
+    ['href' => '/services', 'label' => 'All services', 'icon' => 'Menu'],
+    ['href' => '/help', 'label' => 'Help & support', 'icon' => 'HelpCircle'],
+    ['href' => '/settings', 'label' => 'Services & settings', 'icon' => 'Settings'],
 ];
 if ($isAdmin) {
-    $moreLinks[] = ['href' => '/admin', 'label' => 'Admin approvals'];
+    $moreLinks[] = ['href' => '/admin', 'label' => 'Admin approvals', 'icon' => 'ShieldCheck'];
 }
-$isActive = static function (string $href): bool {
-    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-    $base = rtrim(\Fmb\Http::basePath(), '/');
-    if ($base !== '' && str_starts_with($path, $base)) {
-        $path = substr($path, strlen($base)) ?: '/';
-    }
-    return $path === $href || str_starts_with($path, $href . '/');
+$currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$basePath = rtrim(Http::basePath(), '/');
+if ($basePath !== '' && str_starts_with($currentPath, $basePath)) {
+    $currentPath = substr($currentPath, strlen($basePath)) ?: '/';
+}
+$isActive = static function (string $href) use ($currentPath): bool {
+    return $currentPath === $href || str_starts_with($currentPath, $href . '/');
 };
 $fullName = $signedIn ? trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) : '';
+$logo = static function (string $class): string {
+    return '<span class="inline-flex items-center gap-2.5"><img src="' . e(url('/assets/fmb-logo.svg')) . '" alt="FMB" width="195" height="30" class="' . e($class) . '"></span>';
+};
+$csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '">';
 ?>
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex">
   <meta name="theme-color" content="#002855">
+  <meta name="robots" content="noindex">
   <title><?= e($title) ?></title>
   <link rel="icon" href="<?= e(url('/assets/favicon.svg')) ?>" type="image/svg+xml">
   <link rel="stylesheet" href="<?= e(url('/assets/app.css')) ?>">
 </head>
-<body class="min-h-screen bg-bank-bg font-sans text-bank-ink antialiased">
+<body>
 <?php if (!$signedIn): ?>
-  <!-- Auth shell: src/app/(auth)/layout.tsx -->
+  <!-- src/app/(auth)/layout.tsx -->
   <div class="flex min-h-screen flex-col bg-bank-bg">
     <header class="border-b border-gray-200 bg-white">
       <div class="mx-auto flex max-w-[1180px] items-center justify-between px-4 py-3.5">
-        <a href="<?= e(url('/login')) ?>"><img src="<?= e(url('/assets/fmb-logo.svg')) ?>" alt="FMB" width="195" height="30" class="h-[30px] w-auto"></a>
-        <nav aria-label="Sign-in help" class="flex items-center gap-4 text-[11.5px] text-gray-600">
+        <a href="<?= e(url('/login')) ?>"><?= $logo('h-[30px] w-auto') ?></a>
+        <nav class="flex items-center gap-4 text-[11.5px] text-gray-600">
           <a href="<?= e(url('/login')) ?>#security" class="hover:text-bank-navy hover:underline">Help &amp; Support</a>
           <a href="<?= e(url('/login')) ?>#security" class="hover:text-bank-navy hover:underline">Contact Us</a>
           <a href="<?= e(url('/login')) ?>#rates" class="hover:text-bank-navy hover:underline">Locations</a>
@@ -79,31 +88,19 @@ $fullName = $signedIn ? trim(($user['first_name'] ?? '') . ' ' . ($user['last_na
       <div class="grid w-full gap-8 lg:grid-cols-[1.4fr_1fr]">
         <div>
           <?php if (!empty($flash)): ?>
-            <div role="status" class="mb-4 border-l-4 px-4 py-2.5 text-[13px] <?= $flash['error'] ? 'border-bank-red bg-red-50 text-bank-red' : 'border-emerald-600 bg-emerald-50 text-emerald-800' ?>"><?= e($flash['text']) ?></div>
+            <div role="status" class="mb-4 border-l-4 border-y border-r px-4 py-2.5 text-[13px] <?= $flash['error'] ? 'border-bank-red bg-red-50 text-bank-red' : 'border-emerald-600 bg-emerald-50 text-emerald-800' ?>"><?= e($flash['text']) ?></div>
           <?php endif; ?>
           <?= $content ?>
         </div>
 
         <aside class="space-y-5">
           <div class="border border-gray-300 bg-white p-5 shadow-panel">
-            <h2 class="flex items-center gap-2 text-[14px] font-bold text-bank-navy">
-              <svg class="h-4 w-4 text-bank-red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-              Secure sign-in
-            </h2>
-            <p class="mt-2 text-[12px] leading-relaxed text-gray-600">
-              We protect your sign-in session and sign you out after 10 minutes of
-              inactivity. We'll never ask for your full password, PIN, or Social Security
-              number by email or text.
-            </p>
+            <h2 class="flex items-center gap-2 text-[14px] font-bold text-bank-navy"><?= Icons::svg('Lock', 'h-4 w-4 text-bank-red') ?> Secure sign-in</h2>
+            <p class="mt-2 text-[12px] leading-relaxed text-gray-600">We protect your sign-in session and sign you out after 10 minutes of inactivity. We'll never ask for your full password, PIN, or Social Security number by email or text.</p>
           </div>
           <div class="border border-gray-300 bg-white p-5 shadow-panel">
-            <h2 class="flex items-center gap-2 text-[14px] font-bold text-bank-navy">
-              <svg class="h-4 w-4 text-bank-red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Account security
-            </h2>
-            <p class="mt-2 text-[12px] leading-relaxed text-gray-600">
-              We monitor accounts for suspicious activity and protect your information. Contact us immediately if you notice anything unusual.
-            </p>
+            <h2 class="flex items-center gap-2 text-[14px] font-bold text-bank-navy"><?= Icons::svg('Shield', 'h-4 w-4 text-bank-red') ?> Account security</h2>
+            <p class="mt-2 text-[12px] leading-relaxed text-gray-600">We monitor accounts for suspicious activity and protect your information. Contact us immediately if you notice anything unusual.</p>
             <a href="<?= e(url('/login')) ?>#security" class="mt-3 inline-block text-[12px] font-semibold text-bank-link underline underline-offset-2 hover:text-bank-blueDark">Read security information</a>
           </div>
         </aside>
@@ -118,68 +115,55 @@ $fullName = $signedIn ? trim(($user['first_name'] ?? '') . ' ' . ($user['last_na
     </footer>
   </div>
 <?php else: ?>
-  <!-- Signed-in shell: src/components/AppShell.tsx -->
-  <div class="flex min-h-screen flex-col bg-bank-bg">
+  <!-- src/components/AppShell.tsx -->
+  <div class="flex min-h-screen flex-col bg-bank-bg" data-shell>
     <header class="sticky top-0 z-30 border-b border-gray-300 bg-white">
       <div class="mx-auto flex max-w-[1180px] items-center justify-between px-3 py-2.5 sm:px-4 md:py-3">
         <!-- Desktop web header -->
         <div class="hidden w-full items-center justify-between md:flex">
           <a href="<?= e(url('/dashboard')) ?>" aria-label="FMB Account Summary" class="flex items-center gap-4">
-            <img src="<?= e(url('/assets/fmb-logo.svg')) ?>" alt="FMB" width="195" height="30" class="h-[30px] w-auto">
+            <?= $logo('h-[30px] w-auto') ?>
             <span class="border-l border-gray-300 pl-4 text-[13px] font-semibold text-gray-600">Online Banking</span>
           </a>
           <div class="flex items-center gap-4 text-[11.5px]">
-            <a href="<?= e(url('/help')) ?>" class="flex items-center gap-1 text-gray-600 hover:text-bank-navy hover:underline">Help</a>
+            <a href="<?= e(url('/help')) ?>" class="flex items-center gap-1 text-gray-600 hover:text-bank-navy hover:underline"><?= Icons::svg('HelpCircle', 'h-3.5 w-3.5') ?> Help</a>
             <div class="text-right">
               <p class="font-semibold text-bank-navy">Welcome, <?= e($fullName) ?></p>
               <p class="text-[10px] text-gray-500">Online Banking · Secure session</p>
             </div>
             <form method="post" action="<?= e(url('/logout')) ?>">
-              <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
-              <button type="submit" title="Sign out" class="inline-flex h-8 items-center gap-1.5 rounded border border-gray-400 bg-white px-3 text-[11.5px] font-bold text-bank-navy hover:bg-gray-50">Sign out</button>
+              <?= $csrfField ?>
+              <button type="submit" title="Sign out" class="inline-flex h-8 items-center gap-1.5 rounded border border-gray-400 bg-white px-3 text-[11.5px] font-bold text-bank-navy hover:bg-gray-50"><?= Icons::svg('LogOut', 'h-3.5 w-3.5') ?> Sign out</button>
             </form>
           </div>
         </div>
 
-        <!-- Compact mobile app header. The menu is a details disclosure, so it works without scripts. -->
+        <!-- Compact mobile app header -->
         <div class="flex w-full items-center justify-between md:hidden">
-          <details class="relative">
-            <summary aria-label="Open menu" class="flex min-h-11 min-w-11 cursor-pointer list-none flex-col items-center justify-center text-gray-600">
-              <span class="text-[18px] leading-none" aria-hidden="true">☰</span>
-              <span class="mt-0.5 text-[9px]">Menu</span>
-            </summary>
-            <div class="fixed inset-x-3 top-16 z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto border border-gray-300 bg-white shadow-dropdown" role="dialog" aria-label="More banking services">
-              <div class="border-b border-gray-200 px-4 py-3">
-                <p class="text-[13px] font-bold text-bank-navy">Menu &amp; services</p>
-                <p class="text-[10px] text-gray-500">Signed in as <?= e($fullName) ?></p>
-              </div>
-              <div class="grid grid-cols-1 divide-y divide-gray-100">
-                <?php foreach ($moreLinks as $item): ?>
-                  <a href="<?= e(url($item['href'])) ?>" class="flex min-h-11 items-center gap-3 px-4 py-3 text-[12px] font-semibold text-bank-link"><?= e($item['label']) ?></a>
-                <?php endforeach; ?>
-              </div>
-              <div class="border-t border-gray-200 p-3">
-                <form method="post" action="<?= e(url('/logout')) ?>">
-                  <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
-                  <button type="submit" class="flex min-h-11 w-full items-center justify-center border border-gray-300 bg-white px-4 text-[12px] font-semibold text-gray-700 hover:bg-gray-50">Sign out</button>
-                </form>
-              </div>
-            </div>
-          </details>
-          <a href="<?= e(url('/dashboard')) ?>" aria-label="FMB accounts"><img src="<?= e(url('/assets/fmb-logo.svg')) ?>" alt="FMB" width="195" height="30" class="h-6 w-auto"></a>
+          <button type="button" data-sheet-open aria-label="Open menu" class="flex min-h-11 min-w-11 flex-col items-center justify-center text-gray-600">
+            <?= Icons::svg('Menu', 'h-5 w-5') ?>
+            <span class="mt-0.5 text-[9px]">Menu</span>
+          </button>
+          <a href="<?= e(url('/dashboard')) ?>" aria-label="FMB accounts"><?= $logo('h-6 w-auto') ?></a>
           <div class="flex items-center gap-1">
-            <a href="<?= e(url('/transactions')) ?>" aria-label="Recent activity" class="flex min-h-11 min-w-10 flex-col items-center justify-center text-[8px] text-gray-600">Activity</a>
-            <a href="<?= e(url('/cards')) ?>" aria-label="Cards and products" class="flex min-h-11 min-w-10 flex-col items-center justify-center text-[8px] text-gray-600">Products</a>
+            <a href="<?= e(url('/transactions')) ?>" aria-label="Recent activity" class="flex min-h-11 min-w-10 flex-col items-center justify-center text-gray-600">
+              <?= Icons::svg('History', 'h-5 w-5') ?>
+              <span class="mt-0.5 text-[8px]">Activity</span>
+            </a>
+            <a href="<?= e(url('/cards')) ?>" aria-label="Cards and products" class="flex min-h-11 min-w-10 flex-col items-center justify-center text-gray-600">
+              <?= Icons::svg('CreditCard', 'h-5 w-5') ?>
+              <span class="mt-0.5 text-[8px]">Products</span>
+            </a>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- Desktop banking navigation. Mobile uses the bottom dock below. -->
+    <!-- Desktop banking navigation. Mobile uses the bottom app dock below. -->
     <nav class="hidden border-b border-gray-300 bg-bank-navy md:block" aria-label="Online Banking">
       <div class="mx-auto flex max-w-[1180px] gap-0 overflow-x-auto px-4">
         <?php foreach ($tabs as $tab): $active = $isActive($tab['href']); ?>
-          <a href="<?= e(url($tab['href'])) ?>" <?= $active ? 'aria-current="page"' : '' ?> class="whitespace-nowrap border-b-[3px] px-4 py-3 text-[12.5px] font-semibold transition-colors <?= $active ? 'border-bank-red bg-bank-navyDark text-white' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white' ?>"><?= e($tab['label']) ?></a>
+          <a href="<?= e(url($tab['href'])) ?>" class="whitespace-nowrap border-b-[3px] px-4 py-3 text-[12.5px] font-semibold transition-colors <?= $active ? 'border-bank-red bg-bank-navyDark text-white' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white' ?>"><?= e($tab['label']) ?></a>
         <?php endforeach; ?>
       </div>
     </nav>
@@ -187,7 +171,7 @@ $fullName = $signedIn ? trim(($user['first_name'] ?? '') . ' ' . ($user['last_na
     <main class="flex-1">
       <div class="mx-auto max-w-[1180px] px-3 pb-28 pt-4 sm:px-4 md:py-7 md:pb-7">
         <?php if (!empty($flash)): ?>
-          <div role="status" class="mb-4 border-l-4 px-4 py-2.5 text-[13px] <?= $flash['error'] ? 'border-bank-red bg-red-50 text-bank-red' : 'border-emerald-600 bg-emerald-50 text-emerald-800' ?>"><?= e($flash['text']) ?></div>
+          <div role="status" class="mb-4 border-l-4 border-y border-r px-4 py-2.5 text-[13px] <?= $flash['error'] ? 'border-bank-red bg-red-50 text-bank-red' : 'border-emerald-600 bg-emerald-50 text-emerald-800' ?>"><?= e($flash['text']) ?></div>
         <?php endif; ?>
         <?= $content ?>
       </div>
@@ -212,43 +196,51 @@ $fullName = $signedIn ? trim(($user['first_name'] ?? '') . ' ' . ($user['last_na
       </nav>
     </footer>
 
-    <!-- Mobile bottom dock: src/components/AppShell.tsx MobileNavLink and the Services button -->
-    <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-300 bg-white shadow-[0_-3px_12px_rgba(0,0,0,0.08)] md:hidden" aria-label="Mobile banking">
-      <div class="mx-auto grid max-w-[520px] grid-cols-4">
-        <?php
-        $dock = [
-            ['href' => '/dashboard', 'label' => 'Accounts', 'match' => '/dashboard'],
-            ['href' => '/transfers', 'label' => 'Pay & Transfer', 'match' => '/transfers'],
-            ['href' => '/mobile-deposit', 'label' => 'Deposit', 'match' => '/mobile-deposit'],
-        ];
-        foreach ($dock as $d): $active = $isActive($d['match']); ?>
-          <a href="<?= e(url($d['href'])) ?>" <?= $active ? 'aria-current="page"' : '' ?> class="flex min-h-[58px] flex-col items-center justify-center gap-1 border-t-[3px] px-1 text-[9.5px] font-semibold <?= $active ? 'border-bank-red text-bank-navy' : 'border-transparent text-gray-500' ?>"><?= e($d['label']) ?></a>
+    <!-- Services sheet (mobile). Opened by the header Menu button or the dock Services button. -->
+    <button type="button" hidden data-sheet-backdrop class="fixed inset-0 z-30 bg-black/30 md:hidden" aria-label="Close services menu"></button>
+    <div hidden data-sheet class="fixed inset-x-3 bottom-[70px] z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto border border-gray-300 bg-white shadow-dropdown md:hidden" role="dialog" aria-label="More banking services">
+      <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
+        <div>
+          <p class="text-[13px] font-bold text-bank-navy">Menu &amp; services</p>
+          <p class="text-[10px] text-gray-500">Signed in as <?= e($fullName) ?></p>
+        </div>
+        <button type="button" data-sheet-close aria-label="Close menu" class="p-2 text-gray-500"><?= Icons::svg('X', 'h-4 w-4') ?></button>
+      </div>
+      <div class="grid grid-cols-1 divide-y divide-gray-100">
+        <?php foreach ($moreLinks as $item): ?>
+          <a href="<?= e(url($item['href'])) ?>" class="flex min-h-11 items-center gap-3 px-4 py-3 text-[12px] font-semibold text-bank-link"><?= Icons::svg($item['icon'], 'h-4 w-4 text-bank-navy') ?> <?= e($item['label']) ?></a>
         <?php endforeach; ?>
-        <details class="group">
-          <summary class="flex min-h-[58px] cursor-pointer list-none flex-col items-center justify-center gap-1 border-t-[3px] border-transparent px-1 text-[9.5px] font-semibold text-gray-500">Services</summary>
-          <div class="fixed inset-x-3 bottom-[70px] z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto border border-gray-300 bg-white shadow-dropdown" role="dialog" aria-label="More banking services">
-            <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-              <div>
-                <p class="text-[13px] font-bold text-bank-navy">Menu &amp; services</p>
-                <p class="text-[10px] text-gray-500">Signed in as <?= e($fullName) ?></p>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 divide-y divide-gray-100">
-              <?php foreach ($moreLinks as $item): ?>
-                <a href="<?= e(url($item['href'])) ?>" class="flex min-h-11 items-center gap-3 px-4 py-3 text-[12px] font-semibold text-bank-link"><?= e($item['label']) ?></a>
-              <?php endforeach; ?>
-            </div>
-            <div class="border-t border-gray-200 p-3">
-              <form method="post" action="<?= e(url('/logout')) ?>">
-                <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
-                <button type="submit" class="flex min-h-11 w-full items-center justify-center gap-2 border border-gray-300 bg-white px-4 text-[12px] font-semibold text-gray-700 hover:bg-gray-50">Sign out</button>
-              </form>
-            </div>
-          </div>
-        </details>
+      </div>
+      <div class="border-t border-gray-200 p-3">
+        <form method="post" action="<?= e(url('/logout')) ?>">
+          <?= $csrfField ?>
+          <button type="submit" class="flex min-h-11 w-full items-center justify-center gap-2 border border-gray-300 bg-white px-4 text-[12px] font-semibold text-gray-700 hover:bg-gray-50"><?= Icons::svg('LogOut', 'h-4 w-4') ?> Sign out</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Mobile bottom dock: MobileNavLink and the Services button in AppShell.tsx -->
+    <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-300 bg-white shadow-[0_-3px_12px_rgba(0,0,0,0.08)] md:hidden" aria-label="Mobile banking">
+      <div class="mx-auto grid max-w-[520px] grid-cols-4" style="padding-bottom: env(safe-area-inset-bottom)">
+        <?php
+        $accountsActive = $currentPath === '/dashboard' || str_starts_with($currentPath, '/accounts');
+        $transferActive = $currentPath === '/transfers';
+        $depositActive = $currentPath === '/mobile-deposit';
+        $servicePaths = ['/receive', '/mobile-deposit', '/services', '/bill-pay', '/cards', '/products', '/transactions', '/statements', '/linked-accounts', '/help', '/settings', '/admin'];
+        $serviceActive = false;
+        foreach ($servicePaths as $sp) { if ($isActive($sp)) { $serviceActive = true; break; } }
+        $dockLink = static function (string $href, string $label, string $icon, bool $active): string {
+            return '<a href="' . e(url($href)) . '"' . ($active ? ' aria-current="page"' : '') . ' class="flex min-h-[58px] flex-col items-center justify-center gap-1 border-t-[3px] px-1 text-[9.5px] font-semibold ' . ($active ? 'border-bank-red text-bank-navy' : 'border-transparent text-gray-500') . '">' . Icons::svg($icon, 'h-[17px] w-[17px]') . $label . '</a>';
+        };
+        echo $dockLink('/dashboard', 'Accounts', 'House', $accountsActive);
+        echo $dockLink('/transfers', 'Pay &amp; Transfer', 'ArrowLeftRight', $transferActive);
+        echo $dockLink('/mobile-deposit', 'Deposit', 'ArrowDownToLine', $depositActive);
+        ?>
+        <button type="button" data-sheet-toggle aria-expanded="false" class="flex min-h-[58px] flex-col items-center justify-center gap-1 border-t-[3px] px-1 text-[9.5px] font-semibold <?= $serviceActive ? 'border-bank-red text-bank-navy' : 'border-transparent text-gray-500' ?>"><span class="contents"><span data-icon-menu><?= Icons::svg('Menu', 'h-[17px] w-[17px]') ?></span><span data-icon-x hidden><?= Icons::svg('X', 'h-[17px] w-[17px]') ?></span></span>Services</button>
       </div>
     </nav>
   </div>
+  <script src="<?= e(url('/assets/shell.js')) ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

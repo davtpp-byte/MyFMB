@@ -1,0 +1,116 @@
+name: Visual parity (original vs PHP)
+
+# Builds and runs the original Next.js app and the PHP app side by side, captures matching pages at
+# desktop and mobile sizes, and compares them pixel by pixel. Reports only; it does not deploy anything.
+on:
+  push:
+    branches: ["**"]
+    paths: ["src/**", "public/**", "prisma/**", "php/**", "package.json", "package-lock.json", "tailwind.config.ts", "postcss.config.mjs", "next.config.mjs", ".github/workflows/visual-parity.yml"]
+  pull_request:
+    paths: ["src/**", "public/**", "prisma/**", "php/**", "package.json", "package-lock.json", "tailwind.config.ts", "postcss.config.mjs", "next.config.mjs", ".github/workflows/visual-parity.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: Original vs PHP screenshots (desktop 1440x900, mobile 390x844)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+      REHEARSAL_ROOT_PASSWORD: ci-root-password
+      PARITY_PAGES: "/login,/signup"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22 (original app and parity tool)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the original app (locked)
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the original app (SQLite, as in its own e2e run)
+        env:
+          DATABASE_PROVIDER: sqlite
+          DATABASE_URL: "file:./parity.db"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run prisma:generate
+          npm run build
+
+      - name: Create the original app's disposable database and start it
+        env:
+          DATABASE_PROVIDER: sqlite
+          DATABASE_URL: "file:./parity.db"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          node scripts/prisma.mjs db push --skip-generate
+          setsid nohup env NODE_ENV=production npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/original.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'original login %{http_code}\n' http://127.0.0.1:3100/login
+
+      - name: Set up PHP 8.2 (the domain's current version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          coverage: none
+
+      - name: Build the PHP release folders and the subfolder host
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+          mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_parity_ci CHARACTER SET utf8mb4"
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
+          mkdir -p "$RUNNER_TEMP/fmb-logs"
+          bash php/tests/layout/ci-setup.sh fmb_parity_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-parity.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+
+      - name: Start the PHP app in the subfolder layout
+        run: |
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" \
+            setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/php.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'php login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
+
+      - name: Install the parity tool (locked)
+        working-directory: php/tests/parity
+        run: npm ci --no-audit --no-fund
+
+      - name: Capture and compare
+        working-directory: php/tests/parity
+        env:
+          ORIGINAL_URL: http://127.0.0.1:3100
+          PHP_URL: http://127.0.0.1:8082/fmb.com
+          CHROME_PATH: /usr/bin/google-chrome
+          PARITY_OUT: "${{ runner.temp }}/parity-out"
+        run: node capture.mjs
+
+      - name: Keep the screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-parity
+          path: ${{ runner.temp }}/parity-out
+          if-no-files-found: warn
+
+      - name: Diagnostics (failure only)
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/original.log" | sed 's/^/::warning title=original-log::/' || true
+          tail -n 60 "$RUNNER_TEMP/php.log" | sed 's/^/::warning title=php-log::/' || true

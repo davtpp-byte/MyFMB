@@ -1,0 +1,12 @@
+{
+  "name": "fmb-parity-capture",
+  "private": true,
+  "description": "CI-only visual comparison of the original Next.js app and the PHP app. Not part of the release.",
+  "type": "module",
+  "scripts": { "test": "node capture.mjs" },
+  "dependencies": {
+    "pixelmatch": "5.3.0",
+    "pngjs": "7.0.0",
+    "puppeteer-core": "23.11.1"
+  }
+}
