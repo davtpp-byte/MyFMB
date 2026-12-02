@@ -90,10 +90,15 @@ function fromLog(file) {
       pieces.set(i, json[3]);
       continue;
     }
-    // The first line of each packed notice carries the PARITY-CHECKS i/n: prefix; strip it before matching.
-    const body = line.replace(/^PARITY-CHECKS \d+\/\d+: /, '');
-    const check = body.match(/^(\/\S*) \| (desktop|mobile) \| (PASS|FAIL) \| (\S+)(?: \| forbidden: (.*))?$/);
-    if (check) plain.push({ route: check[1], viewport: check[2], passed: check[3] === 'PASS', pct: check[4], forbidden: check[5] ?? '' });
+    // A PARITY-CHECKS notice holds several checks separated by ' || '.
+    const pc = line.match(/^PARITY-CHECKS \d+\/\d+: (.*)$/);
+    if (pc) {
+      for (const entry of pc[1].split(' || ')) {
+        const check = entry.match(/^(\/\S*) \| (desktop|mobile) \| (PASS|FAIL) \| (\S+)(?: \| forbidden: (.*))?$/);
+        if (!check) fail(`unreadable check line: ${entry.slice(0, 120)}`);
+        plain.push({ route: check[1], viewport: check[2], passed: check[3] === 'PASS', pct: check[4], forbidden: check[5] ?? '' });
+      }
+    }
   }
   if (total === null) fail('no PARITY-JSON pieces found in the log');
   if (pieces.size !== total) fail(`expected ${total} PARITY-JSON pieces, found ${pieces.size}`);

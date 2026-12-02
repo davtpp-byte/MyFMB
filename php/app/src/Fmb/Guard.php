@@ -43,7 +43,7 @@ final class Guard
     {
         $user = self::user();
         if ($user === null) {
-            Http::redirect('/login');
+            Http::redirect(Session::endedBy() === 'idle' ? '/login?notice=idle' : '/login');
         }
         if ((int) $user['mfa_enabled'] !== 1) {
             Http::redirect('/login');

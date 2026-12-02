@@ -18,7 +18,8 @@ final class AuthController
         if (Guard::user() !== null) {
             Http::redirect('/dashboard');
         }
-        $notice = Session::endedBy() === 'idle' ? 'idle' : null;
+        // The original sends idle sign-outs to /login?notice=idle; an idle-ended session shows the same notice.
+        $notice = (Http::query('notice') === 'idle' || Session::endedBy() === 'idle') ? 'idle' : null;
         self::send('auth/login', 'Sign In to Online Banking — FMB', ['notice' => $notice], 200);
     }
 

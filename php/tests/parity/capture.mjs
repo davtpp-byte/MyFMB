@@ -178,6 +178,13 @@ const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9$%]+/g, '');
 
 async function openRoute(page, route, app, viewport) {
   await page.setViewport(VIEWPORTS[viewport]);
+  // The MFA setup state exists only on the page the password step leaves open: revisiting it is not the same state
+  // (the original answers a revisit with /login), so that page is captured as it is.
+  if (route.auth === 'mfa-setup') {
+    await page.evaluate(() => document.fonts.ready);
+    await new Promise((r) => setTimeout(r, 250));
+    return;
+  }
   await page.goto(targetFor(route, app), { waitUntil: 'networkidle0', timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   await new Promise((r) => setTimeout(r, 250));
@@ -470,11 +477,13 @@ const doc = {
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
 
 const LIMIT = 3500; // GitHub cuts one annotation message at 4096 characters
+// GitHub's annotation API keeps only the text before the first newline, so checks are joined by ' || ' on one line.
+const SEP = ' || ';
 const packed = (prefix, pieces) => {
   const out = [];
   let cur = '';
   for (const piece of pieces) {
-    if (cur && (cur + '\n' + piece).length > LIMIT) { out.push(cur); cur = piece; } else { cur = cur ? cur + '\n' + piece : piece; }
+    if (cur && (cur + SEP + piece).length > LIMIT) { out.push(cur); cur = piece; } else { cur = cur ? cur + SEP + piece : piece; }
   }
   if (cur) out.push(cur);
   return out.map((body, i) => `${prefix} ${i + 1}/${out.length}: ${body}`);

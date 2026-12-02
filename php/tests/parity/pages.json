@@ -195,7 +195,7 @@
       "title": "Account Details — FMB",
       "discover": {
         "from": "/dashboard",
-        "selector": "a[href^='/accounts/']"
+        "selector": "a[href*='/accounts/']"
       }
     },
     {
@@ -204,7 +204,7 @@
       "title": "Transaction receipt — FMB",
       "discover": {
         "from": "/transactions",
-        "selector": "a[href^='/transactions/']"
+        "selector": "a[href*='/transactions/']"
       }
     },
     {
@@ -213,7 +213,7 @@
       "title": "Statement — FMB",
       "discover": {
         "from": "/statements",
-        "selector": "a[href^='/statements/']"
+        "selector": "a[href*='/statements/']"
       }
     },
     {
