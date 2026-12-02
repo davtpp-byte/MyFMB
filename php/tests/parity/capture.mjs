@@ -117,6 +117,11 @@ async function facts(browser, url, viewport) {
   }
 }
 
+// GitHub annotation messages: one annotation per page and viewport keeps the job under its 50-annotation cap.
+function escapeAnnotation(text) {
+  return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
 function diffLines(a, b) {
   const setA = new Set(a), setB = new Set(b);
   return {
@@ -163,18 +168,25 @@ try {
         const fp = await facts(browser, `${PHP}${pagePath}`, viewport);
         const words = diffLines(fo.lines, fp.lines);
         row.facts = { original: { scrollWidth: fo.scrollWidth, scrollHeight: fo.scrollHeight, landmarks: fo.landmarks, overflow: fo.overflow }, php: { scrollWidth: fp.scrollWidth, scrollHeight: fp.scrollHeight, landmarks: fp.landmarks, overflow: fp.overflow }, onlyOriginal: words.onlyOriginal, onlyPhp: words.onlyPhp };
-        console.log(`::notice title=layout ${pagePath} ${viewport}::original scrollWidth ${fo.scrollWidth} height ${fo.scrollHeight}; php scrollWidth ${fp.scrollWidth} height ${fp.scrollHeight}`);
-        for (const sel of Object.keys(fo.landmarks)) {
-          if (fo.landmarks[sel] !== fp.landmarks[sel]) console.log(`::notice title=layout ${pagePath} ${viewport}::${sel}: original ${fo.landmarks[sel]} | php ${fp.landmarks[sel] ?? 'missing'}`);
-        }
-        if (fo.overflow.length) console.log(`::notice title=overflow-original ${pagePath} ${viewport}::${fo.overflow.join(' | ').slice(0, 900)}`);
-        if (fp.overflow.length) console.log(`::notice title=overflow-php ${pagePath} ${viewport}::${fp.overflow.join(' | ').slice(0, 900)}`);
-        console.log(`::notice title=words-only-original ${pagePath} ${viewport}::${words.onlyOriginal.slice(0, 40).join(' | ').slice(0, 1500) || 'none'}`);
-        console.log(`::notice title=words-only-php ${pagePath} ${viewport}::${words.onlyPhp.slice(0, 40).join(' | ').slice(0, 1500) || 'none'}`);
         const sizeNote = a.width !== b.width || a.height !== b.height ? ` size differs (original ${a.width}x${a.height}, php ${b.width}x${b.height})` : '';
         const level = pct > FAIL_ABOVE ? 'error' : 'notice';
         if (pct > FAIL_ABOVE) failed = true;
-        console.log(`::${level} title=parity ${pagePath} ${viewport}::${pct.toFixed(3)}% of pixels differ.${sizeNote}`);
+
+        const report = [`${pct.toFixed(3)}% of pixels differ.${sizeNote}`,
+          `document: original ${fo.scrollWidth}x${fo.scrollHeight}, php ${fp.scrollWidth}x${fp.scrollHeight}`];
+        for (const key of Object.keys(fo.landmarks)) {
+          if (key === 'controls' || key.startsWith('input[')) continue;
+          if (fo.landmarks[key] !== fp.landmarks[key]) report.push(`box ${key}: original ${fo.landmarks[key]} | php ${fp.landmarks[key] ?? 'missing'}`);
+        }
+        if (pct > 0 && fo.landmarks.controls !== fp.landmarks.controls) {
+          report.push(`controls original: ${fo.landmarks.controls}`);
+          report.push(`controls php: ${fp.landmarks.controls}`);
+        }
+        if (fo.overflow.length) report.push(`overflow original: ${fo.overflow.join(' | ')}`);
+        if (fp.overflow.length) report.push(`overflow php: ${fp.overflow.join(' | ')}`);
+        report.push(`text only in original: ${words.onlyOriginal.slice(0, 40).join(' | ') || 'none'}`);
+        report.push(`text only in php: ${words.onlyPhp.slice(0, 40).join(' | ') || 'none'}`);
+        console.log(`::${level} title=parity ${pagePath} ${viewport}::${escapeAnnotation(report.join('\n'))}`);
       } catch (error) {
         row.error = String(error && error.message ? error.message : error).slice(0, 300);
         failed = true;
