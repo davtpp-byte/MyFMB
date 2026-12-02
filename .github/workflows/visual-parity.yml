@@ -142,7 +142,7 @@ jobs:
           $_SERVER['REQUEST_METHOD'] = 'GET';
           $_SERVER['REQUEST_URI'] = '/dashboard';
           $_SERVER['HTTP_HOST'] = '127.0.0.1';
-          require getenv('FMB_HOST_DIR') . '/fmb-app/bootstrap.php';
+          require getenv('FMB_HOST_DIR') . '/fmb-app/app/bootstrap.php';
           $user = \Fmb\Db::one("SELECT * FROM users WHERE email = 'parity@example.test'");
           if ($user === null) { echo "no fixture user\n"; exit(0); }
           try {
