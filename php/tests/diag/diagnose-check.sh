@@ -24,7 +24,8 @@ DBNAME="$(grep '^DB_NAME=' "$ENVSRC" | cut -d= -f2-)"
 DBHOST="$(grep '^DB_HOST=' "$ENVSRC" | cut -d= -f2-)"
 ROOTPW="${MYSQL_ROOT_PASSWORD:-}"
 tables() { mysql -N -h127.0.0.1 -uroot -p"$ROOTPW" "$DBNAME" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()" 2>/dev/null || echo na; }
-run_diag() { set +e; (cd "$HOME_DIR" && php "$HOME_DIR/fmb-diag/diagnose.php" > "$TMP/out.txt" 2>&1); RC=$?; set -e; }
+# CI exports FMB_ENV_FILE for other steps. Unset it here, so the diagnostic reads the copy in this test (as cron does on the host).
+run_diag() { set +e; (cd "$HOME_DIR" && env -u FMB_ENV_FILE php "$HOME_DIR/fmb-diag/diagnose.php" > "$TMP/out.txt" 2>&1); RC=$?; set -e; }
 
 echo "== the diagnostic reports phases, with nothing secret"
 BEFORE="$(tables)"
