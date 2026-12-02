@@ -173,10 +173,10 @@ Each route is compared against the original Next.js app, signed in as the same s
 | `/products` | fail (5.917%) | fail (12.570%) | product cards and layout |
 | `/settings` | fail (4.151%) | fail (9.303%) | settings sections and layout |
 | `/admin` | fail (5.099%) | fail (11.455%) | admin dashboard layout |
-| `/statements/{month}, receipts, /dashboard (admin)` | not verified | not verified | not in the CI contract; not claimed |
+| `/statements/{month}`, receipt and account-detail pages | not verified | not verified | not in the CI contract; not claimed |
 
 Notes:
-- The mobile bottom bar difference appears on the signed-in transfer routes and is part of the shared shell (stage 2 below).
+- The mobile bottom bar difference appears on the signed-in transfer routes and is part of the shared shell and is the next layout item.
 - The "Simulated" text is a separate disclosure question. It is not part of the layout work and does not block it.
 - The report used to lose route results to GitHub's annotation limits. It now uses 3,500-character chunks (up to 30) and
   reports every route. The result of each run is the `parity report` notices plus the `summary` error.
