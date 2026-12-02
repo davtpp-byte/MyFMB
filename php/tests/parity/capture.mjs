@@ -39,6 +39,8 @@ const FREEZE_CSS = `*,*::before,*::after{transition:none!important;animation:non
 async function capture(browser, url, viewport, file) {
   const page = await browser.newPage();
   try {
+    // The freeze stylesheet below is test-only; bypass the app CSP for it. App rendering is unchanged.
+    await page.setBypassCSP(true);
     await page.setViewport(VIEWPORTS[viewport]);
     await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
     await page.addStyleTag({ content: FREEZE_CSS });
