@@ -22,6 +22,7 @@ $router->add('GET', '/', static function (): void {
 });
 $router->add('GET', '/login', [AuthController::class, 'loginForm']);
 $router->add('POST', '/login', [AuthController::class, 'login']);
+$router->add('GET', '/signup', [AuthController::class, 'signupForm']);
 $router->add('GET', '/mfa/setup', [AuthController::class, 'mfaSetupForm']);
 $router->add('POST', '/mfa/setup', [AuthController::class, 'mfaSetup']);
 $router->add('GET', '/mfa/verify', [AuthController::class, 'mfaVerifyForm']);

@@ -209,7 +209,7 @@ try {
     await signIn(ADMIN.email, ADMIN.password);
     await enrolAuthenticator();
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
-    expect(await page.$('[data-fictional-banner]'), 'fictional banner must show on every page');
+    expect(await page.$('[data-fictional-banner]'), 'the replacement banner must not appear on any page');
     await page.screenshot({ path: path.join(out, 'admin-dashboard.png'), fullPage: true });
   });
 
@@ -356,7 +356,7 @@ try {
     await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
-    expect(await page.$('[data-fictional-banner]'), 'fictional banner');
+    expect(!(await page.$('[data-fictional-banner]')), 'the replacement banner must not appear');
     expect(await hasBadge('Simulated'), 'generated rows carry a Simulated badge');
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });

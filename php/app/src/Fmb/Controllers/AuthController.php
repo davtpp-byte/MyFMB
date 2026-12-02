@@ -108,6 +108,14 @@ final class AuthController
     }
 
     /** @param array<string,mixed> $data */
+    public static function signupForm(): void
+    {
+        if (Guard::user() !== null) {
+            Http::redirect('/dashboard');
+        }
+        self::send('auth/signup', 'Online Enrollment — FMB', [], 200);
+    }
+
     private static function send(string $template, string $title, array $data, int $status): void
     {
         http_response_code($status);
