@@ -1,0 +1,471 @@
+{
+  "schema": "fmb-parity-results/1",
+  "commit": "01c14f7",
+  "run": "46940565179",
+  "summary": {
+    "checks": 42,
+    "routes": 21,
+    "passed": 18,
+    "failed": 24,
+    "failing": [
+      "/admin mobile",
+      "/products mobile",
+      "/settings desktop",
+      "/settings mobile",
+      "/admin desktop",
+      "/mobile-deposit desktop",
+      "/mobile-deposit mobile",
+      "/linked-accounts desktop",
+      "/linked-accounts mobile",
+      "/products desktop",
+      "/bill-pay mobile",
+      "/cards desktop",
+      "/cards mobile",
+      "/statements desktop",
+      "/statements mobile",
+      "/transfer?tab=send mobile",
+      "/transfer?tab=bogus mobile",
+      "/receive desktop",
+      "/receive mobile",
+      "/bill-pay desktop",
+      "/transfer mobile",
+      "/transfer?tab=deposit mobile",
+      "/transfer?tab=withdraw mobile",
+      "/transfer?tab=transfer mobile"
+    ]
+  },
+  "checks": [
+    {
+      "route": "/admin",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 11.456,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 11.456% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/products",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 12.57,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 12.570% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/settings",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 4.151,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 4.151% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/settings",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 9.303,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 9.303% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/services",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.003,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/services",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.0,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/help",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.003,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/help",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.0,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/admin",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 5.1,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 5.100% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/mobile-deposit",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 5.86,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 5.860% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/mobile-deposit",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 10.322,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 10.322% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/linked-accounts",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 4.34,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 4.340% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/linked-accounts",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 9.269,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 9.269% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/products",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 5.917,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 5.917% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/bill-pay",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 8.796,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 8.796% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/cards",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 10.267,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 10.267% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/cards",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 21.19,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 21.190% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/statements",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 1.866,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 1.866% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/statements",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 5.709,
+      "screenshots": null,
+      "errors": [
+        "forbidden text: \"Simulated\"",
+        "pixels differ 5.709% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/transfer?tab=send",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=send",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.087,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.087% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/transfer?tab=bogus",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=bogus",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.091,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.091% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/receive",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 3.148,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 3.148% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/receive",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 6.42,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 6.420% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/bill-pay",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 5.038,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 5.038% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/login",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.0,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/login",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.012,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/signup",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.0,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/signup",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.013,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/dashboard",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.005,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/dashboard",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.004,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transactions",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.004,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transactions",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.004,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.091,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.091% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/transfer?tab=deposit",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=deposit",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.074,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.074% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/transfer?tab=withdraw",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=withdraw",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.113,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.113% (limit 0.05%)"
+      ]
+    },
+    {
+      "route": "/transfer?tab=transfer",
+      "viewport": "desktop",
+      "auth": null,
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": null,
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=transfer",
+      "viewport": "mobile",
+      "auth": null,
+      "passed": false,
+      "differentPercent": 0.09,
+      "screenshots": null,
+      "errors": [
+        "pixels differ 0.090% (limit 0.05%)"
+      ]
+    }
+  ]
+}

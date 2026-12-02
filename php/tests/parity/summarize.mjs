@@ -40,21 +40,30 @@ function totals(doc) {
   };
 }
 
+/** One route per row, in contract order. Layout (pixels) and disclosure text (forbidden words) are separate columns. */
 function table(doc) {
+  const order = [];
   const byRoute = new Map();
   for (const c of doc.checks) {
-    if (!byRoute.has(c.route)) byRoute.set(c.route, {});
+    if (!byRoute.has(c.route)) { byRoute.set(c.route, {}); order.push(c.route); }
     byRoute.get(c.route)[c.viewport] = c;
   }
-  const cell = (c) => {
+  const layout = (c) => {
     if (!c) return 'not checked';
-    if (c.passed) return `pass (${c.differentPercent ?? 0}%)`;
-    const pct = c.differentPercent !== null && c.differentPercent !== undefined ? ` (${c.differentPercent}%)` : '';
-    const reason = c.errors.find((e) => !e.includes('screenshots differ')) ?? null;
-    return `fail${pct}${reason ? `: ${reason.replace(/\|/g, '/').slice(0, 90)}` : ''}`;
+    if (c.differentPercent === null || c.differentPercent === undefined) return c.passed ? 'pass' : 'not measured';
+    return `${c.passed || c.differentPercent <= 0.05 ? 'pass' : 'fail'} (${c.differentPercent}%)`;
   };
-  const rows = [...byRoute.entries()].map(([route, v]) => `| \`${route}\` | ${cell(v.desktop)} | ${cell(v.mobile)} |`);
-  return ['| Route | Desktop 1440×900 | Mobile 390×844 |', '|---|---|---|', ...rows].join('\n');
+  const text = (c) => {
+    if (!c) return '—';
+    const forbidden = c.errors.filter((e) => e.startsWith('forbidden text')).map((e) => e.replace(/^forbidden text: /, ''));
+    return forbidden.length ? `forbidden: ${forbidden.join(', ')}` : 'ok';
+  };
+  const rows = order.map((route) => {
+    const d = byRoute.get(route).desktop;
+    const m = byRoute.get(route).mobile;
+    return `| \`${route}\` | ${layout(d)} | ${layout(m)} | ${text(d)} / ${text(m)} |`;
+  });
+  return ['| Route | Layout desktop 1440×900 | Layout mobile 390×844 | Disclosure text (desktop / mobile) |', '|---|---|---|---|', ...rows].join('\n');
 }
 
 function render(doc) {
