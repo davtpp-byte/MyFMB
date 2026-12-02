@@ -152,9 +152,24 @@ if ($envFound) {
             }
             $tables = (int) $pdo->query('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
             $line($tables === 0 ? 'OK' : 'CHECK', "tables in the new database: $tables (0 is expected before setup)");
-        } catch (Throwable) {
-            // The exception message can contain host and user names, so it is not printed.
-            $line('STOP', 'database connection failed. Check DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD in config/.env.');
+        } catch (Throwable $e) {
+            // The message can contain host, user and database names, so only the numeric driver error code is shown.
+            // Codes are not secrets: 1045 access denied (user or password), 1044 no privilege on the database,
+            // 1049 unknown database, 2002 or 2003 cannot reach the server (host, port or socket).
+            $code = $e instanceof PDOException && is_int($e->errorInfo[1] ?? null) ? (int) $e->errorInfo[1]
+                : (is_int($e->getCode()) && $e->getCode() > 0 ? (int) $e->getCode() : 0);
+            $hint = match ($code) {
+                1045 => 'the user name or password is wrong, or the database user does not exist',
+                1044 => 'the database user has no privileges on this database (cPanel > MySQL Databases > Add User To Database > ALL PRIVILEGES)',
+                1049 => 'the database name does not exist',
+                2002, 2003, 2005 => 'the server cannot be reached with DB_HOST and DB_PORT',
+                default => 'see the code above',
+            };
+            $line('STOP', "database connection failed, driver error code $code: $hint.");
+            // Whether the password line has stray spaces or quote marks at its edges (the value itself is not shown).
+            $rawPass = $cfg['DB_PASSWORD'] ?? '';
+            $edge = preg_match('/^\\s|\\s$|^[\'"]|[\'"]$/', $rawPass) === 1;
+            $line($edge ? 'CHECK' : 'OK', 'DB_PASSWORD line: ' . ($edge ? 'has spaces or quote marks at its start or end; retype it without them' : 'no stray spaces or quote marks at its edges'));
         }
     }
 }

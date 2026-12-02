@@ -72,6 +72,20 @@ check "no server path shown" '! grep -qF "$TMP" "$TMP/report.txt"'
 check "no phpinfo output" '! grep -qi "phpinfo\|PHP Credits\|Configuration File" "$TMP/report.txt"'
 if [ -n "$KEY" ]; then check "encryption key not shown" '! grep -qF "$KEY" "$TMP/report.txt"'; fi
 
+echo "== a wrong password is reported by driver code, with nothing secret"
+ENVF="$HOME_DIR/fmb-app/config/.env"
+cp "$ENVF" "$TMP/env.good"
+WRONG="wrong-$(openssl rand -hex 8)"
+sed "s/^DB_PASSWORD=.*/DB_PASSWORD=$WRONG/" "$TMP/env.good" > "$ENVF"
+chmod 600 "$ENVF"
+C7="$(curl -s -o "$TMP/bad.txt" -w '%{http_code}' --data-urlencode "k=$TOKEN" -d action=run "$URL")"
+check "wrong password: still answers 200" '[ "$C7" = 200 ]'
+check "reports the driver error code 1045" 'grep -q "driver error code 1045" "$TMP/bad.txt"'
+check "the wrong password is not shown" '! grep -qF "$WRONG" "$TMP/bad.txt"'
+check "the password line reports its edge check" 'grep -q "DB_PASSWORD line" "$TMP/bad.txt"'
+cp "$TMP/env.good" "$ENVF"
+chmod 600 "$ENVF"
+
 echo "== self-removal (token in the form, not the address)"
 C5="$(curl -s -o "$TMP/del.txt" -w '%{http_code}' --data-urlencode "k=$TOKEN" -d action=delete "$URL")"
 check "delete request answers" 'grep -q "has been deleted" "$TMP/del.txt"'
