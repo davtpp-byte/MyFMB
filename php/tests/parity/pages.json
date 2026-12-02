@@ -119,7 +119,17 @@
     {
       "path": "/receive",
       "auth": "customer",
-      "title": "Receive Money — FMB"
+      "title": "Receive Money — FMB",
+      "controls": [
+        "input[name=\"recipientEmail\"]",
+        "input[name=\"amount\"]",
+        "button[type=\"submit\"]"
+      ],
+      "requires": [
+        "Request money",
+        "Requests sent to you",
+        "Requests you sent"
+      ]
     },
     {
       "path": "/bill-pay",

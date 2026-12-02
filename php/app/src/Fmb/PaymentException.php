@@ -11,6 +11,7 @@ final class PaymentException extends RuntimeException
     public const CODES = [
         'unauthorized', 'unavailable', 'invalid-mode', 'account', 'enrollment-pending',
         'insufficient', 'balance-capacity', 'posting-failed', 'schedule',
+        'request-amount', 'request-recipient', 'request-unavailable', 'destination',
     ];
 
     public function __construct(public readonly string $codeName, string $message = '')

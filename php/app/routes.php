@@ -9,6 +9,7 @@ use Fmb\Controllers\PagesController;
 use Fmb\Controllers\ProductsController;
 use Fmb\Controllers\TelegramController;
 use Fmb\Controllers\PaymentsCustomerController;
+use Fmb\Controllers\ReceiveController;
 use Fmb\Controllers\ServicesController;
 use Fmb\Router;
 
@@ -42,6 +43,8 @@ $router->add('GET', '/services', [PagesController::class, 'services']);
 $router->add('GET', '/enrollment/pending', [PagesController::class, 'enrollmentPending']);
 $router->add('POST', '/transfers', [PaymentsCustomerController::class, 'transfer']);
 $router->add('POST', '/transfer/action', [PaymentsCustomerController::class, 'transferAction']);
+$router->add('GET', '/receive', [ReceiveController::class, 'show']);
+$router->add('POST', '/receive/action', [ReceiveController::class, 'action']);
 $router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
 $router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);
 $router->add('POST', '/bill-pay/payees', [PaymentsCustomerController::class, 'addPayee']);
