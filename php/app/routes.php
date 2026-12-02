@@ -5,6 +5,7 @@ use Fmb\Controllers\AdminController;
 use Fmb\Controllers\AuthController;
 use Fmb\Controllers\DashboardController;
 use Fmb\Controllers\MoneyController;
+use Fmb\Controllers\PagesController;
 use Fmb\Controllers\ProductsController;
 use Fmb\Controllers\TelegramController;
 use Fmb\Controllers\PaymentsCustomerController;
@@ -35,6 +36,10 @@ $router->add('GET', '/transactions', [DashboardController::class, 'transactions'
 $router->add('GET', '/statements', [DashboardController::class, 'statements']);
 $router->add('GET', '/statements/{id}/{period}', [DashboardController::class, 'statement']);
 $router->add('GET', '/transfers', [PaymentsCustomerController::class, 'transfers']);
+$router->add('GET', '/transfer', [PaymentsCustomerController::class, 'transfers']);
+$router->add('GET', '/help', [PagesController::class, 'help']);
+$router->add('GET', '/services', [PagesController::class, 'services']);
+$router->add('GET', '/enrollment/pending', [PagesController::class, 'enrollmentPending']);
 $router->add('POST', '/transfers', [PaymentsCustomerController::class, 'transfer']);
 $router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
 $router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);

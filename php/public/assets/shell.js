@@ -17,9 +17,43 @@
     }
   }
 
+
+  // MFA chooser: src/components/MfaForms.tsx (selected state, focus handoff, back to methods).
+  var mfaRoot = document.querySelector('[data-mfa-root]');
+  var lastMfaCard = null;
+  function setMfa(method) {
+    if (!mfaRoot) return;
+    var chooser = mfaRoot.querySelector('[data-mfa-chooser]');
+    var step = mfaRoot.querySelector('[data-mfa-step]');
+    var title = mfaRoot.querySelector('[data-mfa-title]');
+    if (method) {
+      var card = mfaRoot.querySelector('[data-mfa-choose="' + method + '"]');
+      lastMfaCard = card;
+      mfaRoot.querySelector('[data-mfa-selected]').textContent = card.getAttribute('data-selected');
+      mfaRoot.querySelector('[data-mfa-instructions]').textContent = card.getAttribute('data-instructions');
+      chooser.hidden = true;
+      step.hidden = false;
+      title.textContent = 'Verify your sign-in';
+      var code = document.getElementById('mfa-code');
+      if (code) code.focus();
+    } else {
+      chooser.hidden = false;
+      step.hidden = true;
+      title.textContent = 'Choose a verification method';
+      if (lastMfaCard) lastMfaCard.focus();
+    }
+  }
+  if (mfaRoot && mfaRoot.getAttribute('data-initial') === 'step') {
+    var code0 = document.getElementById('mfa-code');
+    if (code0) code0.focus();
+  }
+
   document.addEventListener('click', function (event) {
     var target = event.target;
     if (!(target instanceof Element)) return;
+    var mfaChoice = target.closest('[data-mfa-choose]');
+    if (mfaChoice) { setMfa(mfaChoice.getAttribute('data-mfa-choose')); return; }
+    if (target.closest('[data-mfa-back]')) { setMfa(null); return; }
     var passwordToggle = target.closest('[data-password-toggle]');
     if (passwordToggle) {
       var field = document.getElementById(passwordToggle.getAttribute('data-password-toggle'));
