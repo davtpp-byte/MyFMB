@@ -141,7 +141,7 @@ async function signIn(identifier, password) {
   await go('/login');
   await page.type('input[name=identifier]', identifier);
   await page.type('input[name=password]', password);
-  await submitAndWait(sel('form[action="/login"] button'));
+  await submitAndWait(sel('form[action="/login"] button[type="submit"]'));
 }
 /** First sign-in: enrol the authenticator from the setup key shown on the page, then confirm a code. */
 /** Last authenticator secret and the 30-second step its code was used at, per enrolled customer (latest wins). */
