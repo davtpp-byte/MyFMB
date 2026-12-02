@@ -353,7 +353,7 @@ try {
       const message = row.passed
         ? `PASS passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
         : `FAIL ${row.errors.join('\n')}`;
-      reportLines.push(`${route.path} ${viewport}: ${message}`);
+      reportLines.push(`${route.path} ${viewport}: ${message.slice(0, 700)}`);
     }
   }
 } finally {
@@ -383,11 +383,12 @@ const failedRows = results.filter((r) => !r.passed).length;
 // GitHub keeps about 10 notices or errors per step, so the whole report goes into a few large notices.
 // GitHub truncates one annotation message at 4096 characters, so chunks stay well below that after escaping.
 const CHUNK = 3500;
-const MAX_CHUNKS = 14;
+const MAX_CHUNKS = 30;
 const text = reportLines.join('\n');
 const chunks = [];
 for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
-if (chunks.length > MAX_CHUNKS) throw new Error(`parity report needs ${chunks.length} chunks; limit is ${MAX_CHUNKS}`);
-chunks.forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${chunks.length}::${escapeAnnotation(chunk)}`));
+const shown = chunks.slice(0, MAX_CHUNKS);
+if (chunks.length > MAX_CHUNKS) shown.push('REPORT TRUNCATED: the full results are in the job logs and results.json is not downloadable; reduce the error text.');
+shown.forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${shown.length}::${escapeAnnotation(chunk)}`));
 console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed`);
 if (failed) process.exitCode = 1;
