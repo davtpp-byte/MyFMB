@@ -399,7 +399,9 @@ try {
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button[type=submit]')]);
     expect(await page.$('button[name=step][value=submit]'), 'review step shows Submit transfer');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=step][value=submit]')]);
-    expect((await notice()) === 'Transfer complete. Both balances are updated.', `transfer notice, got "${await notice()}"`);
+    // The original redirects to the dashboard with the transfer toast; nothing posts until an administrator approves it.
+    expect(new URL(page.url()).pathname === '/dashboard', `transfer returns to the dashboard, got ${page.url()}`);
+    expect((await page.$eval('body', (b) => b.textContent)).includes('Your internal transfer request is pending. Balances will update when it is complete.'), 'pending transfer toast shown');
     await go('/transactions');
     expect(await page.$eval('body', (b) => b.textContent.includes('Transfer to')), 'transfer leg shown in transactions');
     await go('/transfer?tab=transfer');
@@ -435,6 +437,18 @@ try {
     await go('/bill-pay');
     expect(await page.$(`tr[data-bill="${billNormal}"]`), 'first payment listed');
     expect((await page.$eval(`tr[data-bill="${billNormal}"]`, (tr) => tr.textContent)).includes('Pending'), 'listed as Pending before review');
+  });
+
+  await step('administrator approves the customer transfer; both legs post and balances change', async () => {
+    page = adminPage;
+    await go('/admin');
+    const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Transfer to')) || null);
+    expect(card.asElement(), 'pending transfer is in the approval queue');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await card.asElement().$('button[value=approve]')).click()]);
+    expect((await notice()) === 'Approved and posted. Balances updated.', 'transfer approval notice');
+    page = includeCtx;
+    await go('/transactions');
+    expect(await page.$eval('body', (b) => b.textContent.includes('Transfer to')), 'posted transfer leg still shown in transactions');
   });
 
   await step('Normal mode: approving a bill payment posts it at once', async () => {

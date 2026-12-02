@@ -80,7 +80,7 @@ final class PaymentsCustomerController
             }
             if ($action === 'transfer') {
                 Transfers::internal($uid, $values['fromId'], $values['toId'], $values['amount'], $now);
-                Http::redirect('/transfer?tab=transfer&notice=transfer-done');
+                Http::redirect('/dashboard?toast=transfer');
             }
             Transfers::quickPay($uid, $values['fromId'], $values['recipientEmail'], $values['amount'], $now);
             Http::redirect('/dashboard?toast=send');
@@ -209,7 +209,7 @@ final class PaymentsCustomerController
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         try {
             Transfers::internal((int) $user['id'], (string) Http::post('fromId'), (string) Http::post('toId'), (string) Http::post('amount'), $now);
-            Http::redirect('/transfers?notice=transfer-done');
+            Http::redirect('/dashboard?toast=transfer');
         } catch (PaymentException $e) {
             Http::redirect('/transfers?error=' . rawurlencode($e->codeName));
         }
@@ -292,7 +292,6 @@ final class PaymentsCustomerController
         $error = Http::query('error');
         if ($notice !== null) {
             return match ($notice) {
-                'transfer-done' => ['text' => 'Transfer complete. Both balances are updated.', 'error' => false],
                 'payee-added' => ['text' => 'Biller saved.', 'error' => false],
                 'bill-submitted' => ['text' => 'Bill payment submitted for approval. It posts only after an administrator approves it.', 'error' => false],
                 default => null,

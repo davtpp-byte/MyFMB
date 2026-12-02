@@ -9,9 +9,10 @@ use RuntimeException;
 /**
  * Transfers between one customer's own accounts (port of `transferAction`).
  *
- * A transfer posts immediately and needs no approval, in both modes. Both legs are written in one
- * database transaction after both accounts are locked, and the source's available balance (posted
- * balance minus scheduled debits still held) must cover the amount.
+ * Port of the original `transferAction`: both legs are written as PENDING_APPROVAL with the INTERNAL method and
+ * one shared `trf_` reference, and no balance changes until an administrator approves the group (Payments::approve).
+ * Both accounts are locked, in id order, in one database transaction. The source's available balance (posted
+ * balance minus scheduled debits still held) must cover the amount when the request is made, as in the original.
  */
 final class Transfers
 {
@@ -57,20 +58,16 @@ final class Transfers
                 throw new PaymentException('balance-capacity');
             }
 
-            $postedAt = $now->format('Y-m-d H:i:s.u');
-            $fromBalance = (int) $from['balance'] - $amount;
-            $toBalance = (int) $to['balance'] + $amount;
-            Db::run('UPDATE accounts SET balance = ? WHERE id = ?', [$fromBalance, $from['id']]);
-            Db::run('UPDATE accounts SET balance = ? WHERE id = ?', [$toBalance, $to['id']]);
+            // Pending legs: no balance change and no posted time until an administrator approves the group.
             Db::run(
-                "INSERT INTO transactions (account_id, amount, type, category, description, counterparty, payment_method, status, reference, posted_at, balance_after, created_at)
-                 VALUES (?, ?, 'TRANSFER_OUT', 'TRANSFER', ?, ?, 'INTERNAL', 'COMPLETED', ?, ?, ?, ?)",
-                [$from['id'], -$amount, 'Transfer to ' . $to['name'], 'To ' . $to['name'], $reference, $postedAt, $fromBalance, $postedAt]
+                "INSERT INTO transactions (account_id, amount, type, category, description, counterparty, payment_method, status, reference, created_at)
+                 VALUES (?, ?, 'TRANSFER_OUT', 'TRANSFER', ?, ?, 'INTERNAL', 'PENDING_APPROVAL', ?, ?)",
+                [$from['id'], -$amount, 'Transfer to ' . $to['name'], 'To ' . $to['name'], $reference, $now->format('Y-m-d H:i:s.u')]
             );
             Db::run(
-                "INSERT INTO transactions (account_id, amount, type, category, description, counterparty, payment_method, status, reference, posted_at, balance_after, created_at)
-                 VALUES (?, ?, 'TRANSFER_IN', 'TRANSFER', ?, ?, 'INTERNAL', 'COMPLETED', ?, ?, ?, ?)",
-                [$to['id'], $amount, 'Transfer from ' . $from['name'], 'From ' . $from['name'], $reference, $postedAt, $toBalance, $postedAt]
+                "INSERT INTO transactions (account_id, amount, type, category, description, counterparty, payment_method, status, reference, created_at)
+                 VALUES (?, ?, 'TRANSFER_IN', 'TRANSFER', ?, ?, 'INTERNAL', 'PENDING_APPROVAL', ?, ?)",
+                [$to['id'], $amount, 'Transfer from ' . $from['name'], 'From ' . $from['name'], $reference, $now->format('Y-m-d H:i:s.u')]
             );
             return ['reference' => $reference, 'amount' => $amount];
         });
