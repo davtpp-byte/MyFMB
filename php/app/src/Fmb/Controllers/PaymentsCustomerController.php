@@ -231,7 +231,7 @@ final class PaymentsCustomerController
              WHERE b.user_id = ? ORDER BY b.created_at DESC, b.id DESC LIMIT 100',
             [$uid]
         );
-        self::send('bill-pay/index', 'Bill pay — FMB', $user, [
+        self::send('bill-pay/index', 'Bill Pay — FMB', $user, [
             'payees' => $payees,
             'payments' => $payments,
             'accounts' => self::activeAccounts($uid),

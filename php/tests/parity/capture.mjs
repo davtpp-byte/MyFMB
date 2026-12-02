@@ -347,11 +347,12 @@ try {
           console.log(`::notice title=text ${app} ${route.path} ${viewport}::${escapeAnnotation(text)}`);
         }
       }
-      const level = row.passed ? 'notice' : 'error';
+      // GitHub keeps only 10 error and 10 warning annotations per step, so every route result is a notice
+      // (prefixed PASS or FAIL) and the job fails through the exit code and one summary error below.
       const message = row.passed
-        ? `passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
-        : row.errors.join('\n');
-      console.log(`::${level} title=parity ${route.path} ${viewport}::${escapeAnnotation(message)}`);
+        ? `PASS passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
+        : `FAIL ${row.errors.join('\n')}`;
+      console.log(`::notice title=parity ${route.path} ${viewport}::${escapeAnnotation(message)}`);
     }
   }
 } finally {
@@ -377,4 +378,6 @@ function writeReport(rows) {
 <h1>FMB parity report</h1><p>${passed} of ${rows.length} route and viewport checks passed. Left: original. Middle: PHP. Right: differing pixels in red.</p>${cards}`);
 }
 
+const failedRows = results.filter((r) => !r.passed).length;
+console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed (details in the PASS/FAIL notices)`);
 if (failed) process.exitCode = 1;
