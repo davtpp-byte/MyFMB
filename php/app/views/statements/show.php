@@ -29,7 +29,7 @@ use Fmb\Money;
         <?php foreach ($rows as $r): ?>
           <tr class="border-t border-bank-line">
             <td class="px-3 py-2 whitespace-nowrap"><?= e(substr((string) $r['created_at'], 0, 10)) ?></td>
-            <td class="px-3 py-2"><?= e($r['description']) ?><?php if (!empty($r['is_history'])): ?><span class="ml-1 inline-block rounded border border-amber-400 bg-amber-100 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wide text-amber-950" title="Generated demo activity. Fictional, not a real transaction.">Simulated</span><?php endif; ?></td>
+            <td class="px-3 py-2"><?= e($r['description']) ?></td>
             <td class="px-3 py-2 text-right font-mono"><?= e(Money::format((int) $r['amount'], true)) ?></td>
           </tr>
         <?php endforeach; ?>

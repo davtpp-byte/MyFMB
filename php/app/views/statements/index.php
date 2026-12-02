@@ -19,7 +19,6 @@ use Fmb\Money;
           <?php foreach ($list as $ym): ?>
             <li class="flex items-center justify-between px-3 py-2 text-sm">
               <a class="bank-link font-semibold" href="<?= e(url('/statements/' . ((int) $a['id']) . '/' . ($ym))) ?>">Statement for <?= e($ym) ?></a>
-              <span class="text-xs text-gray-500">Simulated</span>
             </li>
           <?php endforeach; ?>
         </ul>

@@ -3,7 +3,7 @@
  * Original: src/app/(app)/dashboard/page.tsx (Account Summary). Mobile and desktop layouts are both
  * rendered and switched with md: breakpoints, as in the original.
  *
- * @var array $user @var array $data (Overview::build) @var array $accounts (accountsFor)
+ * @var array $user @var array $overview (Overview::build) @var array $accounts (accountsFor)
  */
 use Fmb\Charts;
 use Fmb\Icons;
@@ -12,7 +12,7 @@ use Fmb\Money;
 use Fmb\Overview;
 use Fmb\Ui;
 
-$d = $data;
+$d = $overview;
 $deposit = $d['accounts'];
 $gradient = 'background: linear-gradient(90deg, #D8232A 0 60%, #002855 60% 100%)';
 $lastFour = static fn (string $n): string => substr($n, -4);

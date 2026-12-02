@@ -45,7 +45,7 @@ final class DashboardController
         $accounts = self::accountsFor((int) $user['id']);
         self::send('dashboard/index', 'Account Summary — FMB', $user, [
             'accounts' => $accounts,
-            'data' => Overview::build((int) $user['id'], $accounts),
+            'overview' => Overview::build((int) $user['id'], $accounts),
         ]);
     }
 
