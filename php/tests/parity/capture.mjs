@@ -80,8 +80,14 @@ async function fill(page, selector, value) {
 }
 async function submitFormOf(page, selector) {
   const field = await page.waitForSelector(selector, { timeout: 30000 });
-  const button = await field.evaluateHandle((el) => el.form.querySelector('button[type="submit"]'));
-  await button.asElement().click();
+  // Prefer a typed submit; PHP forms may use a plain <button> that submits by default.
+  const button = await field.evaluateHandle((el) => {
+    if (!el.form) return null;
+    return el.form.querySelector('button[type="submit"]') ?? el.form.querySelector('button:not([type="button"]):not([type="reset"])');
+  });
+  const handle = button.asElement();
+  if (!handle) throw new Error(`no submit control found for ${selector} on ${new URL(page.url()).pathname}`);
+  await handle.click();
 }
 async function waitForPath(page, pattern) {
   await page.waitForFunction((src) => new RegExp(src).test(location.pathname), { timeout: 45000 }, pattern.source);
