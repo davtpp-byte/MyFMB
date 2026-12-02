@@ -361,15 +361,27 @@ try {
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });
 
-  await step('approved admin credit appears in the customer transactions; declined one is labelled Declined', async () => {
+  await step('approved admin credit appears in the customer transactions; declined one is labelled Not completed', async () => {
     await go('/transactions');
     await expectText('Flow Sender ACH');
-    // Declined items stay visible, labelled Declined; they must not be labelled as posted or pending.
-    const rows = await page.$$eval('tr', (trs) => trs.map((t) => t.textContent));
-    const declined = rows.find((t) => t.includes('Flow Sender Bulk'));
-    expect(declined && declined.includes('Declined'), `declined bulk credit should be labelled Declined, row="${declined}"`);
-    const approved = rows.find((t) => t.includes('Flow Sender ACH'));
-    expect(approved && !approved.includes('Declined') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
+    // The ledger is list-based, as in the original TransactionList (no table rows). Find the row for each
+    // description: the nearest ancestor of its text that also carries a status label.
+    const rowText = (needle) => page.evaluate((needle) => {
+      const labels = ['Posted', 'Pending', 'Processing', 'Not completed', 'Failed'];
+      const leaves = [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && (e.textContent || '').includes(needle));
+      for (const leaf of leaves) {
+        for (let el = leaf; el && el !== document.body; el = el.parentElement) {
+          const t = el.textContent || '';
+          if (t.includes(needle) && labels.some((l) => t.includes(l))) return t;
+        }
+      }
+      return undefined;
+    }, needle);
+    // Declined (rejected) items stay visible with the original's label, "Not completed"; they must not be labelled as posted or pending.
+    const declined = await rowText('Flow Sender Bulk');
+    expect(declined && declined.includes('Not completed'), `declined bulk credit should be labelled Not completed, row="${declined}"`);
+    const approved = await rowText('Flow Sender ACH');
+    expect(approved && !approved.includes('Not completed') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
   });
 
   // ---- transfers and bill pay (customer), approvals in both modes (admin) ----
