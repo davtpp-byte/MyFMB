@@ -148,37 +148,38 @@ The notifications come from `bin/worker.php` (run by the flow), not from a fixtu
 
 Each route is compared against the original Next.js app, signed in as the same seeded test customer or admin
 (`php/tests/parity/`). A route passes only if its title, controls, seeded values, text and pixels match within
-0.05% of pixels. Results below are from the last CI runs on the stated commit. Anything not listed was not checked.
+0.05% of pixels. Results below are the complete CI report for commit `6bc30a0` (run `46939347805`): all 42 route and viewport checks were reported. 18 pass, 24 fail. Anything not listed was not checked.
 
-| Route | Desktop | Mobile | Last checked | Open differences |
-|---|---|---|---|---|
-| `/login` | pass | pass | `5672748` and `aa8bd3a` | none |
-| `/signup` | pass | pass | `5672748` and `aa8bd3a` | none |
-| `/dashboard` | pass | pass | `5672748` and `aa8bd3a` | none |
-| `/transactions` | pass | pass | `5672748` | none |
-| `/transfer` | pass | fail | `5672748` and `aa8bd3a` | mobile bottom bar (shared shell) |
-| `/transfer?tab=withdraw` | pass | fail | `5672748` and `aa8bd3a` | mobile bottom bar |
-| `/transfer?tab=transfer` | pass | not reported | `5672748` and `aa8bd3a` | mobile not in report |
-| `/transfer?tab=deposit` | not reported | fail | `aa8bd3a` | mobile bottom bar (0.074%) |
-| `/transfer?tab=send`, `/transfer?tab=bogus` | not reported | not reported | — | not in the last reports; not claimed |
-| `/receive` | fail | fail | `aa8bd3a` | 16 px vertical offset in the request form; not claimed as parity |
-| `/bill-pay` | fail | not reported | `aa8bd3a` | payments and billers layout |
-| `/cards` | fail | fail | `aa8bd3a` | card tiles and limit form layout |
-| `/statements` | fail | fail | `5672748` and `aa8bd3a` | layout; PHP has a "Simulated" note (disclosure, section 7) |
-| `/mobile-deposit` | fail | not reported | `aa8bd3a` | original check-image controls cannot be ported; section 7 |
-| `/linked-accounts` | fail | fail | `5672748` and `aa8bd3a` | Plaid not ported; manual entry only (section 7) |
-| `/products`, `/settings`, `/services`, `/help`, `/statements/{month}`, receipts, `/admin` | not verified | not verified | — | not in the current CI contract; not claimed |
-
-"not reported" means the route was not listed as passing or failing in that CI report, because the report was truncated.
-Such rows are not claimed as passing.
+| Route | Desktop 1440×900 | Mobile 390×844 | Open differences |
+|---|---|---|---|
+| `/login` | pass | pass | none |
+| `/signup` | pass | pass | none |
+| `/dashboard` | pass | pass | none |
+| `/transactions` | pass | pass | none |
+| `/transfer` | pass | fail (0.091%) | shared mobile bottom bar |
+| `/transfer?tab=deposit` | pass | fail (0.074%) | shared mobile bottom bar |
+| `/transfer?tab=withdraw` | pass | fail (0.113%) | shared mobile bottom bar |
+| `/transfer?tab=transfer` | pass | fail (0.090%) | shared mobile bottom bar |
+| `/transfer?tab=send` | pass | fail (0.087%) | shared mobile bottom bar |
+| `/transfer?tab=bogus` | pass | fail (0.091%) | shared mobile bottom bar |
+| `/help` | pass | pass | none |
+| `/services` | pass | pass | none |
+| `/receive` | fail (3.148%) | fail (6.420%) | layout of the request form and lists |
+| `/bill-pay` | fail (5.038%) | fail (8.796%) | saved billers, scheduled payments, empty-state copy |
+| `/cards` | fail (10.267%) | fail (21.189%) | card tiles, limit form |
+| `/statements` | fail: forbidden text "Simulated" | fail: forbidden text "Simulated" | disclosure question (section 7); layout not yet reported |
+| `/mobile-deposit` | fail: forbidden text "Simulated" | fail: forbidden text "Simulated" | disclosure question (section 7); check-image controls cannot be ported |
+| `/linked-accounts` | fail: forbidden text "Simulated" | fail: forbidden text "Simulated" | disclosure question (section 7); Plaid not ported |
+| `/products` | fail (5.917%) | fail (12.570%) | product cards and layout |
+| `/settings` | fail (4.151%) | fail (9.303%) | settings sections and layout |
+| `/admin` | fail (5.099%) | fail (11.455%) | admin dashboard layout |
+| `/statements/{month}, receipts, /dashboard (admin)` | not verified | not verified | not in the CI contract; not claimed |
 
 Notes:
-- The mobile bottom bar difference appears on the signed-in transfer routes and is part of the shared shell. It is
-  listed in the table rows above and is being reviewed in the shell stage.
-- `/receive` renders with the correct title in `aa8bd3a`. Its pixel layout still differs, so it is not claimed as parity.
+- The mobile bottom bar difference appears on the signed-in transfer routes and is part of the shared shell (stage 2 below).
 - The "Simulated" text is a separate disclosure question. It is not part of the layout work and does not block it.
-- The CI report was truncated by GitHub's annotation limits in earlier runs. The report now uses 8 notices, which still
-  leaves some routes out. Rows marked "not reported" need a run with a narrower `PARITY_ONLY` list to verify.
+- The report used to lose route results to GitHub's annotation limits. It now uses 3,500-character chunks (up to 30) and
+  reports every route. The result of each run is the `parity report` notices plus the `summary` error.
 
 ## 7. Exceptions and differences from the original
 
