@@ -248,13 +248,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install PHP 8.2 CLI (the domain's version) and the MySQL 8 client
+      # PHP 8.2 CLI from the setup-php action (no PPA: add-apt-repository also fetches a signing key
+      # from a keyserver, one more network dependency). The MySQL client comes from the Ubuntu archive.
+      - name: Install PHP 8.2 CLI (the domain's version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          tools: none
+
+      - name: Install the MySQL 8 client (Ubuntu archive, retried)
         run: |
-          sudo add-apt-repository -y ppa:ondrej/php
-          sudo apt-get update
-          sudo apt-get install -y php8.2-cli php8.2-mysql php8.2-mbstring mysql-client
-          sudo update-alternatives --set php /usr/bin/php8.2
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y mysql-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           php -v
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json)$'
 
       - name: Confirm the server is MySQL 8.0
         run: |
