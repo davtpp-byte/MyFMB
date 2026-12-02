@@ -10,6 +10,11 @@
   </div>
   <form method="post" action="<?= e(url('/login')) ?>" class="space-y-4 px-6 py-6" autocomplete="on">
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+    <?php if (($notice ?? null) === 'idle'): ?>
+      <div role="status" class="flex items-start gap-2.5 border-l-4 border-y border-r border-blue-400 bg-blue-50 px-4 py-2.5 text-[13px] text-blue-900">
+        <div><p class="mb-0.5 font-bold">Signed out for security</p>You were signed out after 10 minutes of inactivity. Sign in again to continue.</div>
+      </div>
+    <?php endif; ?>
     <?php if (!empty($error)): ?>
       <div role="alert" class="flex items-start gap-2.5 border-l-4 border-y border-r border-bank-red bg-red-50 px-4 py-2.5 text-[13px] text-bank-red">
         <div><p class="mb-0.5 font-bold">Sign-in error</p><?= e($error) ?></div>

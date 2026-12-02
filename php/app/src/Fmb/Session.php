@@ -18,6 +18,14 @@ final class Session
     public const IDLE_SECONDS = 600;
     public const ABSOLUTE_SECONDS = 43200;
 
+    /** Why the last request's session ended: 'idle' or 'expired', or null when no session was ended. */
+    private static ?string $endedBy = null;
+
+    public static function endedBy(): ?string
+    {
+        return self::$endedBy;
+    }
+
     /** @return array{user_id:int,admin_mode:string,csrf_token:string,token_hash:string}|null */
     public static function current(): ?array
     {
@@ -36,6 +44,8 @@ final class Session
         $absolute = Db::ts((string) $row['absolute_expires_at']);
         if ($now - $idleSince > self::IDLE_SECONDS || $now >= $absolute) {
             Db::run('DELETE FROM user_sessions WHERE token_hash = ?', [$hash]);
+            // Only an idle expiry shows the sign-in notice (as in the original); an absolute expiry does not.
+            self::$endedBy = $now - $idleSince > self::IDLE_SECONDS ? 'idle' : 'expired';
             return null;
         }
         Db::run('UPDATE user_sessions SET last_activity_at = UTC_TIMESTAMP(6) WHERE token_hash = ?', [$hash]);

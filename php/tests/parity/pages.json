@@ -4,7 +4,6 @@
     "Something went wrong",
     "Page not found",
     "Access denied",
-    "Simulated",
     "Demo bank",
     "Error."
   ],
@@ -144,17 +143,26 @@
     {
       "path": "/statements",
       "auth": "customer",
-      "title": "Statements & Documents — FMB"
+      "title": "Statements & Documents — FMB",
+      "limitations": [
+        "is not a real bank statement"
+      ]
     },
     {
       "path": "/mobile-deposit",
       "auth": "customer",
-      "title": "Mobile Deposit — FMB"
+      "title": "Mobile Deposit — FMB",
+      "limitations": [
+        "submitting this form does not deposit a check"
+      ]
     },
     {
       "path": "/linked-accounts",
       "auth": "customer",
-      "title": "Linked Accounts — FMB"
+      "title": "Linked Accounts — FMB",
+      "limitations": [
+        "no real deposit is sent to your bank"
+      ]
     },
     {
       "path": "/products",
@@ -180,6 +188,55 @@
       "path": "/admin",
       "auth": "admin",
       "title": "Admin approvals — FMB"
+    },
+    {
+      "path": "/accounts/detail",
+      "auth": "customer",
+      "title": "Account Details — FMB",
+      "discover": {
+        "from": "/dashboard",
+        "selector": "a[href^='/accounts/']"
+      }
+    },
+    {
+      "path": "/transactions/receipt",
+      "auth": "customer",
+      "title": "Transaction receipt — FMB",
+      "discover": {
+        "from": "/transactions",
+        "selector": "a[href^='/transactions/']"
+      }
+    },
+    {
+      "path": "/statements/detail",
+      "auth": "customer",
+      "title": "Statement — FMB",
+      "discover": {
+        "from": "/statements",
+        "selector": "a[href^='/statements/']"
+      }
+    },
+    {
+      "path": "/login?notice=idle",
+      "auth": "none",
+      "title": "Sign In to Online Banking — FMB",
+      "requires": [
+        "Signed out for security",
+        "10 minutes of inactivity"
+      ]
+    },
+    {
+      "path": "/mfa/setup",
+      "auth": "mfa-setup",
+      "title": "Set up authenticator — FMB",
+      "controls": [
+        "[data-testid=totp-secret]"
+      ]
+    },
+    {
+      "path": "/mfa/verify",
+      "auth": "mfa-verify",
+      "title": "Choose verification method — FMB"
     }
   ]
 }

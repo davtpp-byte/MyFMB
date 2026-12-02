@@ -91,6 +91,20 @@ final class AuthTest
         Assert::true(Session::current() !== null, 'fresh session is valid');
         Db::run('UPDATE user_sessions SET last_activity_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 601 SECOND)');
         Assert::null(Session::current(), 'idle past 10 minutes is signed out');
+        Assert::same('idle', Session::endedBy(), 'idle expiry is reported so sign-in can show the notice');
+    }
+
+    public function testAbsoluteExpiryIsNotReportedAsIdle(): void
+    {
+        $user = $this->enrolledUser();
+        $email = (string) Db::one('SELECT email FROM users WHERE id = ?', [$user])['email'];
+        $secret = (string) Crypto::decrypt((string) Db::one('SELECT totp_secret_encrypted FROM users WHERE id = ?', [$user])['totp_secret_encrypted'], Crypto::key());
+        Auth::attemptPassword($email, self::PASSWORD, 'ip-abs');
+        Auth::verifyMfa(Totp::codeAt($secret, Totp::currentStep()), 'verify');
+        // Recently active, but past the 12-hour absolute lifetime.
+        Db::run('UPDATE user_sessions SET absolute_expires_at = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 SECOND), last_activity_at = UTC_TIMESTAMP(6)');
+        Assert::null(Session::current(), 'absolute lifetime ends the session');
+        Assert::same('expired', Session::endedBy(), 'absolute expiry is not the idle notice');
     }
 
     public function testLoginRateLimitKicksInAfterRepeatedFailures(): void

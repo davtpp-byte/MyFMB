@@ -108,7 +108,53 @@ async function signIn(browser, base, creds, label) {
   return { context, page };
 }
 
+/** Password step only: leaves the browser on the MFA page the state needs (setup or verify). */
+async function signInToMfa(browser, base, creds, label, expectedPath) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setBypassCSP(true);
+  await page.setViewport(VIEWPORTS.desktop);
+  await page.goto(`${base}/login`, { waitUntil: 'networkidle0', timeout: 60000 });
+  await fill(page, 'input[name=identifier], input[name=username]', creds.email);
+  await fill(page, 'input[name=password]', creds.password);
+  await submitFormOf(page, 'input[name=password]');
+  await page.waitForFunction((want) => new RegExp(`${want}$`).test(location.pathname), { timeout: 45000 }, expectedPath);
+  return { context, page };
+}
+
 // ---- helpers ----------------------------------------------------------------------------------------
+/** Finds the path of the first link matching route.discover on the app's own page (signed in as the route needs). */
+async function discover(spec, sessions) {
+  const resolved = {};
+  const d = spec.discover;
+  for (const app of Object.keys(APPS)) {
+    const page = sessions[spec.auth]?.[app];
+    if (!page) continue;
+    try {
+      await page.setViewport(VIEWPORTS.desktop);
+      await page.goto(`${APPS[app]}${d.from}`, { waitUntil: 'networkidle0', timeout: 60000 });
+      const href = await page.evaluate((sel, index) => {
+        const el = document.querySelectorAll(sel)[index];
+        return el ? el.getAttribute('href') : null;
+      }, d.selector, d.index ?? 0);
+      if (href) {
+        const u = new URL(href, `${APPS[app]}${d.from}`);
+        let p = u.pathname;
+        if (app === 'php' && PHP_BASE_PATH && p.startsWith(PHP_BASE_PATH)) p = p.slice(PHP_BASE_PATH.length) || '/';
+        resolved[app] = p + u.search;
+      }
+    } catch (error) {
+      console.log(`::warning title=parity discover ${spec.path} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 200))}`);
+    }
+  }
+  return { ...spec, resolved };
+}
+/** The route as one app should request it: a discovered path replaces the static one. */
+function effectiveRoute(route, app) {
+  if (!route.discover) return route;
+  const path = route.resolved?.[app];
+  return path ? { ...route, path, phpPath: undefined } : null;
+}
 function targetFor(route, app) {
   const [pathOnly, query] = route.path.split('?');
   const p = route.phpPath ? route.phpPath.split('?')[0] : pathOnly;
@@ -153,6 +199,7 @@ async function inspect(page, route, app) {
     const pressed = [...document.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent.trim());
     const notFound = spec.requires.filter((t) => !bodyText.includes(t));
     const forbiddenFound = spec.forbidden.filter((t) => bodyText.includes(t));
+    const limitationsMissing = spec.limitations.filter((t) => !bodyText.includes(t));
     // Leaf text per element (not per text node), so an interpolated sentence stays whole.
     const BLOCK = new Set(['DIV','P','SECTION','UL','OL','LI','TABLE','THEAD','TBODY','TR','FORM','HEADER','NAV','MAIN','FOOTER','ASIDE','H1','H2','H3','H4','H5','H6','DETAILS','SUMMARY']);
     const lines = [];
@@ -190,19 +237,22 @@ async function inspect(page, route, app) {
       missingControls,
       notFound,
       forbiddenFound,
+      limitationsMissing,
       pressed,
       lines,
       overflow,
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
     };
-  }, { controls: route.controls ?? [], requires: route.requires ?? [], forbidden: SPEC.forbidden });
+  }, { controls: route.controls ?? [], requires: route.requires ?? [], forbidden: SPEC.forbidden, limitations: app === 'php' ? (route.limitations ?? []) : [] });
 
   if (facts.title !== route.title) errors.push(`title is "${facts.title}", expected "${route.title}"`);
   if (facts.bodyTextLength < 150) errors.push(`page is nearly empty (${facts.bodyTextLength} characters of text)`);
   for (const sel of facts.missingControls) errors.push(`missing control: ${sel}`);
   for (const t of facts.notFound) errors.push(`missing seeded text: "${t}"`);
   for (const t of facts.forbiddenFound) errors.push(`forbidden text shown: "${t}"`);
+  // Functional limitations (honest notes about external operations the port does not run) are checked on the PHP page only.
+  for (const t of facts.limitationsMissing) errors.push(`limitation note missing: "${t}"`);
   if (route.activeTab !== undefined) {
     if (facts.pressed.length !== 1 || facts.pressed[0] !== route.activeTab) {
       errors.push(`active tab is ${JSON.stringify(facts.pressed)}, expected "${route.activeTab}"`);
@@ -237,19 +287,24 @@ const browser = await puppeteer.launch({
 });
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
-const reportLines = [];
 let failed = false;
 const sessions = {};
 const contexts = [];
 
 try {
   const routes = SPEC.routes.filter((r) => !ONLY || ONLY.has(r.path));
-  const roles = [...new Set(routes.map((r) => r.auth).filter((a) => a !== 'none'))];
+  // Order matters: the MFA setup state needs a customer who is not yet enrolled, and MFA verify needs one who is.
+  const ROLE_ORDER = ['mfa-setup', 'customer', 'admin', 'mfa-verify'];
+  const roles = [...new Set(routes.map((r) => r.auth).filter((a) => a !== 'none'))]
+    .sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
   for (const role of roles) {
     sessions[role] = {};
     for (const app of Object.keys(APPS)) {
       try {
-        const s = await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
+        const creds = role.startsWith('mfa-') ? CREDS.customer : CREDS[role];
+        const s = role.startsWith('mfa-')
+          ? await signInToMfa(browser, APPS[app], creds, `${app} ${role}`, role === 'mfa-setup' ? '/mfa/setup' : '/mfa/verify')
+          : await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
         sessions[role][app] = s.page;
         contexts.push(s.context);
       } catch (error) {
@@ -259,7 +314,9 @@ try {
     }
   }
 
-  for (const route of routes) {
+  for (const spec of routes) {
+    // Routes whose path carries a record id (account, receipt, statement) use the id each app really has.
+    const route = spec.discover ? await discover(spec, sessions) : spec;
     for (const viewport of Object.keys(VIEWPORTS)) {
       const slug = `${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home'}${route.path.includes('?') ? '' : ''}-${viewport}`;
       const row = { route: route.path, auth: route.auth, title: route.title, viewport, slug, errors: [] };
@@ -269,6 +326,11 @@ try {
       for (const app of Object.keys(APPS)) {
         let page = null;
         let ctx = null;
+        const appRouteSpec = effectiveRoute(route, app);
+        if (!appRouteSpec) {
+          row.errors.push(`${app}: no link matching ${route.discover.selector} on ${route.discover.from}`);
+          continue;
+        }
         try {
           if (route.auth === 'none') {
             ctx = await browser.createBrowserContext();
@@ -279,8 +341,8 @@ try {
             page = sessions[route.auth]?.[app];
             if (!page) { row.errors.push(`${app}: no ${route.auth} session (sign-in failed)`); continue; }
           }
-          await openRoute(page, route, app, viewport);
-          const found = await inspect(page, route, app);
+          await openRoute(page, appRouteSpec, app, viewport);
+          const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
           facts[app] = found.facts;
           shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`));
@@ -345,7 +407,6 @@ try {
       if (DUMP.has(route.path) && facts.original && facts.php && process.env.PARITY_DUMP_TEXT === '1') {
         for (const app of Object.keys(APPS)) {
           const text = facts[app].lines.join(' | ').slice(0, 4000);
-          reportLines.push(`TEXT ${app} ${route.path} ${viewport}: ${text}`);
         }
       }
       // GitHub keeps only 10 error and 10 warning annotations per step, so every route result is a notice
@@ -353,13 +414,11 @@ try {
       const message = row.passed
         ? `PASS passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
         : `FAIL ${row.errors.join('\n')}`;
-      reportLines.push(`${route.path} ${viewport}: ${message.slice(0, 700)}`);
     }
   }
 } finally {
   for (const c of contexts) await c.close().catch(() => {});
   await browser.close();
-  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
   writeReport(results);
 }
 
@@ -379,16 +438,37 @@ function writeReport(rows) {
 <h1>FMB parity report</h1><p>${passed} of ${rows.length} route and viewport checks passed. Left: original. Middle: PHP. Right: differing pixels in red.</p>${cards}`);
 }
 
-const failedRows = results.filter((r) => !r.passed).length;
-// GitHub keeps about 10 notices or errors per step, so the whole report goes into a few large notices.
-// GitHub truncates one annotation message at 4096 characters, so chunks stay well below that after escaping.
-const CHUNK = 3500;
+// One machine-readable file is the source for every total, route list and failure in the summary.
+// It is written to parity-results.json and printed as base64 in notices (GitHub keeps only some annotations).
+const checks = results.map((r) => ({
+  route: r.route,
+  viewport: r.viewport,
+  auth: r.auth,
+  passed: r.passed === true,
+  differentPercent: r.differentPercent ?? null,
+  screenshots: { original: `${r.slug}.original.png`, php: `${r.slug}.php.png`, diff: `${r.slug}.diff.png` },
+  errors: r.errors.map((e) => e.slice(0, 300)).slice(0, 6),
+}));
+const doc = {
+  schema: 'fmb-parity-results/1',
+  commit: process.env.GITHUB_SHA ?? null,
+  run: process.env.GITHUB_RUN_ID ?? null,
+  summary: {
+    checks: checks.length,
+    routes: new Set(checks.map((c) => c.route)).size,
+    passed: checks.filter((c) => c.passed).length,
+    failed: checks.filter((c) => !c.passed).length,
+    failing: checks.filter((c) => !c.passed).map((c) => `${c.route} ${c.viewport}`),
+  },
+  checks,
+};
+fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
+const CHUNK = 3500; // GitHub cuts one annotation message at 4096 characters
 const MAX_CHUNKS = 30;
-const text = reportLines.join('\n');
-const chunks = [];
-for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
-const shown = chunks.slice(0, MAX_CHUNKS);
-if (chunks.length > MAX_CHUNKS) shown.push('REPORT TRUNCATED: the full results are in the job logs and results.json is not downloadable; reduce the error text.');
-shown.forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${shown.length}::${escapeAnnotation(chunk)}`));
-console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed`);
+const b64 = Buffer.from(JSON.stringify(doc)).toString('base64');
+const parts = [];
+for (let i = 0; i < b64.length; i += CHUNK) parts.push(b64.slice(i, i + CHUNK));
+if (parts.length > MAX_CHUNKS) throw new Error(`parity results need ${parts.length} notices; limit is ${MAX_CHUNKS}`);
+parts.forEach((part, i) => console.log(`::notice title=parity-results ${i + 1} of ${parts.length}::${part}`));
+console.log(`::error title=parity summary::${doc.summary.failed} of ${doc.summary.checks} checks failed across ${doc.summary.routes} routes`);
 if (failed) process.exitCode = 1;
