@@ -43,7 +43,7 @@ try {
   for (const a of fixture.accounts) {
     const row = await db.account.create({
       data: {
-        userId: user.id,
+        userId,
         type: a.type,
         name: a.name,
         accountNumber: a.accountNumber,
