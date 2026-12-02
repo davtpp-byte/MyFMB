@@ -171,7 +171,20 @@ async function inspect(page, route, app) {
       if (r.width > 0 && r.right > vw + 0.5) overflow.push(`${el.tagName.toLowerCase()} right=${Math.round(r.right)}`);
       if (overflow.length >= 5) break;
     }
+    const boxes = [];
+    for (const el of body.querySelectorAll('*')) {
+      if (el.closest('script,style,noscript')) continue;
+      if (typeof el.checkVisibility === 'function' ? !el.checkVisibility() : getComputedStyle(el).display === 'none') continue;
+      if ([...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim())) continue;
+      const t = el.textContent.replace(/\s+/g, ' ').trim();
+      if (!t) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      boxes.push({ t: t.slice(0, 60), x: Math.round(r.left), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height) });
+      if (boxes.length >= 600) break;
+    }
     return {
+      boxes,
       title: document.title,
       bodyTextLength: bodyText.length,
       missingControls,
@@ -287,9 +300,30 @@ try {
         const mismatch = pixelmatch(padTo(a, width, height), padTo(b, width, height), diff.data, width, height, { threshold: 0.1 });
         fs.writeFileSync(path.join(OUT, `${slug}.diff.png`), PNG.sync.write(diff));
         const pct = (mismatch / (width * height)) * 100;
+        // Localize differences: count differing pixels in 40px bands, then name the text boxes in the worst bands.
+        const BAND = 40;
+        const bands = new Map();
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          if (diff.data[i] === 255 && diff.data[i + 1] === 0 && diff.data[i + 2] === 0) {
+            const k = Math.floor(y / BAND) * BAND;
+            const b = bands.get(k) ?? { count: 0, minX: x, maxX: x };
+            b.count++; b.minX = Math.min(b.minX, x); b.maxX = Math.max(b.maxX, x);
+            bands.set(k, b);
+          }
+        }
+        row.hotBands = [...bands.entries()].sort((p, q) => q[1].count - p[1].count).slice(0, 4)
+          .map(([y, b]) => ({ y, height: BAND, x: b.minX, width: b.maxX - b.minX + 1, pixels: b.count }));
+        const near = (list, band) => list.filter((e) => e.y < band.y + band.height + 4 && e.y + e.h > band.y - 4).slice(0, 6).map((e) => `"${e.t}" @${e.x},${e.y} ${e.w}x${e.h}`);
+        row.hotBandText = row.hotBands.map((hb) => ({ ...hb, original: near(facts.original?.boxes ?? [], hb), php: near(facts.php?.boxes ?? [], hb) }));
         row.differentPercent = Number(pct.toFixed(3));
         row.size = { original: `${a.width}x${a.height}`, php: `${b.width}x${b.height}` };
-        if (pct > FAIL_ABOVE) row.errors.push(`screenshots differ by ${pct.toFixed(3)}% of pixels (limit ${FAIL_ABOVE}%)`);
+        if (pct > FAIL_ABOVE) {
+          row.errors.push(`screenshots differ by ${pct.toFixed(3)}% of pixels (limit ${FAIL_ABOVE}%)`);
+          for (const hb of row.hotBandText) {
+            row.errors.push(`  band y=${hb.y}-${hb.y + hb.height} x=${hb.x}-${hb.x + hb.width} (${hb.pixels}px): original near ${hb.original.join(' ; ') || 'nothing'} || php near ${hb.php.join(' ; ') || 'nothing'}`);
+          }
+        }
         if (a.width !== b.width) row.errors.push(`screenshot widths differ (${a.width} vs ${b.width})`);
 
         // Content: normalized visible text must match both ways, except documented exceptions.
