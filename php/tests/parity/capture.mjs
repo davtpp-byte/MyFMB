@@ -92,12 +92,12 @@ async function facts(browser, url, viewport) {
         if (overflow.length >= 5) break;
       }
       const landmarks = {};
-      for (const sel of ['header', 'nav', 'main', 'footer', 'h1']) {
-        const el = document.querySelector(sel);
-        if (el) {
+      for (const sel of ['header', 'nav', 'main', 'footer', 'h1', 'h2', 'aside', 'form', 'label', 'input', 'button', 'details', 'summary', 'p']) {
+        const els = [...document.querySelectorAll(sel)].slice(0, 3);
+        els.forEach((el, i) => {
           const r = el.getBoundingClientRect();
-          landmarks[sel] = `x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
-        }
+          landmarks[`${sel}[${i}]`] = `x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
+        });
       }
       return {
         scrollWidth: document.documentElement.scrollWidth,
