@@ -1,471 +1,955 @@
 {
   "schema": "fmb-parity-results/1",
-  "commit": "01c14f7",
-  "run": "46940565179",
+  "commit": "0d169f3",
+  "run": "46964977253",
+  "contract": {
+    "routes": [
+      "/login",
+      "/signup",
+      "/dashboard",
+      "/transactions",
+      "/transfer",
+      "/transfer?tab=deposit",
+      "/transfer?tab=withdraw",
+      "/transfer?tab=transfer",
+      "/transfer?tab=send",
+      "/transfer?tab=bogus",
+      "/receive",
+      "/bill-pay",
+      "/cards",
+      "/statements",
+      "/mobile-deposit",
+      "/linked-accounts",
+      "/products",
+      "/settings",
+      "/services",
+      "/help",
+      "/admin",
+      "/accounts/detail",
+      "/transactions/receipt",
+      "/statements/detail",
+      "/login?notice=idle",
+      "/mfa/setup",
+      "/mfa/verify"
+    ],
+    "expectedChecks": 54
+  },
   "summary": {
-    "checks": 42,
-    "routes": 21,
-    "passed": 18,
-    "failed": 24,
+    "checks": 54,
+    "routes": 27,
+    "passed": 28,
+    "failed": 26,
     "failing": [
-      "/admin mobile",
-      "/products mobile",
-      "/settings desktop",
-      "/settings mobile",
-      "/admin desktop",
-      "/mobile-deposit desktop",
-      "/mobile-deposit mobile",
-      "/linked-accounts desktop",
-      "/linked-accounts mobile",
-      "/products desktop",
+      "/mfa/setup desktop",
+      "/mfa/setup mobile",
+      "/receive desktop",
+      "/receive mobile",
+      "/bill-pay desktop",
       "/bill-pay mobile",
       "/cards desktop",
       "/cards mobile",
       "/statements desktop",
       "/statements mobile",
-      "/transfer?tab=send mobile",
-      "/transfer?tab=bogus mobile",
-      "/receive desktop",
-      "/receive mobile",
-      "/bill-pay desktop",
-      "/transfer mobile",
-      "/transfer?tab=deposit mobile",
-      "/transfer?tab=withdraw mobile",
-      "/transfer?tab=transfer mobile"
+      "/mobile-deposit desktop",
+      "/mobile-deposit mobile",
+      "/linked-accounts desktop",
+      "/linked-accounts mobile",
+      "/products desktop",
+      "/products mobile",
+      "/settings desktop",
+      "/settings mobile",
+      "/admin desktop",
+      "/admin mobile",
+      "/accounts/detail desktop",
+      "/accounts/detail mobile",
+      "/transactions/receipt desktop",
+      "/transactions/receipt mobile",
+      "/statements/detail desktop",
+      "/statements/detail mobile"
     ]
   },
   "checks": [
     {
-      "route": "/admin",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 11.456,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 11.456% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/products",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 12.57,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 12.570% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/settings",
+      "route": "/mfa/setup",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "mfa-setup",
       "passed": false,
-      "differentPercent": 4.151,
-      "screenshots": null,
+      "differentPercent": 5.754,
+      "screenshots": {
+        "original": "mfa_setup-desktop.original.png",
+        "php": "mfa_setup-desktop.php.png",
+        "diff": "mfa_setup-desktop.diff.png"
+      },
       "errors": [
-        "pixels differ 4.151% (limit 0.05%)"
+        "screenshots differ by 5.754% of pixels (limit 0.05%)",
+        "  band y=720-760 x=140-791 (21312px): original near \"Verify and enable authenticator\" @165,723 601x44 || php near nothing",
+        "  band y=480-520 x=140-791 (10967px): original near nothing || php near \"Six-digit code Confirm and continue\" @233,412 464x123 ; \"Six-digit code\" @233,412 464x70 ; \"Confirm and continue\" @233,498 464x37",
+        "  band y=520-560 x=140-791 (7068px): original near \"Manual setup key\" @182,552 567x15 || php near \"Six-digit code Confirm and continue\" @233,412 464x123 ; \"Confirm and continue\" @233,498 464x37",
+        "  band y=760-800 x=140-791 (4342px): original near \"Verify and enable authenticator\" @165,723 601x44 ; \"Keep your setup key private. If you lose your phone, an admi\" @165,787 601x33 || php near nothing",
+        "text only in the original: \"Set up Google Authenticator\" | \"One authenticator device is linked to parity@example.test.\" | \"Open Google Authenticator on your phone and add a new account.\" | \"Scan this QR code, or enter the setup key manually.\" | \"Enter the current six-digit code from the app to finis"
       ]
     },
     {
-      "route": "/settings",
+      "route": "/mfa/setup",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "mfa-setup",
       "passed": false,
-      "differentPercent": 9.303,
-      "screenshots": null,
+      "differentPercent": 0.012,
+      "screenshots": {
+        "original": "mfa_setup-mobile.original.png",
+        "php": "mfa_setup-mobile.php.png",
+        "diff": "mfa_setup-mobile.diff.png"
+      },
       "errors": [
-        "pixels differ 9.303% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/services",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.003,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/services",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.0,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/help",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.003,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/help",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.0,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/admin",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 5.1,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 5.100% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/mobile-deposit",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 5.86,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 5.860% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/mobile-deposit",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 10.322,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 10.322% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/linked-accounts",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 4.34,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 4.340% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/linked-accounts",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 9.269,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 9.269% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/products",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 5.917,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 5.917% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/bill-pay",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 8.796,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 8.796% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/cards",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 10.267,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 10.267% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/cards",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 21.19,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 21.190% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/statements",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 1.866,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 1.866% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/statements",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 5.709,
-      "screenshots": null,
-      "errors": [
-        "forbidden text: \"Simulated\"",
-        "pixels differ 5.709% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/transfer?tab=send",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.038,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/transfer?tab=send",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 0.087,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 0.087% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/transfer?tab=bogus",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": true,
-      "differentPercent": 0.038,
-      "screenshots": null,
-      "errors": []
-    },
-    {
-      "route": "/transfer?tab=bogus",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 0.091,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 0.091% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/receive",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 3.148,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 3.148% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/receive",
-      "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 6.42,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 6.420% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/bill-pay",
-      "viewport": "desktop",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 5.038,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 5.038% (limit 0.05%)"
+        "original: wrong page: asked for /mfa/setup, the app is on /login",
+        "original: title is \"Sign In to Online Banking — FMB\", expected \"Set up authenticator — FMB\"",
+        "original: missing control: [data-testid=totp-secret]",
+        "php: wrong page: asked for /mfa/setup, the app is on /login",
+        "php: title is \"Sign In to Online Banking — FMB\", expected \"Set up authenticator — FMB\"",
+        "php: missing control: [data-testid=totp-secret]"
       ]
     },
     {
       "route": "/login",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "none",
       "passed": true,
-      "differentPercent": 0.0,
-      "screenshots": null,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "login-desktop.original.png",
+        "php": "login-desktop.php.png",
+        "diff": "login-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/login",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "none",
       "passed": true,
       "differentPercent": 0.012,
-      "screenshots": null,
+      "screenshots": {
+        "original": "login-mobile.original.png",
+        "php": "login-mobile.php.png",
+        "diff": "login-mobile.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/signup",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "none",
       "passed": true,
-      "differentPercent": 0.0,
-      "screenshots": null,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "signup-desktop.original.png",
+        "php": "signup-desktop.php.png",
+        "diff": "signup-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/signup",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "none",
       "passed": true,
       "differentPercent": 0.013,
-      "screenshots": null,
+      "screenshots": {
+        "original": "signup-mobile.original.png",
+        "php": "signup-mobile.php.png",
+        "diff": "signup-mobile.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/dashboard",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.005,
-      "screenshots": null,
+      "screenshots": {
+        "original": "dashboard-desktop.original.png",
+        "php": "dashboard-desktop.php.png",
+        "diff": "dashboard-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/dashboard",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.004,
-      "screenshots": null,
+      "screenshots": {
+        "original": "dashboard-mobile.original.png",
+        "php": "dashboard-mobile.php.png",
+        "diff": "dashboard-mobile.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transactions",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.004,
-      "screenshots": null,
+      "screenshots": {
+        "original": "transactions-desktop.original.png",
+        "php": "transactions-desktop.php.png",
+        "diff": "transactions-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transactions",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.004,
-      "screenshots": null,
+      "screenshots": {
+        "original": "transactions-mobile.original.png",
+        "php": "transactions-mobile.php.png",
+        "diff": "transactions-mobile.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transfer",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.038,
-      "screenshots": null,
+      "screenshots": {
+        "original": "transfer-desktop.original.png",
+        "php": "transfer-desktop.php.png",
+        "diff": "transfer-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transfer",
       "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 0.091,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 0.091% (limit 0.05%)"
-      ]
-    },
-    {
-      "route": "/transfer?tab=deposit",
-      "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
-      "differentPercent": 0.038,
-      "screenshots": null,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer-mobile.original.png",
+        "php": "transfer-mobile.php.png",
+        "diff": "transfer-mobile.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transfer?tab=deposit",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": {
+        "original": "transfer_tab_deposit-desktop.original.png",
+        "php": "transfer_tab_deposit-desktop.php.png",
+        "diff": "transfer_tab_deposit-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=deposit",
       "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 0.074,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 0.074% (limit 0.05%)"
-      ]
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer_tab_deposit-mobile.original.png",
+        "php": "transfer_tab_deposit-mobile.php.png",
+        "diff": "transfer_tab_deposit-mobile.diff.png"
+      },
+      "errors": []
     },
     {
       "route": "/transfer?tab=withdraw",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.038,
-      "screenshots": null,
+      "screenshots": {
+        "original": "transfer_tab_withdraw-desktop.original.png",
+        "php": "transfer_tab_withdraw-desktop.php.png",
+        "diff": "transfer_tab_withdraw-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transfer?tab=withdraw",
       "viewport": "mobile",
-      "auth": null,
-      "passed": false,
-      "differentPercent": 0.113,
-      "screenshots": null,
-      "errors": [
-        "pixels differ 0.113% (limit 0.05%)"
-      ]
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer_tab_withdraw-mobile.original.png",
+        "php": "transfer_tab_withdraw-mobile.php.png",
+        "diff": "transfer_tab_withdraw-mobile.diff.png"
+      },
+      "errors": []
     },
     {
       "route": "/transfer?tab=transfer",
       "viewport": "desktop",
-      "auth": null,
+      "auth": "customer",
       "passed": true,
       "differentPercent": 0.038,
-      "screenshots": null,
+      "screenshots": {
+        "original": "transfer_tab_transfer-desktop.original.png",
+        "php": "transfer_tab_transfer-desktop.php.png",
+        "diff": "transfer_tab_transfer-desktop.diff.png"
+      },
       "errors": []
     },
     {
       "route": "/transfer?tab=transfer",
       "viewport": "mobile",
-      "auth": null,
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer_tab_transfer-mobile.original.png",
+        "php": "transfer_tab_transfer-mobile.php.png",
+        "diff": "transfer_tab_transfer-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=send",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": {
+        "original": "transfer_tab_send-desktop.original.png",
+        "php": "transfer_tab_send-desktop.php.png",
+        "diff": "transfer_tab_send-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=send",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer_tab_send-mobile.original.png",
+        "php": "transfer_tab_send-mobile.php.png",
+        "diff": "transfer_tab_send-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=bogus",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0.038,
+      "screenshots": {
+        "original": "transfer_tab_bogus-desktop.original.png",
+        "php": "transfer_tab_bogus-desktop.php.png",
+        "diff": "transfer_tab_bogus-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/transfer?tab=bogus",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "transfer_tab_bogus-mobile.original.png",
+        "php": "transfer_tab_bogus-mobile.php.png",
+        "diff": "transfer_tab_bogus-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/receive",
+      "viewport": "desktop",
+      "auth": "customer",
       "passed": false,
-      "differentPercent": 0.09,
-      "screenshots": null,
+      "differentPercent": 3.148,
+      "screenshots": {
+        "original": "receive-desktop.original.png",
+        "php": "receive-desktop.php.png",
+        "diff": "receive-desktop.diff.png"
+      },
       "errors": [
-        "pixels differ 0.090% (limit 0.05%)"
+        "screenshots differ by 3.148% of pixels (limit 0.05%)",
+        "  band y=680-720 x=161-632 (8227px): original near \"Reason (optional)\" @161,627 471x62 ; \"Review request\" @161,705 471x44 || php near \"Reason (optional)\" @161,643 471x62 ; \"Review request\" @161,721 471x44",
+        "  band y=760-800 x=140-1288 (6933px): original near \"Requests you sent\" @161,803 133x23 || php near \"Review request\" @161,721 471x44",
+        "  band y=720-760 x=161-632 (6797px): original near \"Review request\" @161,705 471x44 || php near \"Review request\" @161,721 471x44",
+        "  band y=920-960 x=0-1428 (4892px): original near \"Requests you send will appear here.\" @141,839 1146x82 || php near \"Requests you send will appear here.\" @141,855 1146x82"
       ]
+    },
+    {
+      "route": "/receive",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 6.42,
+      "screenshots": {
+        "original": "receive-mobile.original.png",
+        "php": "receive-mobile.php.png",
+        "diff": "receive-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 6.420% of pixels (limit 0.05%)",
+        "  band y=720-760 x=29-361 (5755px): original near \"Review request\" @29,718 332x44 || php near \"Reason (optional)\" @29,656 332x62 ; \"Review request\" @29,734 332x44",
+        "  band y=760-800 x=12-378 (5396px): original near \"Review request\" @29,718 332x44 ; \"AccountsPay & TransferDepositServices\" @0,786 390x58 ; \"Accounts\" @0,786 98x58 ; \"Pay & Transfer\" @98,786 98x58 ; \"Deposit\" @195,786 98x58 ; \"Services\" @293,786 98x58 || php near \"Review request\" @29,734 332x44 ; \"A",
+        "  band y=680-720 x=29-361 (1897px): original near \"Reason (optional)\" @29,640 332x62 ; \"Review request\" @29,718 332x44 || php near \"Reason (optional)\" @29,656 332x62",
+        "  band y=520-560 x=29-361 (1803px): original near \"The person must have a FMB account.\" @29,530 332x17 ; \"Amount\" @29,562 332x62 ; \"Amount\" @29,562 332x18 || php near \"The person must have a FMB account.\" @29,546 332x17"
+      ]
+    },
+    {
+      "route": "/bill-pay",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 5.038,
+      "screenshots": {
+        "original": "bill_pay-desktop.original.png",
+        "php": "bill_pay-desktop.php.png",
+        "diff": "bill_pay-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 5.038% of pixels (limit 0.05%)",
+        "  band y=640-680 x=140-1288 (15184px): original near \"Encrypted before it is stored; only the last four digits are\" @161,648 545x17 ; \"Save company\" @722,582 545x83 ; \"Save company\" @722,625 545x40 || php near \"Bill payments\" @140,628 1148x28 ; \"No bill payments yet.\" @140,664 1148x52",
+        "  band y=600-640 x=140-1288 (9366px): original near \"Biller reference / account number\" @161,582 545x18 ; \"Save company\" @722,582 545x83 ; \"Save company\" @722,625 545x40 || php near \"Bill payments\" @140,628 1148x28",
+        "  band y=680-720 x=140-1288 (3951px): original near \"Payment activity\" @161,723 1106x23 || php near \"No bill payments yet.\" @140,664 1148x52",
+        "  band y=400-440 x=140-1288 (3883px): original near \"Saved companies\" @161,429 220x23 ; \"Close\" @1186,434 81x32 || php near \"Biller name\" @156,376 552x62 ; \"Category Utility Phone Internet Insurance Credit card Loan O\" @720,376 552x62 ; \"Utility Phone Internet Insurance Credit card Loan Other\" @720,",
+        "text only in the original: \"Manage saved companies, schedule a payment and review every detail before submitting.\" | \"Pay a bill\" | \"Choose a saved company, payment account and date.\" | \"Add a biller to get started\" | \"Scheduled payments\" | \"Select a payment date and review the details before submit"
+      ]
+    },
+    {
+      "route": "/bill-pay",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 8.796,
+      "screenshots": {
+        "original": "bill_pay-mobile.original.png",
+        "php": "bill_pay-mobile.php.png",
+        "diff": "bill_pay-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 8.796% of pixels (limit 0.05%)",
+        "  band y=880-920 x=12-378 (11928px): original near \"Save company\" @33,878 324x40 ; \"Save company\" @33,878 324x40 || php near nothing",
+        "  band y=120-160 x=12-360 (3246px): original near \"Manage saved companies, schedule a payment and review every \" @12,115 366x36 || php near \"Save a biller, then pay it. A payment waits for review; it p\" @12,113 366x60",
+        "  band y=440-480 x=12-362 (2537px): original near \"Scheduled payments\" @32,419 330x19 ; \"Select a payment date and review the details before submitti\" @32,443 330x36 || php near \"Category Utility Phone Internet Insurance Credit card Loan O\" @28,439 334x61 ; \"Utility Phone Internet Insurance Credit c",
+        "  band y=520-560 x=12-378 (2108px): original near \"Saved companies\" @33,532 220x23 ; \"Biller references are stored encrypted at rest.\" @33,557 220x17 ; \"Close\" @276,537 81x32 || php near \"Account number with the biller\" @28,512 334x62",
+        "text only in the original: \"Manage saved companies, schedule a payment and review every detail before submitting.\" | \"Pay a bill\" | \"Choose a saved company, payment account and date.\" | \"Add a biller to get started\" | \"Scheduled payments\" | \"Select a payment date and review the details before submit"
+      ]
+    },
+    {
+      "route": "/cards",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 10.27,
+      "screenshots": {
+        "original": "cards-desktop.original.png",
+        "php": "cards-desktop.php.png",
+        "diff": "cards-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 10.270% of pixels (limit 0.05%)",
+        "  band y=320-360 x=141-881 (19057px): original near \"Visa Debit\" @169,305 72x15 ; \"Zero liability protection\" @719,338 553x19 ; \"You're never responsible for unauthorized transactions on yo\" @719,363 553x37 || php near \"Freeze card\" @156,316 104x38 ; \"Freeze card\" @156,316 104x38 ; \"New daily limit ",
+        "  band y=480-520 x=140-1268 (18789px): original near \"Ada Parity\" @169,471 79x18 ; \"09/29\" @355,471 48x18 ; \"•••\" @509,471 22x18 ; \"Misplaced your card? Lock it in one click — recurring paymen\" @719,477 553x37 || php near \"Daily limit $500.00 Spent today $0.00\" @1208,402 64x76 ; \"$0.00\" @1208,458 64",
+        "  band y=960-1000 x=139-1208 (18372px): original near \"Zero liability protection\" @719,946 553x19 ; \"You're never responsible for unauthorized transactions on yo\" @719,971 553x37 || php near nothing",
+        "  band y=360-400 x=140-1208 (18225px): original near \"Zero liability protection\" @719,338 553x19 ; \"You're never responsible for unauthorized transactions on yo\" @719,363 553x37 || php near \"Visa Credit card ending •••• 9911\" @156,402 236x22 ; \"Daily limit $500.00 Spent today $0.00\" @1208,402 64x76 ",
+        "text only in the original: \"Manage FMB debit and credit cards. New cards appear here after approval.\" | \"Apply for a card\" | \"Everyday Checking\" | \"FMB\" | \"Visa Debit\" | \"Card holder\" | \"Ada Parity\" | \"Expires\" | \"09/29\" | \"CVV\" | \"•••\" | \"Lock or unlock your card\" | \"Lock your card instantly to blo"
+      ]
+    },
+    {
+      "route": "/cards",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 21.196,
+      "screenshots": {
+        "original": "cards-mobile.original.png",
+        "php": "cards-mobile.php.png",
+        "diff": "cards-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 21.196% of pixels (limit 0.05%)",
+        "  band y=1280-1320 x=11-379 (14233px): original near \"Visa Credit\" @41,1263 82x15 || php near nothing",
+        "  band y=360-400 x=12-377 (14131px): original near \"•••• •••• •••• 4242\" @41,402 308x26 || php near \"New daily limit (USD) Save limit\" @28,331 334x106 ; \"New daily limit (USD)\" @28,331 334x62 ; \"Save limit\" @28,401 89x36",
+        "  band y=1360-1400 x=11-379 (13942px): original near \"•••• •••• •••• 9911\" @41,1346 308x26 ; \"Card holder\" @41,1383 79x13 ; \"Ada Parity\" @41,1396 79x18 ; \"Expires\" @200,1383 48x13 ; \"09/29\" @200,1396 48x18 ; \"CVV\" @327,1383 22x13 || php near nothing",
+        "  band y=1240-1280 x=11-379 (13888px): original near \"FMB\" @41,1243 82x18 ; \"Visa Credit\" @41,1263 82x15 || php near nothing",
+        "text only in the original: \"Card Services\" | \"Manage FMB debit and credit cards. New cards appear here after approval.\" | \"Apply for a card\" | \"Everyday Checking\" | \"FMB\" | \"Visa Debit\" | \"Card holder\" | \"Ada Parity\" | \"Expires\" | \"09/29\" | \"CVV\" | \"•••\" | \"Lock or unlock your card\" | \"Lock your car"
+      ]
+    },
+    {
+      "route": "/statements",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 1.866,
+      "screenshots": {
+        "original": "statements-desktop.original.png",
+        "php": "statements-desktop.php.png",
+        "diff": "statements-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 1.866% of pixels (limit 0.05%)",
+        "  band y=160-200 x=140-1288 (6341px): original near \"Statements & Documents\" @140,132 491x30 ; \"Monthly account statements are generated automatically. Sele\" @140,166 491x18 || php near \"Statements\" @140,132 1148x32 ; \"Simulated statements. Every statement in this demo is built \" @140,168 1148x38",
+        "  band y=200-240 x=140-1288 (5037px): original near \"Statement periodTransactionsTotal inTotal outDocument\" @141,222 1146x36 ; \"Statement period\" @141,222 319x36 ; \"Transactions\" @460,222 218x36 ; \"Total in\" @678,222 176x36 ; \"Total out\" @854,222 170x36 ; \"Document\" @1024,222 263x36 || php near \"Sim",
+        "  band y=320-360 x=140-1288 (3731px): original near \"November 202611+$4,624.47-$2,525.09View statement >\" @141,307 1146x48 ; \"November 2026\" @141,307 319x48 ; \"November 2026\" @161,321 279x20 ; \"11\" @460,307 218x48 ; \"+$4,624.47\" @678,307 176x48 ; \"-$2,525.09\" @854,307 170x48 || php near \"Statement f",
+        "  band y=280-320 x=140-1288 (3122px): original near \"December 20262$0.00-$91.17View statement >\" @141,258 1146x49 ; \"December 2026\" @141,258 319x49 ; \"December 2026\" @161,273 279x20 ; \"2\" @460,258 218x49 ; \"$0.00\" @678,258 176x49 ; \"-$91.17\" @854,258 170x49 || php near \"Statement for 2026-12\" @140,2",
+        "text only in the original: \"Monthly account statements are generated automatically. Select a statement to view or print.\" | \"Statement periodTransactionsTotal inTotal outDocument\" | \"Statement period\" | \"Transactions\" | \"Total in\" | \"Total out\" | \"Document\" | \"December 20262$0.00-$91.17View statemen"
+      ]
+    },
+    {
+      "route": "/statements",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 5.709,
+      "screenshots": {
+        "original": "statements-mobile.original.png",
+        "php": "statements-mobile.php.png",
+        "diff": "statements-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 5.709% of pixels (limit 0.05%)",
+        "  band y=120-160 x=12-378 (4461px): original near \"Monthly account statements are generated automatically. Sele\" @12,115 366x36 || php near \"Simulated statements. Every statement in this demo is built \" @12,117 366x78",
+        "  band y=200-240 x=12-378 (1917px): original near \"December 2026View >Total in$0.00Total out-$91.172 transactio\" @13,189 364x251 ; \"December 2026View >\" @29,203 332x21 ; \"December 2026\" @29,203 129x21 ; \"December 2026\" @55,203 103x21 ; \"View >\" @325,203 36x17 ; \"Total in\" @29,236 160x15 || php near ",
+        "  band y=160-200 x=12-378 (1900px): original near \"December 2026View >Total in$0.00Total out-$91.172 transactio\" @13,189 364x251 ; \"December 2026View >\" @29,203 332x21 ; \"December 2026\" @29,203 129x21 ; \"December 2026\" @55,203 103x21 ; \"View >\" @325,203 36x17 || php near \"Simulated statements. Every",
+        "  band y=320-360 x=12-378 (1889px): original near \"December 2026View >Total in$0.00Total out-$91.172 transactio\" @13,189 364x251 ; \"November 2026View >\" @29,329 332x21 ; \"November 2026\" @29,329 130x21 ; \"November 2026\" @55,329 104x21 ; \"View >\" @325,329 36x17 ; \"Total in\" @29,362 160x15 || php near ",
+        "text only in the original: \"Statements & Documents\" | \"Monthly account statements are generated automatically. Select a statement to view or print.\" | \"December 2026View >Total in$0.00Total out-$91.172 transactionsNovember 2026View >Total in+$4,624.47Total out-$2,525.0911 transactions\" | \"December 2"
+      ]
+    },
+    {
+      "route": "/mobile-deposit",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 5.86,
+      "screenshots": {
+        "original": "mobile_deposit-desktop.original.png",
+        "php": "mobile_deposit-desktop.php.png",
+        "diff": "mobile_deposit-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 5.860% of pixels (limit 0.05%)",
+        "  band y=760-800 x=334-1094 (27782px): original near \"Review mobile deposit\" @359,757 710x44 || php near nothing",
+        "  band y=200-240 x=140-1288 (9341px): original near \"Deposit a check\" @355,234 114x23 || php near \"Simulated: submitting this form does not deposit a check. Al\" @140,196 1148x58",
+        "  band y=560-600 x=156-1094 (5324px): original near \"Front of check Tap to capture or choose imageBack of check T\" @359,557 710x180 ; \"Front of check Tap to capture or choose image\" @359,557 349x180 ; \"Front of check\" @372,570 323x18 ; \"Tap to capture or choose image\" @372,596 323x128 ; \"Back of che",
+        "  band y=160-200 x=140-1288 (4662px): original near \"Mobile deposit\" @140,132 288x30 ; \"Review the details and submit a mobile check deposit.\" @140,166 288x18 ; \"Add funds from bank\" @1172,167 116x17 ; \"Add funds from bank\" @1172,167 116x17 || php near \"Mobile deposit\" @140,132 1148x32 ; \"Enter the ",
+        "text only in the original: \"Review the details and submit a mobile check deposit.\" | \"Add funds from bank\" | \"Deposit a check\" | \"Check images stay on this device\" | \"Deposit into\" | \"Check amount\" | \"Check number\" | \"Front of check Tap to capture or choose imageBack of check Tap to capture or choos"
+      ]
+    },
+    {
+      "route": "/mobile-deposit",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 10.322,
+      "screenshots": {
+        "original": "mobile_deposit-mobile.original.png",
+        "php": "mobile_deposit-mobile.php.png",
+        "diff": "mobile_deposit-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 10.322% of pixels (limit 0.05%)",
+        "  band y=1000-1040 x=12-378 (7302px): original near \"Front of check Tap to capture or choose imageBack of check T\" @29,625 332x372 ; \"Back of check Tap to capture or choose image\" @29,817 332x180 ; \"Review mobile deposit\" @29,1017 332x44 || php near nothing",
+        "  band y=1040-1080 x=12-378 (6797px): original near \"Review mobile deposit\" @29,1017 332x44 ; \"Keep your check until the deposit appears in account activit\" @29,1081 332x17 || php near nothing",
+        "  band y=600-640 x=12-378 (6596px): original near \"4–20 letters or numbers\" @29,588 332x17 ; \"Front of check Tap to capture or choose imageBack of check T\" @29,625 332x372 ; \"Front of check Tap to capture or choose image\" @29,625 332x180 ; \"Front of check\" @42,638 306x18 || php near \"Submit deposit ",
+        "  band y=200-240 x=12-378 (3532px): original near \"Deposit a check\" @33,212 114x23 || php near \"Simulated: submitting this form does not deposit a check. Al\" @12,185 366x118",
+        "text only in the original: \"Review the details and submit a mobile check deposit.\" | \"Add funds from bank\" | \"Deposit a check\" | \"Check images stay on this device\" | \"Deposit into\" | \"Check amount\" | \"Check number\" | \"Front of check Tap to capture or choose imageBack of check Tap to capture or choos"
+      ]
+    },
+    {
+      "route": "/linked-accounts",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 4.34,
+      "screenshots": {
+        "original": "linked_accounts-desktop.original.png",
+        "php": "linked_accounts-desktop.php.png",
+        "diff": "linked_accounts-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 4.340% of pixels (limit 0.05%)",
+        "  band y=200-240 x=140-1288 (8270px): original near \"Add an external account\" @161,234 174x23 || php near \"Simulated: no real deposit is sent to your bank. Verificatio\" @140,196 1148x38",
+        "  band y=560-600 x=140-1288 (7473px): original near \"Save external account\" @161,565 1106x40 ; \"Save external account\" @161,565 203x40 || php near \"Save external account\" @156,556 1116x36 ; \"Save external account\" @156,556 180x36",
+        "  band y=160-200 x=140-1288 (4664px): original near \"Linked Accounts\" @140,132 356x30 ; \"Add and verify an external account to use as a transfer dest\" @140,166 356x18 ; \"Back to transfers\" @1168,148 120x36 ; \"Back to transfers\" @1168,148 120x36 || php near \"Linked accounts\" @140,132 1148x32 ; \"Add a",
+        "  band y=360-400 x=140-1288 (3990px): original near \"Bank or credit union\" @161,343 547x62 ; \"Bank or credit union\" @161,343 547x18 ; \"Account nickname\" @720,343 547x62 ; \"Account nickname\" @720,343 547x18 || php near \"Bank or credit union\" @156,306 552x62 ; \"Account nickname\" @720,306 552x62 ; \"Acc",
+        "text only in the original: \"Add and verify an external account to use as a transfer destination.\" | \"Back to transfers\" | \"Account and routing numbers are used only to check the entry and derive the last four digits. Full numbers are discarded and never stored.\" | \"Account type\" | \"Saved transfer de"
+      ]
+    },
+    {
+      "route": "/linked-accounts",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 9.269,
+      "screenshots": {
+        "original": "linked_accounts-mobile.original.png",
+        "php": "linked_accounts-mobile.php.png",
+        "diff": "linked_accounts-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 9.269% of pixels (limit 0.05%)",
+        "  band y=720-760 x=12-378 (4464px): original near \"Routing number\" @33,672 324x62 ; \"Save external account\" @33,746 324x40 ; \"Save external account\" @33,746 203x40 || php near \"Only the last four digits of the account number are kept. Th\" @28,704 334x48",
+        "  band y=760-800 x=12-378 (4455px): original near \"Save external account\" @33,746 324x40 ; \"Save external account\" @33,746 203x40 ; \"AccountsPay & TransferDepositServices\" @0,786 390x58 ; \"Accounts\" @0,786 98x58 ; \"Pay & Transfer\" @98,786 98x58 ; \"Deposit\" @195,786 98x58 || php near \"Save external a",
+        "  band y=120-160 x=12-372 (3056px): original near \"Add and verify an external account to use as a transfer dest\" @12,115 366x18 ; \"Back to transfers\" @12,145 366x36 ; \"Back to transfers\" @12,145 120x36 || php near \"Add an account at another bank, verify it, then withdraw to \" @12,113 366x40",
+        "  band y=200-240 x=12-378 (2964px): original near \"Add an external account\" @33,231 174x23 || php near \"Simulated: no real deposit is sent to your bank. Verificatio\" @12,165 366x98",
+        "text only in the original: \"Add and verify an external account to use as a transfer destination.\" | \"Back to transfers\" | \"Account and routing numbers are used only to check the entry and derive the last four digits. Full numbers are discarded and never stored.\" | \"Account type\" | \"Saved transfer de"
+      ]
+    },
+    {
+      "route": "/products",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 5.917,
+      "screenshots": {
+        "original": "products-desktop.original.png",
+        "php": "products-desktop.php.png",
+        "diff": "products-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 5.917% of pixels (limit 0.05%)",
+        "  band y=520-560 x=140-1288 (6373px): original near \"Everyday CheckingNo monthly fee checking with bill pay, mobi\" @141,314 1146x635 ; \"Earn 4.25% APY with no monthly maintenance fee and no minimu\" @209,514 407x20 ; \"4.25% APY\" @209,538 407x17 ; \"Account nickname (optional)\" @871,511 396x62 ; \"Accou",
+        "  band y=880-920 x=140-1288 (6335px): original near \"Everyday CheckingNo monthly fee checking with bill pay, mobi\" @141,314 1146x635 ; \"Account nickname (optional)\" @871,829 396x62 ; \"Apply to open\" @871,901 106x32 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @140,244 1",
+        "  band y=400-440 x=140-1288 (6286px): original near \"Everyday CheckingNo monthly fee checking with bill pay, mobi\" @141,314 1146x635 ; \"Account nickname (optional)\" @871,352 396x62 ; \"Apply to open\" @871,424 106x32 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @140,244 1",
+        "  band y=280-320 x=140-1288 (5720px): original near \"Additional checking, savings, money market and CD accounts.\" @141,270 1146x45 ; \"Everyday CheckingNo monthly fee checking with bill pay, mobi\" @141,314 1146x635 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @140,244 11",
+        "text only in the original: \"Open an account or apply for a card\" | \"Choose a product. New accounts and cards appear on Account Summary after an administrator approves the application.\" | \"Personal banking\" | \"Additional checking, savings, money market and CD accounts.\" | \"Account nickname (optional)"
+      ]
+    },
+    {
+      "route": "/products",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 12.57,
+      "screenshots": {
+        "original": "products-mobile.original.png",
+        "php": "products-mobile.php.png",
+        "diff": "products-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 12.570% of pixels (limit 0.05%)",
+        "  band y=520-560 x=12-378 (3832px): original near \"Everyday CheckingNo monthly fee checking with bill pay, mobi\" @13,331 364x1017 ; \"Apply to open\" @33,521 106x32 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @12,213 366x2308 ; \"Earn 4.25% APY with no monthly maintenance",
+        "  band y=2480-2520 x=12-378 (3770px): original near \"FMB Visa Debit CardUse a linked checking balance anywhere Vi\" @13,2100 364x613 ; \"Apply for this card\" @33,2468 324x42 ; \"Apply for this card\" @33,2478 132x32 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @12,213 366x2",
+        "  band y=1640-1680 x=12-378 (3568px): original near \"Business CheckingChecking built for small business — unlimit\" @13,1465 364x478 ; \"Account nickname (optional)\" @33,1583 324x62 ; \"Apply to open\" @33,1655 106x32 || php near \"Everyday Checking No monthly fee checking with bill pay, mob\" @12,213 366",
+        "  band y=2280-2320 x=12-378 (3516px): original near \"FMB Visa Debit CardUse a linked checking balance anywhere Vi\" @13,2100 364x613 ; \"Draw fromEveryday Checking\" @33,2218 324x62 ; \"Everyday Checking\" @33,2240 324x40 ; \"Apply for this card\" @33,2290 132x32 || php near \"Everyday Checking No monthly f",
+        "text only in the original: \"Open an account or apply for a card\" | \"Choose a product. New accounts and cards appear on Account Summary after an administrator approves the application.\" | \"Personal banking\" | \"Additional checking, savings, money market and CD accounts.\" | \"Account nickname (optional)"
+      ]
+    },
+    {
+      "route": "/settings",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 4.151,
+      "screenshots": {
+        "original": "settings-desktop.original.png",
+        "php": "settings-desktop.php.png",
+        "diff": "settings-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 4.151% of pixels (limit 0.05%)",
+        "  band y=440-480 x=140-1288 (8228px): original near \"Phone (optional)\" @161,384 520x62 ; \"Email address\" @161,462 520x18 ; \"Save username\" @747,445 137x40 || php near \"Save profile\" @156,436 552x36 ; \"Save profile\" @156,436 111x36",
+        "  band y=560-600 x=140-1288 (6210px): original near \"Save changes\" @161,560 129x40 ; \"Show\" @1215,531 48x40 ; \"Show\" @1215,535 48x32 ; \"New passcode\" @747,587 520x18 || php near \"Choose a Username / User ID\" @156,572 416x62",
+        "  band y=680-720 x=140-1288 (6107px): original near \"Authenticator code\" @747,665 520x18 || php near \"3–32 characters: letters, numbers, periods, underscores and \" @156,646 416x32 ; \"Save Username / User ID\" @156,690 416x36 ; \"Save Username / User ID\" @156,690 197x36",
+        "  band y=760-800 x=140-1288 (5912px): original near \"Update passcode\" @747,764 150x40 || php near \"Change passcode\" @140,774 1148x28",
+        "text only in the original: \"Customer Service & Settings\" | \"Manage your profile, sign-in credentials, and account preferences.\" | \"Profile information\" | \"Email address\" | \"Contact customer service to change your sign-in email.\" | \"Save changes\" | \"Sign-in & passcode\" | \"You do not have a Username /"
+      ]
+    },
+    {
+      "route": "/settings",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 9.303,
+      "screenshots": {
+        "original": "settings-mobile.original.png",
+        "php": "settings-mobile.php.png",
+        "diff": "settings-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 9.303% of pixels (limit 0.05%)",
+        "  band y=760-800 x=12-378 (4557px): original near \"You do not have a Username / User ID yet. You can keep signi\" @33,753 324x56 ; \"AccountsPay & TransferDepositServices\" @0,786 390x58 ; \"Accounts\" @0,786 98x58 ; \"Pay & Transfer\" @98,786 98x58 ; \"Deposit\" @195,786 98x58 ; \"Services\" @293,786 98x58 ||",
+        "  band y=480-520 x=12-378 (3887px): original near \"Email address\" @33,489 324x18 || php near \"Save profile\" @28,479 334x36 ; \"Save profile\" @28,479 111x36",
+        "  band y=920-960 x=12-378 (3808px): original near \"3-32 characters: letters, numbers, periods, underscores, hyp\" @33,887 324x33 ; \"Save username\" @33,932 137x40 || php near \"Current passcode\" @28,885 334x62 ; \"New passcode (at least 8 characters)\" @28,959 334x62",
+        "  band y=600-640 x=12-378 (3730px): original near \"Save changes\" @33,587 129x40 || php near \"Choose a Username / User ID\" @28,615 334x62",
+        "text only in the original: \"Customer Service & Settings\" | \"Manage your profile, sign-in credentials, and account preferences.\" | \"Profile information\" | \"Email address\" | \"Contact customer service to change your sign-in email.\" | \"Save changes\" | \"Sign-in & passcode\" | \"You do not have a Username /"
+      ]
+    },
+    {
+      "route": "/services",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0.003,
+      "screenshots": {
+        "original": "services-desktop.original.png",
+        "php": "services-desktop.php.png",
+        "diff": "services-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/services",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "services-mobile.original.png",
+        "php": "services-mobile.php.png",
+        "diff": "services-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/help",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0.003,
+      "screenshots": {
+        "original": "help-desktop.original.png",
+        "php": "help-desktop.php.png",
+        "diff": "help-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/help",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "help-mobile.original.png",
+        "php": "help-mobile.php.png",
+        "diff": "help-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/admin",
+      "viewport": "desktop",
+      "auth": "admin",
+      "passed": false,
+      "differentPercent": 5.099,
+      "screenshots": {
+        "original": "admin-desktop.original.png",
+        "php": "admin-desktop.php.png",
+        "diff": "admin-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 5.099% of pixels (limit 0.05%)",
+        "  band y=360-400 x=141-1266 (8543px): original near \"New payment approvals post immediately. No posting-date sele\" @184,358 1060x20 ; \"Switching never changes an existing scheduled payment. Both \" @184,382 1060x16 || php near \"Payments Enrollments Linked accounts Products Customers and \" @140,357 11",
+        "  band y=280-320 x=162-1266 (8434px): original near \"Normal mode · Immediate posting on approval\" @184,270 353x24 ; \"Your browser session only\" @1065,269 179x25 ; \"Normal modeReal-life mode\" @184,306 1060x40 ; \"Normal mode\" @184,306 125x40 ; \"Real-life mode\" @317,306 132x40 || php near \"New payment ",
+        "  band y=560-600 x=156-1266 (6747px): original near \"OverviewApprovalsCustomersScheduled paymentsEnroll customerB\" @171,569 1086x32 ; \"Overview\" @171,569 77x32 ; \"Approvals\" @252,569 83x32 ; \"Customers\" @339,569 87x32 ; \"Scheduled payments\" @430,569 144x32 ; \"Enroll customer\" @578,569 115x32 || php ",
+        "  band y=400-440 x=141-1266 (6338px): original near \"Switching never changes an existing scheduled payment. Both \" @184,382 1060x16 || php near \"Payment approvals\" @140,393 1148x28 ; \"Normal mode: approving a customer payment posts it immediate\" @140,425 1148x20 ; \"Normal mode:\" @140,427 94x16",
+        "text only in the original: \"Admin workspace\" | \"Signed in as admin@example.test · 1 item awaiting review\" | \"Normal modeReal-life mode\" | \"Real-life mode\" | \"New payment approvals post immediately. No posting-date selection is required. Direct admin payments and non-payment approvals take effect imm"
+      ]
+    },
+    {
+      "route": "/admin",
+      "viewport": "mobile",
+      "auth": "admin",
+      "passed": false,
+      "differentPercent": 11.454,
+      "screenshots": {
+        "original": "admin-mobile.original.png",
+        "php": "admin-mobile.php.png",
+        "diff": "admin-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 11.454% of pixels (limit 0.05%)",
+        "  band y=1080-1120 x=26-364 (6211px): original near \"Manage a customer\" @47,1090 140x23 || php near \"Approve and post now Decline\" @28,1079 334x38 ; \"Approve and post now\" @28,1081 175x36 ; \"Decline\" @211,1079 76x38",
+        "  band y=320-360 x=26-364 (5899px): original near \"Normal modeReal-life mode\" @44,299 302x40 ; \"Normal mode\" @44,299 125x40 ; \"Real-life mode\" @177,299 132x40 ; \"New payment approvals post immediately. No posting-date sele\" @44,351 302x78 || php near \"Switching never changes an existing scheduled pa",
+        "  band y=1960-2000 x=28-262 (4139px): original near \"© 2026 FMB.\" @16,1954 358x16 ; \"HelpServicesSettings\" @16,1978 358x16 ; \"Help\" @128,1978 22x16 ; \"Services\" @166,1978 41x16 ; \"Settings\" @223,1978 39x16 || php near \"Submit for approval\" @28,1951 164x36",
+        "  band y=280-320 x=26-364 (4133px): original near \"Your browser session only\" @44,262 179x25 ; \"Normal modeReal-life mode\" @44,299 302x40 ; \"Normal mode\" @44,299 125x40 ; \"Real-life mode\" @177,299 132x40 || php near \"New payment approvals post immediately. No posting-date sele\" @30,276 330x39 ; \"Swi",
+        "text only in the original: \"Admin workspace\" | \"Signed in as admin@example.test · 1 item awaiting review\" | \"Normal modeReal-life mode\" | \"Real-life mode\" | \"New payment approvals post immediately. No posting-date selection is required. Direct admin payments and non-payment approvals take effect imm"
+      ]
+    },
+    {
+      "route": "/accounts/detail",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 8.008,
+      "screenshots": {
+        "original": "accounts_detail-desktop.original.png",
+        "php": "accounts_detail-desktop.php.png",
+        "diff": "accounts_detail-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 8.008% of pixels (limit 0.05%)",
+        "  band y=280-320 x=140-1288 (42779px): original near \"Available balance\" @217,276 117x17 ; \"$1,778.50\" @217,293 117x33 || php near \"Posted balance$1,842.50\" @140,232 568x76 ; \"$1,842.50\" @156,264 536x28 ; \"Available$1,778.50\" @720,232 568x76 ; \"$1,778.50\" @736,264 536x28",
+        "  band y=320-360 x=140-1288 (28712px): original near \"$1,778.50\" @217,293 117x33 || php near \"Activity\" @140,332 1148x28",
+        "  band y=240-280 x=140-1288 (26879px): original near \"Available balance\" @217,276 117x17 || php near \"Posted balance$1,842.50\" @140,232 568x76 ; \"Posted balance\" @156,248 536x16 ; \"$1,842.50\" @156,264 536x28 ; \"Available$1,778.50\" @720,232 568x76 ; \"Available\" @736,248 536x16 ; \"$1,778.50\" @736,264 ",
+        "  band y=400-440 x=140-1288 (4910px): original near \"Account number4801 0000 1234\" @165,366 251x39 ; \"4801 0000 1234\" @165,386 251x20 ; \"Routing number021000021\" @448,366 251x39 ; \"021000021\" @448,386 251x20 ; \"Account typeChecking\" @730,366 251x39 ; \"Checking\" @730,386 251x20 || php near \"DateDescr",
+        "text only in the original: \"Back to Account Summary\" | \"Account number ending in 1234 · Routing 021000021\" | \"ACTIVETransfer funds Card settings\" | \"ACTIVE\" | \"Transfer funds\" | \"Card settings\" | \"Available balance\" | \"Account number4801 0000 1234\" | \"Account number\" | \"4801 0000 1234\" | \"Routing nu"
+      ]
+    },
+    {
+      "route": "/accounts/detail",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 11.519,
+      "screenshots": {
+        "original": "accounts_detail-mobile.original.png",
+        "php": "accounts_detail-mobile.php.png",
+        "diff": "accounts_detail-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 11.519% of pixels (limit 0.05%)",
+        "  band y=280-320 x=13-377 (12541px): original near \"Available balance\" @89,273 117x17 ; \"$1,778.50\" @89,290 117x33 || php near \"Available$1,778.50\" @12,269 366x76 ; \"Available\" @28,285 334x16 ; \"$1,778.50\" @28,301 334x28",
+        "  band y=240-280 x=12-378 (9322px): original near \"Available balance\" @89,273 117x17 || php near \"Posted balance$1,842.50\" @12,181 366x76 ; \"$1,842.50\" @28,213 334x28 ; \"Available$1,778.50\" @12,269 366x76",
+        "  band y=320-360 x=12-378 (8376px): original near \"$1,778.50\" @89,290 117x33 ; \"Account number4801 0000 1234\" @37,363 142x39 ; \"Account number\" @37,363 142x16 ; \"Routing number021000021\" @211,363 142x39 ; \"Routing number\" @211,363 142x16 || php near \"Available$1,778.50\" @12,269 366x76 ; \"$1,778.50\" ",
+        "  band y=160-200 x=13-332 (3237px): original near \"Account number ending in 1234 · Routing 021000021\" @12,149 366x18 ; \"ACTIVETransfer funds Card settings\" @12,179 366x36 ; \"ACTIVE\" @12,188 54x19 ; \"Transfer funds\" @76,179 117x36 ; \"Card settings\" @204,179 129x36 || php near \"•••• 1234 · CHECKING\" @",
+        "text only in the original: \"Back to Account Summary\" | \"Account number ending in 1234 · Routing 021000021\" | \"ACTIVETransfer funds Card settings\" | \"ACTIVE\" | \"Transfer funds\" | \"Card settings\" | \"Available balance\" | \"Account number4801 0000 1234\" | \"Account number\" | \"4801 0000 1234\" | \"Routing nu"
+      ]
+    },
+    {
+      "route": "/transactions/receipt",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 2.295,
+      "screenshots": {
+        "original": "transactions_receipt-desktop.original.png",
+        "php": "transactions_receipt-desktop.php.png",
+        "diff": "transactions_receipt-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 2.295% of pixels (limit 0.05%)",
+        "  band y=880-920 x=330-655 (5244px): original near \"Back to account activityAccounts overview\" @330,886 768x40 ; \"Back to account activity\" @330,886 171x40 ; \"Accounts overview\" @513,886 141x40 || php near \"© 2026 FMB.\" @140,864 62x16 ; \"Help & support Services Settings\" @1108,864 180x16 ; \"Help & s",
+        "  band y=200-240 x=165-1098 (3417px): original near \"FMB · Transaction record\" @351,234 181x23 || php near \"Transaction receipt\" @164,188 1100x28 ; \"FMB Demo Bank · fictional. Not a statement of a real account\" @164,216 1100x20",
+        "  band y=840-880 x=0-1428 (2959px): original near \"Bill payment record. Review the status and details of this p\" @330,824 768x42 ; \"Bill payment record.\" @350,838 106x12 || php near \"© 2026 FMB.\" @140,864 62x16 ; \"Help & support Services Settings\" @1108,864 180x16 ; \"Help & support\" @1108,864 69x16 ",
+        "  band y=920-960 x=0-1428 (2461px): original near \"Back to account activityAccounts overview\" @330,886 768x40 ; \"Back to account activity\" @330,886 171x40 ; \"Accounts overview\" @513,886 141x40 || php near nothing",
+        "text only in the original: \"Transaction details and status\" | \"Account activity Print / Save PDF\" | \"Print / Save PDF\" | \"FMB · Transaction record\" | \"Transaction typeBill payment\" | \"Transaction type\" | \"Bill payment\" | \"MethodBill Pay\" | \"Method\" | \"Date and timeDec 2, 2026 · 8:16 PM\" | \"Date and "
+      ]
+    },
+    {
+      "route": "/transactions/receipt",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 6.296,
+      "screenshots": {
+        "original": "transactions_receipt-mobile.original.png",
+        "php": "transactions_receipt-mobile.php.png",
+        "diff": "transactions_receipt-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 6.296% of pixels (limit 0.05%)",
+        "  band y=880-920 x=12-337 (5388px): original near \"Back to account activityAccounts overview\" @12,885 366x40 ; \"Back to account activity\" @12,885 171x40 ; \"Accounts overview\" @195,885 141x40 || php near nothing",
+        "  band y=160-200 x=12-378 (2648px): original near \"Account activity Print / Save PDF\" @12,145 366x36 ; \"Account activity\" @12,145 137x36 ; \"Print / Save PDF\" @159,145 149x36 || php near \"Transaction receipt\" @36,137 318x28 ; \"FMB Demo Bank · fictional. Not a statement of a real account\" @36,165 318x",
+        "  band y=120-160 x=12-308 (1786px): original near \"Transaction details and status\" @12,115 366x18 ; \"Account activity Print / Save PDF\" @12,145 366x36 ; \"Account activity\" @12,145 137x36 ; \"Print / Save PDF\" @159,145 149x36 || php near \"Transaction receipt\" @36,137 318x28",
+        "  band y=80-120 x=12-232 (1528px): original near \"Transaction receipt\" @12,81 366x30 ; \"Transaction details and status\" @12,115 366x18 || php near \"← Back to transactions\" @12,81 366x20 ; \"← Back to transactions\" @12,83 144x16",
+        "text only in the original: \"Transaction details and status\" | \"Account activity Print / Save PDF\" | \"Account activity\" | \"Print / Save PDF\" | \"FMB · Transaction record\" | \"Transaction typeBill payment\" | \"Transaction type\" | \"Bill payment\" | \"MethodBill Pay\" | \"Method\" | \"Date and timeDec 2, 2026 · "
+      ]
+    },
+    {
+      "route": "/statements/detail",
+      "viewport": "desktop",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 2.982,
+      "screenshots": {
+        "original": "statements_detail-desktop.original.png",
+        "php": "statements_detail-desktop.php.png",
+        "diff": "statements_detail-desktop.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 2.982% of pixels (limit 0.05%)",
+        "  band y=160-200 x=140-1288 (7847px): original near \"Back to Statements & Documents Print / Save PDF\" @140,132 1148x36 ; \"Back to Statements & Documents\" @140,141 212x18 ; \"Print / Save PDF\" @1139,132 149x36 || php near \"SIMULATED STATEMENT — FICTIONAL DATA. This is not a real ban\" @140,160 1148x40",
+        "  band y=520-560 x=141-1098 (3552px): original near \"Total credits\" @380,546 200x14 ; \"$0.00\" @380,562 200x20 ; \"Total debits\" @613,546 200x14 ; \"-$91.17\" @613,562 200x20 ; \"Net change\" @847,546 201x14 ; \"-$91.17\" @847,562 201x20 || php near \"2026-12-02 Corner Coffee -$4.75\" @140,494 1148x37 ; \"2026",
+        "  band y=840-880 x=0-1428 (3498px): original near \"© 2026 FMB.\" @140,883 62x16 ; \"Help & supportServicesSettings\" @1108,883 180x16 ; \"Help & support\" @1108,883 69x16 ; \"Services\" @1194,883 40x16 ; \"Settings\" @1250,883 38x16 || php near \"© 2026 FMB.\" @140,864 62x16 ; \"Help & support Services Settings",
+        "  band y=440-480 x=140-1288 (2695px): original near \"High-Yield Savings•••• 5678 · SAVINGS$5,218.70\" @364,403 701x55 ; \"•••• 5678 · SAVINGS\" @380,431 415x16 ; \"$5,218.70\" @811,403 253x55 ; \"Platinum Credit Card•••• 9911 · CREDIT$357.17\" @364,458 701x55 ; \"Platinum Credit Card\" @380,468 415x18 ; \"$35",
+        "text only in the original: \"Back to Statements & Documents Print / Save PDF\" | \"Back to Statements & Documents\" | \"Print / Save PDF\" | \"Monthly account statement\" | \"December 2026\" | \"Ada Parity\" | \"parity@example.test\" | \"Accounts\" | \"Everyday Checking•••• 1234 · CHECKING$1,842.50\" | \"Everyday Chec"
+      ]
+    },
+    {
+      "route": "/statements/detail",
+      "viewport": "mobile",
+      "auth": "customer",
+      "passed": false,
+      "differentPercent": 6.207,
+      "screenshots": {
+        "original": "statements_detail-mobile.original.png",
+        "php": "statements_detail-mobile.php.png",
+        "diff": "statements_detail-mobile.diff.png"
+      },
+      "errors": [
+        "screenshots differ by 6.207% of pixels (limit 0.05%)",
+        "  band y=120-160 x=12-378 (2858px): original near \"Back to Statements & Documents Print / Save PDF\" @12,81 366x66 ; \"Print / Save PDF\" @12,111 366x36 || php near \"SIMULATED STATEMENT — FICTIONAL DATA. This is not a real ban\" @12,109 366x60",
+        "  band y=80-120 x=12-378 (2417px): original near \"Back to Statements & Documents Print / Save PDF\" @12,81 366x66 ; \"Back to Statements & Documents\" @12,81 366x18 ; \"Print / Save PDF\" @12,111 366x36 || php near \"← All statements\" @12,81 366x20 ; \"← All statements\" @12,83 105x16 ; \"SIMULATED STATEMENT",
+        "  band y=720-760 x=12-378 (2201px): original near \"DateDescriptionCategoryAmount\" @45,707 300x31 ; \"Date\" @45,707 70x31 ; \"Description\" @115,707 157x31 ; \"Amount\" @272,707 73x31 ; \"Dec 1Market GrocersFOOD-$86.42\" @45,739 300x34 ; \"Dec 1\" @45,739 70x34 || php near \"2026-12-01 Market Grocers -$86.42\" ",
+        "  band y=200-240 x=12-378 (1944px): original near \"Monthly account statement\" @45,236 300x17 || php near \"Statement: Everyday Checking\" @12,185 366x32 ; \"•••• 1234 · period 2026-12 (UTC)\" @12,217 366x20",
+        "text only in the original: \"Back to Statements & Documents Print / Save PDF\" | \"Back to Statements & Documents\" | \"Print / Save PDF\" | \"Monthly account statement\" | \"December 2026\" | \"Ada Parity\" | \"parity@example.test\" | \"Everyday Checking•••• 1234 · CHECKING$1,842.50\" | \"Everyday Checking\" | \"••••"
+      ]
+    },
+    {
+      "route": "/login?notice=idle",
+      "viewport": "desktop",
+      "auth": "none",
+      "passed": true,
+      "differentPercent": 0.004,
+      "screenshots": {
+        "original": "login_notice_idle-desktop.original.png",
+        "php": "login_notice_idle-desktop.php.png",
+        "diff": "login_notice_idle-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/login?notice=idle",
+      "viewport": "mobile",
+      "auth": "none",
+      "passed": true,
+      "differentPercent": 0.01,
+      "screenshots": {
+        "original": "login_notice_idle-mobile.original.png",
+        "php": "login_notice_idle-mobile.php.png",
+        "diff": "login_notice_idle-mobile.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/mfa/verify",
+      "viewport": "desktop",
+      "auth": "mfa-verify",
+      "passed": true,
+      "differentPercent": 0,
+      "screenshots": {
+        "original": "mfa_verify-desktop.original.png",
+        "php": "mfa_verify-desktop.php.png",
+        "diff": "mfa_verify-desktop.diff.png"
+      },
+      "errors": []
+    },
+    {
+      "route": "/mfa/verify",
+      "viewport": "mobile",
+      "auth": "mfa-verify",
+      "passed": true,
+      "differentPercent": 0.011,
+      "screenshots": {
+        "original": "mfa_verify-mobile.original.png",
+        "php": "mfa_verify-mobile.php.png",
+        "diff": "mfa_verify-mobile.diff.png"
+      },
+      "errors": []
     }
   ]
 }
