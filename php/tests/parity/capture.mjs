@@ -99,6 +99,11 @@ async function facts(browser, url, viewport) {
           landmarks[`${sel}[${i}]`] = `x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
         });
       }
+      const inputs = [...document.querySelectorAll('input,button,select,textarea')].slice(0, 12).map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()}[${el.type || ''}] id=${el.id || '-'} x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
+      });
+      landmarks.controls = inputs.join(' ; ');
       return {
         scrollWidth: document.documentElement.scrollWidth,
         scrollHeight: document.documentElement.scrollHeight,

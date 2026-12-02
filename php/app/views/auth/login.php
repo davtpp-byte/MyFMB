@@ -37,7 +37,7 @@
         <input type="checkbox" class="h-3.5 w-3.5 rounded border-gray-400" checked> Save User ID
       </label>
       <details class="text-right">
-        <summary class="cursor-pointer list-none text-[12px] font-semibold text-bank-link underline underline-offset-2">Forgot your passcode?</summary>
+        <summary class="cursor-pointer text-[12px] font-semibold text-bank-link underline underline-offset-2">Forgot your passcode?</summary>
         <p class="mt-1 max-w-[220px] text-[10.5px] leading-relaxed text-gray-500">Contact customer service if you need help resetting your passcode.</p>
       </details>
     </div>
