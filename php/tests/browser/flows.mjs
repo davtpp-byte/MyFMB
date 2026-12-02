@@ -368,7 +368,8 @@ try {
     // description: the nearest ancestor of its text that also carries a status label.
     const rowText = (needle) => page.evaluate((needle) => {
       const labels = ['Posted', 'Pending', 'Processing', 'Not completed', 'Failed'];
-      const leaves = [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && (e.textContent || '').includes(needle));
+      // Deepest elements containing the text: the counterparty and date share a <p> with the status <span>, so that <p> is not a leaf.
+      const leaves = [...document.querySelectorAll('body *')].filter((e) => (e.textContent || '').includes(needle) && ![...e.children].some((c) => (c.textContent || '').includes(needle)));
       for (const leaf of leaves) {
         for (let el = leaf; el && el !== document.body; el = el.parentElement) {
           const t = el.textContent || '';
