@@ -106,25 +106,51 @@ if (($appValues['APP_ENCRYPTION_KEY'] ?? '') !== '') {
     $say('APP_ENCRYPTION_KEY decodes to 32 bytes: ' . (strlen((string) base64_decode((string) $appValues['APP_ENCRYPTION_KEY'], true)) === 32 ? 'yes' : 'NO'));
 }
 
-// 2. Connection. The same DSN rules and the same opener as Db::connect().
+// 2. Connection. Same DSN rules and opener as Db::connect(). When the configured way fails, the same login is
+//    tried over TCP and over each common socket path. Only results and existence are printed, never the paths' owners.
 $say('-- phase: connection');
-try {
-    $dsn = \Fmb\Env::get('DB_DSN');
-    $user = \Fmb\Env::get('DB_USER', '') ?? '';
-    $pass = \Fmb\Env::get('DB_PASSWORD', '') ?? '';
-    if ($dsn === null || $dsn === '') {
-        $dsn = 'mysql:host=' . (\Fmb\Env::get('DB_HOST', 'localhost') ?? 'localhost')
-            . ';port=' . (\Fmb\Env::get('DB_PORT', '3306') ?? '3306')
-            . ';dbname=' . (\Fmb\Env::get('DB_NAME', '') ?? '') . ';charset=utf8mb4';
+$user = \Fmb\Env::get('DB_USER', '') ?? '';
+$pass = \Fmb\Env::get('DB_PASSWORD', '') ?? '';
+$host = \Fmb\Env::get('DB_HOST', 'localhost') ?? 'localhost';
+$port = \Fmb\Env::get('DB_PORT', '3306') ?? '3306';
+$name = \Fmb\Env::get('DB_NAME', '') ?? '';
+$configuredDsn = \Fmb\Env::get('DB_DSN');
+$say('CLI default MySQL socket setting: ' . ((string) ini_get('pdo_mysql.default_socket') !== '' ? 'set' : 'not set'));
+
+$pdo = null;
+$workingLabel = null;
+$attempt = static function (string $dsn, string $label) use ($user, $pass, $describe, $say, &$pdo, &$workingLabel): void {
+    if ($pdo !== null) {
+        return;
     }
-    $pdo = \Fmb\Db::open($dsn, $user, $pass);
-    unset($dsn, $user, $pass);
-    $say('connection: OK');
-} catch (Throwable $e) {
-    $say('connection: FAILED, ' . $describe($e));
-    $say('Result: the setup runner fails in the connection phase with the same settings.');
+    try {
+        $pdo = \Fmb\Db::open($dsn, $user, $pass);
+        $workingLabel = $label;
+        $say($label . ': OK');
+    } catch (Throwable $e) {
+        $say($label . ': FAILED, ' . $describe($e));
+    }
+};
+
+if ($configuredDsn !== null && $configuredDsn !== '') {
+    $attempt($configuredDsn, 'DB_DSN from the settings file');
+} else {
+    $attempt('mysql:host=' . $host . ';port=' . $port . ';dbname=' . $name . ';charset=utf8mb4', 'configured DB_HOST and DB_PORT');
+    $attempt('mysql:host=127.0.0.1;port=' . $port . ';dbname=' . $name . ';charset=utf8mb4', 'TCP to 127.0.0.1 with the same port');
+    foreach (['/var/lib/mysql/mysql.sock', '/var/run/mysqld/mysqld.sock', '/run/mysqld/mysqld.sock', '/tmp/mysql.sock'] as $socket) {
+        $exists = file_exists($socket);
+        $say('socket ' . $socket . ': ' . ($exists ? 'exists' : 'not found'));
+        if ($exists) {
+            $attempt('mysql:unix_socket=' . $socket . ';dbname=' . $name . ';charset=utf8mb4', 'socket ' . $socket);
+        }
+    }
+}
+
+if ($pdo === null) {
+    $say('Result: no connection method worked with these settings. Send this result.');
     $finish($lines, $outFile);
 }
+$say('Result: a connection works via: ' . $workingLabel . '.');
 
 // 3. Read-only state of the database (counts only).
 $say('-- phase: database state (read only, nothing changed)');

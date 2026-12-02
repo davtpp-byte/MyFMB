@@ -34,7 +34,7 @@ check "exit 0" '[ "$RC" = 0 ]'
 check "writes result.txt in its own folder" '[ -s "$HOME_DIR/fmb-diag/result.txt" ]'
 check "reports the configuration phase" 'grep -q "phase: configuration" "$TMP/out.txt"'
 check "reports the app and preflight parsers agree for DB_PASSWORD" 'grep -q "DB_PASSWORD: lines 1, set yes, app parser and preflight parser agree yes" "$TMP/out.txt"'
-check "reports the connection as OK" 'grep -q "connection: OK" "$TMP/out.txt"'
+check "reports a connection method as OK" 'grep -q "configured DB_HOST and DB_PORT: OK" "$TMP/out.txt"'
 check "reports the privilege check" 'grep -q "ALL PRIVILEGES on this database:" "$TMP/out.txt"'
 check "reports the migrations as not run here" 'grep -q "phases not tested here" "$TMP/out.txt"'
 check "no database password is printed" '! grep -qF "$DBPASS" "$TMP/out.txt"'
@@ -43,6 +43,7 @@ check "no database host is printed" '! grep -qF "$DBHOST" "$TMP/out.txt" || [ "$
 check "no server path is printed" '! grep -qF "$TMP" "$TMP/out.txt"'
 check "no SQL text is printed" '! grep -qi "select \|grant " "$TMP/out.txt"'
 AFTER="$(tables)"
+check "reports the result line" 'grep -q "^Result: " "$TMP/out.txt"'
 check "the database is unchanged (same number of tables)" '[ "$BEFORE" = "$AFTER" ]'
 
 echo "== a wrong password is reported by code, without the password"
@@ -51,7 +52,7 @@ cp "$ENVF" "$TMP/env.good"
 sed "s/^DB_PASSWORD=.*/DB_PASSWORD=$WRONG/" "$TMP/env.good" > "$ENVF"; chmod 600 "$ENVF"
 run_diag
 check "still exits 0 and writes the report" '[ "$RC" = 0 ] && [ -s "$HOME_DIR/fmb-diag/result.txt" ]'
-check "reports connection FAILED with driver error 1045" 'grep -q "connection: FAILED, SQLSTATE .*, driver error 1045" "$TMP/out.txt"'
+check "reports the configured method FAILED with driver error 1045" 'grep -q "configured DB_HOST and DB_PORT: FAILED, SQLSTATE .*, driver error 1045" "$TMP/out.txt"'
 check "the wrong password is not printed" '! grep -qF "$WRONG" "$TMP/out.txt"'
 check "the DB_PASSWORD line is reported as agreeing" 'grep -q "DB_PASSWORD: lines 1, set yes, app parser and preflight parser agree yes" "$TMP/out.txt"'
 cp "$TMP/env.good" "$ENVF"; chmod 600 "$ENVF"
