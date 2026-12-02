@@ -437,7 +437,7 @@ try {
   await step('Real-life mode: approval schedules the bill, balances wait, admin credit still posts at once', async () => {
     page = adminPage;
     await go('/admin');
-    await page.click(sel('form[action="/admin/mode"] button'));
+    await page.click(sel('form[action="/admin/mode"] button[value="REAL_LIFE"]'));
     await page.waitForNavigation({ waitUntil: 'load' });
     await go('/admin');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'REAL_LIFE', 'switched to Real-life mode');
@@ -466,7 +466,7 @@ try {
   await step('the approved schedule is still waiting after switching back to Normal mode', async () => {
     page = adminPage;
     await go('/admin');
-    await page.click(sel('form[action="/admin/mode"] button'));
+    await page.click(sel('form[action="/admin/mode"] button[value="NORMAL"]'));
     await page.waitForNavigation({ waitUntil: 'load' });
     await go('/admin');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
