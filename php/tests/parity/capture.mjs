@@ -342,7 +342,7 @@ try {
       row.passed = row.errors.length === 0;
       if (!row.passed) failed = true;
       // Full visible text for chosen routes, so the content can be read in the job output.
-      if (DUMP.has(route.path) && facts.original && facts.php) {
+      if (DUMP.has(route.path) && facts.original && facts.php && process.env.PARITY_DUMP_TEXT === '1') {
         for (const app of Object.keys(APPS)) {
           const text = facts[app].lines.join(' | ').slice(0, 4000);
           reportLines.push(`TEXT ${app} ${route.path} ${viewport}: ${text}`);
@@ -381,7 +381,7 @@ function writeReport(rows) {
 
 const failedRows = results.filter((r) => !r.passed).length;
 // GitHub keeps about 10 notices or errors per step, so the whole report goes into a few large notices.
-const CHUNK = 7000;
+const CHUNK = 8000;
 const text = reportLines.join('\n');
 const chunks = [];
 for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
