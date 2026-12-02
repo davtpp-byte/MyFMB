@@ -443,8 +443,8 @@ try {
   await step('administrator approves the customer transfer; both legs post and balances change', async () => {
     page = adminPage;
     await go('/admin');
-    const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Transfer to')) || null);
-    expect(card.asElement(), 'pending transfer is in the approval queue');
+    const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Transfer from') || a.textContent.includes('Transfer to')) || null);
+    expect(card.asElement(), 'pending transfer is in the approval queue (the group shows its first leg: Transfer from or Transfer to)');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await card.asElement().$('button[value=approve]')).click()]);
     expect((await notice()) === 'Approved and posted. Balances updated.', 'transfer approval notice');
     page = includeCtx;
