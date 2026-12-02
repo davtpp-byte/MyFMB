@@ -321,7 +321,10 @@ try {
     }
   }
 
-  for (const spec of routes) {
+  // The original expires a pending authenticator set-up after 15 minutes (src/lib/actions.ts). The set-up pages are
+  // therefore captured first, straight after their sign-in, so both viewports fall inside that window.
+  const ordered = [...routes].sort((x, y) => (x.auth === 'mfa-setup' ? 0 : 1) - (y.auth === 'mfa-setup' ? 0 : 1));
+  for (const spec of ordered) {
     // Routes whose path carries a record id (account, receipt, statement) use the id each app really has.
     const route = spec.discover ? await discover(spec, sessions) : spec;
     for (const viewport of Object.keys(VIEWPORTS)) {
