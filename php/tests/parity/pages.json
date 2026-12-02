@@ -24,7 +24,11 @@
       "auth": "none",
       "title": "Online Enrollment — FMB",
       "controls": [
-        "input"
+        "a[href$='/login']",
+        "a[href$='/help']"
+      ],
+      "requires": [
+        "Enrollment is handled by your bank"
       ]
     },
     {

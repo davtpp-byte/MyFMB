@@ -66,16 +66,59 @@ final class DashboardController
         self::send('accounts/show', 'Account — FMB', $user, ['account' => $account, 'transactions' => $transactions]);
     }
 
+    /** Category labels, in the original's order (src/app/(app)/transactions/page.tsx). */
+    public const CATEGORY_LIST = [
+        'INCOME' => 'Income', 'HOUSING' => 'Housing', 'FOOD' => 'Food & dining', 'TRANSPORT' => 'Transportation',
+        'SHOPPING' => 'Shopping', 'ENTERTAINMENT' => 'Entertainment', 'UTILITIES' => 'Utilities', 'HEALTH' => 'Health',
+        'TRANSFER' => 'Transfers', 'SAVINGS' => 'Savings', 'OTHER' => 'Other',
+    ];
+
     public static function transactions(): void
     {
         $user = Guard::requireUser();
+        $q = trim((string) (Http::query('q') ?? ''));
+        $category = (string) (Http::query('category') ?? 'ALL');
+        $type = (string) (Http::query('type') ?? 'ALL');
+        $account = (string) (Http::query('account') ?? 'ALL');
+
+        // Same filters as getTransactions() in src/lib/queries.ts. The original fetches up to 500 rows (2000 when
+        // searching), then filters search text on description and counterparty.
+        $where = ['a.user_id = ?'];
+        $params = [(int) $user['id']];
+        if ($account !== 'ALL' && ctype_digit($account)) {
+            $where[] = 't.account_id = ?';
+            $params[] = (int) $account;
+        } elseif ($account !== 'ALL') {
+            $where[] = '1 = 0';
+        }
+        if ($category !== 'ALL' && isset(self::CATEGORY_LIST[$category])) {
+            $where[] = 't.category = ?';
+            $params[] = $category;
+        } elseif ($category !== 'ALL') {
+            $where[] = '1 = 0';
+        }
+        if ($type === 'CREDIT') {
+            $where[] = 't.amount > 0';
+        } elseif ($type === 'DEBIT') {
+            $where[] = 't.amount < 0';
+        }
+        if ($q !== '') {
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($q));
+            $where[] = "(LOWER(t.description) LIKE ? ESCAPE '!' OR LOWER(COALESCE(t.counterparty, '')) LIKE ? ESCAPE '!')";
+            $params[] = '%' . $escaped . '%';
+            $params[] = '%' . $escaped . '%';
+        }
+        $limit = $q !== '' ? 2000 : 500;
         $rows = Db::all(
-            'SELECT t.id, t.amount, t.description, t.status, t.created_at, t.posted_at, t.scheduled_for, t.is_history, a.name AS account_name, a.id AS account_id
-             FROM transactions t JOIN accounts a ON a.id = t.account_id
-             WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 200',
-            [$user['id']]
+            'SELECT t.*, a.name AS account_name FROM transactions t JOIN accounts a ON a.id = t.account_id
+             WHERE ' . implode(' AND ', $where) . " ORDER BY t.created_at DESC, t.id DESC LIMIT {$limit}",
+            $params
         );
-        self::send('transactions/index', 'Account Activity — FMB', $user, ['rows' => $rows]);
+        self::send('transactions/index', 'Account Activity — FMB', $user, [
+            'rows' => $rows,
+            'filters' => ['q' => $q, 'category' => $category, 'type' => $type, 'account' => $account],
+            'accounts' => Db::all('SELECT id, name FROM accounts WHERE user_id = ? ORDER BY id', [(int) $user['id']]),
+        ]);
     }
 
     /** Statement index: every account with the months that have posted activity. */
