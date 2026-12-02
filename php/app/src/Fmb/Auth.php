@@ -83,7 +83,7 @@ final class Auth
             return ['status' => 'expired', 'message' => 'Your sign-in expired. Start again.'];
         }
         if ($user['mfa_locked_until'] !== null && Db::ts((string) $user['mfa_locked_until']) > time()) {
-            return ['status' => 'locked', 'message' => 'Too many incorrect codes. Wait 15 minutes and try again.'];
+            return ['status' => 'locked', 'message' => 'Too many incorrect codes. Try again in a few minutes.'];
         }
         $secretCipher = $stage === 'setup' ? $user['mfa_pending_secret_encrypted'] : $user['totp_secret_encrypted'];
         if ($secretCipher === null || ($stage === 'setup' && !self::pendingSecretFresh($user))) {
@@ -99,7 +99,7 @@ final class Auth
                 $attempts >= self::MFA_MAX_FAILURES ? gmdate('Y-m-d H:i:s', time() + self::MFA_LOCK_SECONDS) : null,
                 $userId,
             ]);
-            return ['status' => 'error', 'message' => 'That code is not valid. Enter the current six-digit code.'];
+            return ['status' => 'error', 'message' => "That code didn't match. Enter the current six-digit code from Google Authenticator."];
         }
         RateLimiter::clear('mfa', (string) $userId);
         if ($stage === 'setup') {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fmb\Controllers;
 
 use Fmb\Auth;
+use Fmb\Db;
 use Fmb\Guard;
 use Fmb\Http;
 use Fmb\Session;
@@ -76,7 +77,7 @@ final class AuthController
         if ($challenge === null || $challenge['stage'] !== 'verify') {
             Http::redirect('/login');
         }
-        self::send('auth/mfa_verify', 'Verify Sign-In — FMB', [], 200);
+        self::send('auth/mfa_verify', 'Choose verification method — FMB', ['contact' => self::contactHints($challenge['user_id'])], 200);
     }
 
     public static function mfaVerify(): void
@@ -89,7 +90,9 @@ final class AuthController
         if ($result['status'] === 'expired') {
             Http::redirect('/login');
         }
-        self::send('auth/mfa_verify', 'Verify Sign-In — FMB', ['error' => $result['message'] ?? 'That code is not valid.'], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
+        $challenge = Auth::currentChallenge();
+        $contact = self::contactHints($challenge['user_id'] ?? 0);
+        self::send('auth/mfa_verify', 'Choose verification method — FMB', ['error' => $result['message'] ?? 'That code is not valid.', 'contact' => $contact], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
     }
 
     public static function logout(): void
@@ -114,6 +117,13 @@ final class AuthController
             Http::redirect('/dashboard');
         }
         self::send('auth/signup', 'Online Enrollment — FMB', [], 200);
+    }
+
+    /** @return array{phoneLastFour: ?string, emailMasked: ?string} */
+    private static function contactHints(int $userId): array
+    {
+        $row = Db::one('SELECT email, phone FROM users WHERE id = ?', [$userId]);
+        return \Fmb\MfaContact::hints($row['email'] ?? null, $row['phone'] ?? null);
     }
 
     private static function send(string $template, string $title, array $data, int $status): void
