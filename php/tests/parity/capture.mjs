@@ -439,7 +439,10 @@ function writeReport(rows) {
 }
 
 // One machine-readable file is the source for every total, route list and failure in the summary.
-// It is written to parity-results.json and printed as base64 in notices (GitHub keeps only some annotations).
+// Two notice formats come from the same object, so they cannot disagree:
+//   PARITY-CHECKS i/n: one plain line per check (readable straight from the job log)
+//   PARITY-JSON i/n:   the full results file, gzip + base64, split into indexed pieces
+const zlib = await import('node:zlib');
 const checks = results.map((r) => ({
   route: r.route,
   viewport: r.viewport,
@@ -449,10 +452,12 @@ const checks = results.map((r) => ({
   screenshots: { original: `${r.slug}.original.png`, php: `${r.slug}.php.png`, diff: `${r.slug}.diff.png` },
   errors: r.errors.map((e) => e.slice(0, 300)).slice(0, 6),
 }));
+const contractRoutes = SPEC.routes.map((r) => r.path);
 const doc = {
   schema: 'fmb-parity-results/1',
-  commit: process.env.GITHUB_SHA ?? null,
+  commit: process.env.PARITY_HEAD_SHA || process.env.GITHUB_SHA || null,
   run: process.env.GITHUB_RUN_ID ?? null,
+  contract: { routes: contractRoutes, expectedChecks: contractRoutes.length * Object.keys(VIEWPORTS).length },
   summary: {
     checks: checks.length,
     routes: new Set(checks.map((c) => c.route)).size,
@@ -463,12 +468,27 @@ const doc = {
   checks,
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
-const CHUNK = 3500; // GitHub cuts one annotation message at 4096 characters
-const MAX_CHUNKS = 30;
-const b64 = Buffer.from(JSON.stringify(doc)).toString('base64');
-const parts = [];
-for (let i = 0; i < b64.length; i += CHUNK) parts.push(b64.slice(i, i + CHUNK));
-if (parts.length > MAX_CHUNKS) throw new Error(`parity results need ${parts.length} notices; limit is ${MAX_CHUNKS}`);
-parts.forEach((part, i) => console.log(`::notice title=parity-results ${i + 1} of ${parts.length}::${part}`));
+
+const LIMIT = 3500; // GitHub cuts one annotation message at 4096 characters
+const packed = (prefix, pieces) => {
+  const out = [];
+  let cur = '';
+  for (const piece of pieces) {
+    if (cur && (cur + '\n' + piece).length > LIMIT) { out.push(cur); cur = piece; } else { cur = cur ? cur + '\n' + piece : piece; }
+  }
+  if (cur) out.push(cur);
+  return out.map((body, i) => `${prefix} ${i + 1}/${out.length}: ${body}`);
+};
+const checkLines = checks.map((c) => {
+  const pct = c.differentPercent === null ? '-' : `${c.differentPercent}%`;
+  const forbidden = c.errors.filter((e) => e.startsWith('forbidden text')).map((e) => e.replace(/^forbidden text: /, '')).join('; ');
+  return `${c.route} | ${c.viewport} | ${c.passed ? 'PASS' : 'FAIL'} | ${pct}${forbidden ? ' | forbidden: ' + forbidden : ''}`;
+});
+const jsonB64 = zlib.gzipSync(Buffer.from(JSON.stringify(doc))).toString('base64');
+const jsonPieces = [];
+for (let i = 0; i < jsonB64.length; i += LIMIT) jsonPieces.push(jsonB64.slice(i, i + LIMIT));
+const noticeLines = [...packed('PARITY-CHECKS', checkLines), ...jsonPieces.map((p, i) => `PARITY-JSON ${i + 1}/${jsonPieces.length}: ${p}`)];
+if (noticeLines.length > 9) throw new Error(`parity output needs ${noticeLines.length} notices; the step keeps about 10`);
+for (const line of noticeLines) console.log(`::notice title=parity results::${escapeAnnotation(line)}`);
 console.log(`::error title=parity summary::${doc.summary.failed} of ${doc.summary.checks} checks failed across ${doc.summary.routes} routes`);
 if (failed) process.exitCode = 1;

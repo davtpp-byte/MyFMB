@@ -113,6 +113,8 @@ jobs:
           PHP_URL: http://127.0.0.1:8082/fmb.com
           CHROME_PATH: /usr/bin/google-chrome
           PARITY_OUT: "${{ runner.temp }}/parity-out"
+          # The commit under test. On pull_request events GITHUB_SHA is a merge commit, so the head is passed explicitly.
+          PARITY_HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}"
         run: node capture.mjs
 
       - name: Keep the screenshots and results
