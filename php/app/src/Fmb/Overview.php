@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Fmb;
 
+use DateTimeImmutable;
+use DateTimeZone;
+
 /**
  * Dashboard data, mirroring getOverview() in src/lib/queries.ts. Month windows and labels use bank
  * time (America/New_York): the original reads the month from the server's local zone, and the bank's
