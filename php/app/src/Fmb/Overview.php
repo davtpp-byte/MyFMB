@@ -7,10 +7,9 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Dashboard data, mirroring getOverview() in src/lib/queries.ts. Month windows and labels use bank
- * time (America/New_York): the original reads the month from the server's local zone, and the bank's
- * business calendar is fixed to that zone. The 30-day window is elapsed time. Only posted (COMPLETED)
- * transactions count, as in the original.
+ * Dashboard data, mirroring getOverview() in src/lib/queries.ts. Month windows and labels use UTC, the
+ * zone the original rendered in during the parity run. The 30-day window is elapsed time. Only posted
+ * (COMPLETED) transactions count, as in the original.
  */
 final class Overview
 {
@@ -112,9 +111,10 @@ final class Overview
             [$userId]
         );
 
-        // Month windows and labels use bank time (America/New_York), the zone the original app runs in.
+        // Month windows and labels use UTC. The parity run renders the original's ledger times in UTC
+        // (see Ledger::dateTime); the bank calendar (America/New_York) is used only for business days.
         $now = time();
-        $bank = new DateTimeZone(BusinessCalendar::BANK_TIME_ZONE);
+        $bank = new DateTimeZone('UTC');
         $local = (new DateTimeImmutable('@' . $now))->setTimezone($bank);
         $startOfMonth = static fn (string $relative): int => $local->modify($relative)->setTime(0, 0)->getTimestamp();
         $monthStart = $startOfMonth('first day of this month');

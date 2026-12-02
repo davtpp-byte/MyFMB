@@ -75,7 +75,7 @@ final class DashboardController
              WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 200',
             [$user['id']]
         );
-        self::send('transactions/index', 'Transactions — FMB', $user, ['rows' => $rows]);
+        self::send('transactions/index', 'Account Activity — FMB', $user, ['rows' => $rows]);
     }
 
     /** Statement index: every account with the months that have posted activity. */

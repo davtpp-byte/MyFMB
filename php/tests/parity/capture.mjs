@@ -16,7 +16,8 @@
  *
  * Env: ORIGINAL_URL, PHP_URL, PARITY_EMAIL, PARITY_PASSWORD, PARITY_ADMIN_EMAIL, PARITY_ADMIN_PASSWORD,
  *      CHROME_PATH, PARITY_OUT (default parity-out), PARITY_FAIL_ABOVE (default 0.05),
- *      PARITY_ONLY (optional comma list of route paths, for debugging).
+ *      PARITY_ONLY (optional comma list of route paths, for debugging),
+ *      PARITY_DUMP (optional comma list of route paths whose full visible text is printed for both apps).
  */
 import puppeteer from 'puppeteer-core';
 import { PNG } from 'pngjs';
@@ -30,6 +31,7 @@ const PHP = required('PHP_URL');
 const OUT = process.env.PARITY_OUT ?? 'parity-out';
 const FAIL_ABOVE = Number(process.env.PARITY_FAIL_ABOVE ?? '0.05');
 const SPEC = JSON.parse(fs.readFileSync(new URL('./pages.json', import.meta.url), 'utf8'));
+const DUMP = new Set((process.env.PARITY_DUMP ?? '').split(',').filter(Boolean));
 const ONLY = process.env.PARITY_ONLY ? new Set(process.env.PARITY_ONLY.split(',')) : null;
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false },
@@ -304,6 +306,13 @@ try {
 
       row.passed = row.errors.length === 0;
       if (!row.passed) failed = true;
+      // Full visible text for chosen routes, so the content can be read in the job output.
+      if (DUMP.has(route.path) && facts.original && facts.php) {
+        for (const app of Object.keys(APPS)) {
+          const text = facts[app].lines.join(' | ').slice(0, 15000);
+          console.log(`::notice title=text ${app} ${route.path} ${viewport}::${escapeAnnotation(text)}`);
+        }
+      }
       const level = row.passed ? 'notice' : 'error';
       const message = row.passed
         ? `passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
