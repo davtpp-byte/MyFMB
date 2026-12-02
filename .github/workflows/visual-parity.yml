@@ -31,6 +31,14 @@ jobs:
       MYSQL_ROOT_PASSWORD: ci-root-password
       REHEARSAL_ROOT_PASSWORD: ci-root-password
       PARITY_PAGES: "/login,/signup"
+      PARITY_AUTH_PAGES: "/dashboard"
+      # Test-only fixture customer (php/tests/parity/fixture.json); not a credential for anything real.
+      PARITY_EMAIL: "parity@example.test"
+      PARITY_PASSWORD: "Parity-pass-1"
+      # Enforced: a page or viewport above this percentage of differing pixels fails the job.
+      PARITY_FAIL_ABOVE: "0.05"
+      # Bank time. The original's month windows and dates follow its server zone; the bank calendar is fixed to this zone.
+      BANK_ZONE: "America/New_York"
     steps:
       - uses: actions/checkout@v4
 
@@ -60,7 +68,8 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           node scripts/prisma.mjs db push --skip-generate
-          setsid nohup env NODE_ENV=production npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/original.log" 2>&1 &
+          DATABASE_PROVIDER=sqlite DATABASE_URL="file:./parity.db" node php/tests/parity/seed-original.mjs php/tests/parity/fixture.json
+          setsid nohup env NODE_ENV=production TZ="$BANK_ZONE" npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/original.log" 2>&1 &
           for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
           curl -sS -o /dev/null -w 'original login %{http_code}\n' http://127.0.0.1:3100/login
 
@@ -80,10 +89,11 @@ jobs:
           bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
           mkdir -p "$RUNNER_TEMP/fmb-logs"
           bash php/tests/layout/ci-setup.sh fmb_parity_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-parity.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" php php/tests/parity/seed-php.php php/tests/parity/fixture.json
 
       - name: Start the PHP app in the subfolder layout
         run: |
-          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" \
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" TZ="$BANK_ZONE" \
             setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/php.log" 2>&1 &
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
           curl -sS -o /dev/null -w 'php login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login

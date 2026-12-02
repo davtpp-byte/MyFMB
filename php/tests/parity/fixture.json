@@ -1,0 +1,40 @@
+{
+  "_comment": "Shared test data for the visual-parity seeders (CI only). Both apps load this file. Times are minutes before the moment the seeder runs, so both apps see the same relative history. Passwords and secrets here are disposable test values.",
+  "customer": {
+    "email": "parity@example.test",
+    "password": "Parity-pass-1",
+    "firstName": "Ada",
+    "lastName": "Parity",
+    "username": null,
+    "role": "CUSTOMER",
+    "enrollmentStatus": "APPROVED"
+  },
+  "accounts": [
+    { "key": "checking", "type": "CHECKING", "name": "Everyday Checking", "accountNumber": "480100001234", "routingNumber": "021000021", "balance": 184250, "apyBps": null, "status": "ACTIVE" },
+    { "key": "savings", "type": "SAVINGS", "name": "High-Yield Savings", "accountNumber": "480100005678", "routingNumber": "021000021", "balance": 521870, "apyBps": 425, "status": "ACTIVE" },
+    { "key": "credit", "type": "CREDIT", "name": "Platinum Credit Card", "accountNumber": "480100009911", "routingNumber": "021000021", "balance": -7860, "apyBps": null, "status": "ACTIVE" }
+  ],
+  "cards": [
+    { "account": "checking", "last4": "4242", "brand": "Visa", "kind": "DEBIT", "status": "ACTIVE", "dailyLimit": 50000, "spentToday": 0, "creditLimit": null },
+    { "account": "credit", "last4": "9911", "brand": "Visa", "kind": "CREDIT", "status": "ACTIVE", "dailyLimit": 50000, "spentToday": 0, "creditLimit": 500000 }
+  ],
+  "transactions": [
+    { "account": "checking", "minutesAgo": 2880, "amount": 325000, "type": "DEPOSIT", "category": "INCOME", "description": "Payroll deposit", "counterparty": "Northwind Payroll", "paymentMethod": "ACH", "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 7200, "amount": -185000, "type": "PAYMENT", "category": "HOUSING", "description": "Rent payment", "counterparty": "Lakeshore Properties", "paymentMethod": "ACH", "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 1440, "amount": -8642, "type": "CARD_PURCHASE", "category": "FOOD", "description": "Market Grocers", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 180, "amount": -475, "type": "CARD_PURCHASE", "category": "FOOD", "description": "Corner Coffee", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 12960, "amount": -2750, "type": "PAYMENT", "category": "TRANSPORT", "description": "Metro transit pass", "counterparty": "Metro Transit", "paymentMethod": "ACH", "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 5760, "amount": -50000, "type": "TRANSFER_OUT", "category": "TRANSFER", "description": "Transfer to High-Yield Savings", "counterparty": null, "paymentMethod": "INTERNAL", "status": "COMPLETED", "reference": "parity-xfer-1" },
+    { "account": "savings", "minutesAgo": 5760, "amount": 50000, "type": "TRANSFER_IN", "category": "TRANSFER", "description": "Transfer from Everyday Checking", "counterparty": null, "paymentMethod": "INTERNAL", "status": "COMPLETED", "reference": "parity-xfer-1" },
+    { "account": "savings", "minutesAgo": 10080, "amount": 1870, "type": "DEPOSIT", "category": "SAVINGS", "description": "Interest paid", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 30, "amount": -12000, "type": "TRANSFER_OUT", "category": "TRANSFER", "description": "Quick Pay to Ivy Member", "counterparty": "Ivy Member", "paymentMethod": "QUICK_PAY", "status": "PENDING_APPROVAL" },
+    { "account": "checking", "minutesAgo": 20, "amount": -6400, "type": "PAYMENT", "category": "UTILITIES", "description": "Power bill", "counterparty": "Metro Power", "paymentMethod": "BILL_PAY", "status": "PROCESSING", "scheduledDaysAhead": 2 },
+    { "account": "checking", "minutesAgo": 1500, "amount": -9999, "type": "CARD_PURCHASE", "category": "SHOPPING", "description": "Online order", "counterparty": null, "paymentMethod": null, "status": "REJECTED" },
+    { "account": "checking", "minutesAgo": 8640, "amount": 42000, "type": "DEPOSIT", "category": "INCOME", "description": "Check deposit", "counterparty": null, "paymentMethod": "MOBILE_DEPOSIT", "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 17280, "amount": -2399, "type": "CARD_PURCHASE", "category": "ENTERTAINMENT", "description": "Streaming service", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" },
+    { "account": "checking", "minutesAgo": 21600, "amount": -4500, "type": "CARD_PURCHASE", "category": "HEALTH", "description": "Pharmacy", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" },
+    { "account": "credit", "minutesAgo": 14400, "amount": -7860, "type": "CARD_PURCHASE", "category": "SHOPPING", "description": "Department store", "counterparty": null, "paymentMethod": null, "status": "COMPLETED" }
+  ],
+  "_productApplications": "none in this fixture; add when the product pages are compared",
+  "_history": "no generated history: the dashboard shows only these rows"
+}
