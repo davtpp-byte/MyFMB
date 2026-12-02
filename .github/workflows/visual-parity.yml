@@ -30,12 +30,12 @@ jobs:
     env:
       MYSQL_ROOT_PASSWORD: ci-root-password
       REHEARSAL_ROOT_PASSWORD: ci-root-password
-      PARITY_PAGES: "/login,/signup"
-      PARITY_AUTH_PAGES: "/dashboard"
-      # Test-only fixture customer (php/tests/parity/fixture.json); not a credential for anything real.
+      # Test-only fixture accounts (php/tests/parity/fixture.json); not credentials for anything real.
       PARITY_EMAIL: "parity@example.test"
       PARITY_PASSWORD: "Parity-pass-1"
-      # Enforced: a page or viewport above this percentage of differing pixels fails the job.
+      PARITY_ADMIN_EMAIL: "admin@example.test"
+      PARITY_ADMIN_PASSWORD: "Parity-admin-1"
+      # Enforced: a route or viewport above this percentage of differing pixels fails the job.
       PARITY_FAIL_ABOVE: "0.05"
       # Bank time. The original's month windows and dates follow its server zone; the bank calendar is fixed to this zone.
       BANK_ZONE: "America/New_York"

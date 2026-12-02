@@ -1,22 +1,22 @@
 /**
- * Visual parity check: the original Next.js app against the PHP app, page by page, at matching
- * viewports. Full-page screenshots are compared pixel by pixel. Results go to stdout as GitHub
- * annotations and to parity-out/results.json. CI-only; nothing here ships with the release.
+ * Parity check: the original Next.js app against the PHP app, route by route, at desktop (1440x900)
+ * and mobile (390x844). CI-only; nothing here ships with the release.
  *
- * Public pages (PARITY_PAGES) are captured signed out. Signed-in pages (PARITY_AUTH_PAGES) are captured
- * from one session per app: the fixture customer signs in, enrols the authenticator from the setup key
- * shown on the page (as the browser flows do), and the same session captures every signed-in page at
- * both viewports. Each app has its own browser context, so cookies never cross between the two apps.
+ * Every route in pages.json is checked on BOTH apps. A route passes only when all of these hold:
+ *   - the final path and query equal the requested route (no redirect to the wrong page)
+ *   - document.title equals the original's metadata title
+ *   - every required control selector exists, and the active transfer tab is the expected one
+ *   - every seeded value the route requires appears on the page
+ *   - no forbidden text (generic error screens, the removed replacement banner, ...) appears
+ *   - the visible text matches across the two apps (normalized; documented exceptions only)
+ *   - the PHP page does not scroll sideways at its viewport width
+ *   - the full-page screenshots differ by no more than PARITY_FAIL_ABOVE percent of pixels
+ * Any failure fails the job. Signed-out routes use a fresh browser context each; signed-in routes use
+ * one context per role per app, signed in through the real login and authenticator steps.
  *
- * Env:
- *   ORIGINAL_URL, PHP_URL          base URLs, no trailing slash
- *   PARITY_PAGES                   public paths, e.g. /login,/signup
- *   PARITY_AUTH_PAGES              signed-in paths, e.g. /dashboard
- *   PARITY_EMAIL, PARITY_PASSWORD  fixture customer (required when PARITY_AUTH_PAGES is set)
- *   CHROME_PATH                    Chrome executable
- *   PARITY_OUT                     output folder (default parity-out)
- *   PARITY_FAIL_ABOVE              fail a page/viewport whose differing pixels exceed this percentage
- *                                  (default 0.05). The check is enforced: a failure fails the job.
+ * Env: ORIGINAL_URL, PHP_URL, PARITY_EMAIL, PARITY_PASSWORD, PARITY_ADMIN_EMAIL, PARITY_ADMIN_PASSWORD,
+ *      CHROME_PATH, PARITY_OUT (default parity-out), PARITY_FAIL_ABOVE (default 0.05),
+ *      PARITY_ONLY (optional comma list of route paths, for debugging).
  */
 import puppeteer from 'puppeteer-core';
 import { PNG } from 'pngjs';
@@ -27,29 +27,31 @@ import path from 'node:path';
 
 const ORIGINAL = required('ORIGINAL_URL');
 const PHP = required('PHP_URL');
-const PUBLIC_PAGES = listEnv('PARITY_PAGES', '/login,/signup');
-const AUTH_PAGES = listEnv('PARITY_AUTH_PAGES', '');
 const OUT = process.env.PARITY_OUT ?? 'parity-out';
 const FAIL_ABOVE = Number(process.env.PARITY_FAIL_ABOVE ?? '0.05');
+const SPEC = JSON.parse(fs.readFileSync(new URL('./pages.json', import.meta.url), 'utf8'));
+const ONLY = process.env.PARITY_ONLY ? new Set(process.env.PARITY_ONLY.split(',')) : null;
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false },
   mobile: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
 };
-const LOGIN = AUTH_PAGES.length ? { email: required('PARITY_EMAIL'), password: required('PARITY_PASSWORD') } : null;
+const CREDS = {
+  customer: { email: required('PARITY_EMAIL'), password: required('PARITY_PASSWORD') },
+  admin: { email: required('PARITY_ADMIN_EMAIL'), password: required('PARITY_ADMIN_PASSWORD') },
+};
+const APPS = { original: ORIGINAL, php: PHP };
+const PHP_BASE_PATH = new URL(PHP).pathname.replace(/\/$/, '');
 
 function required(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
   return value.replace(/\/$/, '');
 }
-function listEnv(name, fallback) {
-  return (process.env[name] ?? fallback).split(',').map((p) => p.trim()).filter(Boolean);
-}
 
 // Same freeze for both apps so only real layout differences remain.
-const FREEZE_CSS = `*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}`;
+const FREEZE_CSS = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}';
 
-// ---- TOTP (RFC 6238, SHA-1, 30 s), same as the browser flows ----------------------------------------
+// ---- TOTP (RFC 6238, SHA-1, 30 s), as in the browser flows ------------------------------------------
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function base32Decode(s) {
   let bits = 0, value = 0; const bytes = [];
@@ -69,244 +71,267 @@ function totpAt(keyBuf, unixSeconds) {
 }
 if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Error('TOTP self-test failed');
 
-// ---- sessions ---------------------------------------------------------------------------------------
-// Both apps are driven through the same steps. Field names differ (the original's login field is
-// "username", PHP's is "identifier"; the original's authenticator field is "totpCode", PHP's is "code"),
-// and the original's forms have no action attribute (Next.js server actions navigate client-side), so
-// the helpers find the field, submit the form that contains it, and wait for the URL to change.
+// ---- sign-in (one context per role per app) ---------------------------------------------------------
 async function fill(page, selector, value) {
   const el = await page.waitForSelector(selector, { timeout: 30000 });
   await el.type(value);
 }
 async function submitFormOf(page, selector) {
   const field = await page.waitForSelector(selector, { timeout: 30000 });
-  // Prefer a typed submit; PHP forms may use a plain <button> that submits by default.
   const button = await field.evaluateHandle((el) => {
     if (!el.form) return null;
     return el.form.querySelector('button[type="submit"]') ?? el.form.querySelector('button:not([type="button"]):not([type="reset"])');
   });
   const handle = button.asElement();
-  if (!handle) throw new Error(`no submit control found for ${selector} on ${new URL(page.url()).pathname}`);
+  if (!handle) throw new Error(`no submit control found for ${selector}`);
   await handle.click();
 }
-async function waitForPath(page, pattern) {
-  await page.waitForFunction((src) => new RegExp(src).test(location.pathname), { timeout: 45000 }, pattern.source);
-}
-async function signIn(browser, base, label) {
+async function signIn(browser, base, creds, label) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
   await page.goto(`${base}/login`, { waitUntil: 'networkidle0', timeout: 60000 });
-  await fill(page, 'input[name=identifier], input[name=username]', LOGIN.email);
-  await fill(page, 'input[name=password]', LOGIN.password);
+  await fill(page, 'input[name=identifier], input[name=username]', creds.email);
+  await fill(page, 'input[name=password]', creds.password);
   await submitFormOf(page, 'input[name=password]');
-  await waitForPath(page, /\/mfa\/setup$/);
+  await page.waitForFunction(() => /\/mfa\/setup$/.test(location.pathname), { timeout: 45000 });
   await page.waitForSelector('[data-testid=totp-secret]', { timeout: 30000 });
   const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
   await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
   await submitFormOf(page, 'input[name=totpCode], input[name=code]');
-  await waitForPath(page, /\/dashboard$/);
-  return page;
+  await page.waitForFunction(() => !/\/(login|mfa\/)/.test(location.pathname), { timeout: 45000 });
+  const at = new URL(page.url()).pathname;
+  if (/\/(login|mfa\/)/.test(at)) throw new Error(`${label}: sign-in did not complete (at ${at})`);
+  return { context, page };
 }
 
-// ---- capture and facts ------------------------------------------------------------------------------
-async function capture(page, url, viewport, file) {
+// ---- helpers ----------------------------------------------------------------------------------------
+function targetFor(route, app) {
+  const [pathOnly, query] = route.path.split('?');
+  const p = route.phpPath ? route.phpPath.split('?')[0] : pathOnly;
+  const q = route.phpPath && route.phpPath.includes('?') ? route.phpPath.split('?')[1] : query;
+  return `${APPS[app]}${p}${q ? '?' + q : ''}`;
+}
+function expectedLocation(route, app) {
+  const [pathOnly, query] = route.path.split('?');
+  const p = route.phpPath ? route.phpPath.split('?')[0] : pathOnly;
+  const q = route.phpPath && route.phpPath.includes('?') ? route.phpPath.split('?')[1] : query;
+  return { path: p, search: q ? '?' + q : '' };
+}
+function reachedLocation(url, app) {
+  const u = new URL(url);
+  const basePath = app === 'php' ? PHP_BASE_PATH : '';
+  let p = u.pathname;
+  if (basePath && p.startsWith(basePath)) p = p.slice(basePath.length) || '/';
+  return { path: p, search: u.search };
+}
+const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9$%]+/g, '');
+
+async function openRoute(page, route, app, viewport) {
   await page.setViewport(VIEWPORTS[viewport]);
-  await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
-  const expected = new URL(url).pathname;
-  const reached = new URL(page.url()).pathname;
-  if (reached !== expected) throw new Error(`expected ${expected}, the page loaded ${reached}`);
-  await page.addStyleTag({ content: FREEZE_CSS });
+  await page.goto(targetFor(route, app), { waitUntil: 'networkidle0', timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
-  await new Promise((r) => setTimeout(r, 300));
-  const buffer = await page.screenshot({ path: file, fullPage: true, type: 'png' });
-  return PNG.sync.read(Buffer.from(buffer));
+  await new Promise((r) => setTimeout(r, 250));
 }
 
-// Layout and wording facts read from the rendered page. Used to explain pixel differences.
-async function facts(page, url, viewport) {
-  await page.setViewport(VIEWPORTS[viewport]);
-  await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
-  await page.evaluate(() => document.fonts.ready);
-  return page.evaluate(() => {
-    const vw = window.innerWidth;
-    // Text per element (not per text node), so one sentence split by {interpolation} stays whole.
+/** Facts read from the rendered page: the functional checks run here, on the page the user sees. */
+async function inspect(page, route, app) {
+  const errors = [];
+  const reached = reachedLocation(page.url(), app);
+  const expected = expectedLocation(route, app);
+  if (reached.path !== expected.path || reached.search !== expected.search) {
+    errors.push(`wrong page: asked for ${expected.path}${expected.search}, the app is on ${reached.path}${reached.search}`);
+  }
+  const facts = await page.evaluate((spec) => {
+    const body = document.body;
+    const bodyText = body.innerText || '';
+    const has = (sel) => document.querySelector(sel) !== null;
+    const missingControls = spec.controls.filter((sel) => !has(sel));
+    const pressed = [...document.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent.trim());
+    const notFound = spec.requires.filter((t) => !bodyText.includes(t));
+    const forbiddenFound = spec.forbidden.filter((t) => bodyText.includes(t));
+    // Leaf text per element (not per text node), so an interpolated sentence stays whole.
     const BLOCK = new Set(['DIV','P','SECTION','UL','OL','LI','TABLE','THEAD','TBODY','TR','FORM','HEADER','NAV','MAIN','FOOTER','ASIDE','H1','H2','H3','H4','H5','H6','DETAILS','SUMMARY']);
     const lines = [];
-    for (const el of document.body.querySelectorAll('*')) {
+    for (const el of body.querySelectorAll('*')) {
       if (el.closest('script,style,noscript')) continue;
       const style = getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden') continue;
-      const hasBlockChild = [...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim());
-      if (hasBlockChild) continue;
+      if ([...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim())) continue;
       const t = el.textContent.replace(/\s+/g, ' ').trim();
       if (t && t.length < 400) lines.push(t);
     }
+    const vw = window.innerWidth;
     const overflow = [];
-    for (const el of document.body.querySelectorAll('*')) {
+    for (const el of body.querySelectorAll('*')) {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.right > vw + 0.5) overflow.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} right=${Math.round(r.right)}`);
+      if (r.width > 0 && r.right > vw + 0.5) overflow.push(`${el.tagName.toLowerCase()} right=${Math.round(r.right)}`);
       if (overflow.length >= 5) break;
     }
-    const landmarks = {};
-    for (const sel of ['header', 'nav', 'main', 'footer', 'h1', 'h2', 'aside', 'form', 'label', 'input', 'button', 'details', 'summary', 'p']) {
-      const els = [...document.querySelectorAll(sel)].slice(0, 3);
-      els.forEach((el, i) => {
-        const r = el.getBoundingClientRect();
-        landmarks[`${sel}[${i}]`] = `x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
-      });
-    }
-    const inputs = [...document.querySelectorAll('input,button,select,textarea')].slice(0, 12).map((el) => {
-      const r = el.getBoundingClientRect();
-      return `${el.tagName.toLowerCase()}[${el.type || ''}] id=${el.id || '-'} x=${Math.round(r.x)} y=${Math.round(r.y)} w=${Math.round(r.width)} h=${Math.round(r.height)}`;
-    });
-    landmarks.controls = inputs.join(' ; ');
     return {
-      scrollWidth: document.documentElement.scrollWidth,
-      scrollHeight: document.documentElement.scrollHeight,
+      title: document.title,
+      bodyTextLength: bodyText.length,
+      missingControls,
+      notFound,
+      forbiddenFound,
+      pressed,
       lines,
       overflow,
-      landmarks,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
     };
-  });
+  }, { controls: route.controls ?? [], requires: route.requires ?? [], forbidden: SPEC.forbidden });
+
+  if (facts.title !== route.title) errors.push(`title is "${facts.title}", expected "${route.title}"`);
+  if (facts.bodyTextLength < 150) errors.push(`page is nearly empty (${facts.bodyTextLength} characters of text)`);
+  for (const sel of facts.missingControls) errors.push(`missing control: ${sel}`);
+  for (const t of facts.notFound) errors.push(`missing seeded text: "${t}"`);
+  for (const t of facts.forbiddenFound) errors.push(`forbidden text shown: "${t}"`);
+  if (route.activeTab !== undefined) {
+    if (facts.pressed.length !== 1 || facts.pressed[0] !== route.activeTab) {
+      errors.push(`active tab is ${JSON.stringify(facts.pressed)}, expected "${route.activeTab}"`);
+    }
+  }
+  return { errors, facts };
+}
+
+async function screenshot(page, file) {
+  await page.addStyleTag({ content: FREEZE_CSS });
+  await new Promise((r) => setTimeout(r, 150));
+  const buffer = await page.screenshot({ path: file, fullPage: true, type: 'png' });
+  return PNG.sync.read(Buffer.from(buffer));
 }
 
 function padTo(png, width, height) {
   if (png.width === width && png.height === height) return png.data;
   const out = Buffer.alloc(width * height * 4, 255);
-  for (let y = 0; y < png.height; y++) {
-    png.data.copy(out, y * width * 4, y * png.width * 4, (y + 1) * png.width * 4);
-  }
+  for (let y = 0; y < png.height; y++) png.data.copy(out, y * width * 4, y * png.width * 4, (y + 1) * png.width * 4);
   return out;
 }
 
-// GitHub annotation messages: one annotation per page and viewport keeps the job under its 50-annotation cap.
 function escapeAnnotation(text) {
   return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 }
-function diffLines(a, b) {
-  const setA = new Set(a), setB = new Set(b);
-  return {
-    onlyOriginal: [...new Set(a)].filter((x) => !setB.has(x)),
-    onlyPhp: [...new Set(b)].filter((x) => !setA.has(x)),
-  };
-}
 
+// ---- run --------------------------------------------------------------------------------------------
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH,
   headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
 });
-
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
 let failed = false;
-
-/** Compare the two captures of one page and viewport, and record the result. */
-async function compare(row, pagePath, viewport, a, b, fo, fp) {
-  const width = Math.max(a.width, b.width);
-  const height = Math.max(a.height, b.height);
-  const diff = new PNG({ width, height });
-  const mismatch = pixelmatch(padTo(a, width, height), padTo(b, width, height), diff.data, width, height, { threshold: 0.1 });
-  fs.writeFileSync(path.join(OUT, `${row.slug}.diff.png`), PNG.sync.write(diff));
-  const pct = (mismatch / (width * height)) * 100;
-  Object.assign(row, {
-    originalSize: `${a.width}x${a.height}`,
-    phpSize: `${b.width}x${b.height}`,
-    differentPixels: mismatch,
-    differentPercent: Number(pct.toFixed(3)),
-    thresholdPercent: FAIL_ABOVE,
-    passed: pct <= FAIL_ABOVE,
-  });
-  const words = diffLines(fo.lines, fp.lines);
-  row.facts = {
-    original: { scrollWidth: fo.scrollWidth, scrollHeight: fo.scrollHeight, landmarks: fo.landmarks, overflow: fo.overflow },
-    php: { scrollWidth: fp.scrollWidth, scrollHeight: fp.scrollHeight, landmarks: fp.landmarks, overflow: fp.overflow },
-    textOnlyOriginal: words.onlyOriginal,
-    textOnlyPhp: words.onlyPhp,
-  };
-  const sizeNote = a.width !== b.width || a.height !== b.height ? ` size differs (original ${a.width}x${a.height}, php ${b.width}x${b.height})` : '';
-  const report = [`${pct.toFixed(3)}% of pixels differ (threshold ${FAIL_ABOVE}%).${sizeNote}`,
-    `document: original ${fo.scrollWidth}x${fo.scrollHeight}, php ${fp.scrollWidth}x${fp.scrollHeight}`];
-  for (const key of Object.keys(fo.landmarks)) {
-    if (key === 'controls' || key.startsWith('input[')) continue;
-    if (fo.landmarks[key] !== fp.landmarks[key]) report.push(`box ${key}: original ${fo.landmarks[key]} | php ${fp.landmarks[key] ?? 'missing'}`);
-  }
-  if (pct > 0 && fo.landmarks.controls !== fp.landmarks.controls) {
-    report.push(`controls original: ${fo.landmarks.controls}`);
-    report.push(`controls php: ${fp.landmarks.controls}`);
-  }
-  if (fo.overflow.length) report.push(`overflow original: ${fo.overflow.join(' | ')}`);
-  if (fp.overflow.length) report.push(`overflow php: ${fp.overflow.join(' | ')}`);
-  report.push(`text only in original: ${words.onlyOriginal.slice(0, 40).join(' | ') || 'none'}`);
-  report.push(`text only in php: ${words.onlyPhp.slice(0, 40).join(' | ') || 'none'}`);
-  const level = pct > FAIL_ABOVE ? 'error' : 'notice';
-  if (pct > FAIL_ABOVE) failed = true;
-  console.log(`::${level} title=parity ${pagePath} ${viewport}::${escapeAnnotation(report.join('\n'))}`);
-}
-
-function slugFor(pagePath, viewport) {
-  return `${pagePath.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home'}-${viewport}`;
-}
+const sessions = {};
+const contexts = [];
 
 try {
-  // Signed-out pages: each capture uses a fresh page in the shared browser.
-  for (const pagePath of PUBLIC_PAGES) {
-    for (const viewport of Object.keys(VIEWPORTS)) {
-      const slug = slugFor(pagePath, viewport);
-      const row = { page: pagePath, viewport, slug, auth: false };
-      results.push(row);
+  const routes = SPEC.routes.filter((r) => !ONLY || ONLY.has(r.path));
+  const roles = [...new Set(routes.map((r) => r.auth).filter((a) => a !== 'none'))];
+  for (const role of roles) {
+    sessions[role] = {};
+    for (const app of Object.keys(APPS)) {
       try {
-        const pa = await browser.newPage(); await pa.setBypassCSP(true);
-        const pb = await browser.newPage(); await pb.setBypassCSP(true);
-        const a = await capture(pa, `${ORIGINAL}${pagePath}`, viewport, path.join(OUT, `${slug}.original.png`));
-        const b = await capture(pb, `${PHP}${pagePath}`, viewport, path.join(OUT, `${slug}.php.png`));
-        const fo = await facts(pa, `${ORIGINAL}${pagePath}`, viewport);
-        const fp = await facts(pb, `${PHP}${pagePath}`, viewport);
-        await pa.close(); await pb.close();
-        await compare(row, pagePath, viewport, a, b, fo, fp);
+        const s = await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
+        sessions[role][app] = s.page;
+        contexts.push(s.context);
       } catch (error) {
-        row.error = String(error && error.message ? error.message : error).slice(0, 300);
-        row.passed = false;
         failed = true;
-        console.log(`::error title=parity ${pagePath} ${viewport}::capture failed: ${row.error}`);
+        console.log(`::error title=parity sign-in ${role} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 400))}`);
       }
     }
   }
 
-  // Signed-in pages: one session per app, reused for both viewports.
-  if (AUTH_PAGES.length) {
-    let sessions = null;
-    try {
-      sessions = { original: await signIn(browser, ORIGINAL, 'original'), php: await signIn(browser, PHP, 'php') };
-    } catch (error) {
-      failed = true;
-      console.log(`::error title=parity sign-in::${escapeAnnotation(String(error && error.message ? error.message : error).slice(0, 400))}`);
-    }
-    for (const pagePath of sessions ? AUTH_PAGES : []) {
-      for (const viewport of Object.keys(VIEWPORTS)) {
-        const slug = slugFor(pagePath, viewport);
-        const row = { page: pagePath, viewport, slug, auth: true };
-        results.push(row);
+  for (const route of routes) {
+    for (const viewport of Object.keys(VIEWPORTS)) {
+      const slug = `${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home'}${route.path.includes('?') ? '' : ''}-${viewport}`;
+      const row = { route: route.path, auth: route.auth, title: route.title, viewport, slug, errors: [] };
+      results.push(row);
+      const shots = {};
+      const facts = {};
+      for (const app of Object.keys(APPS)) {
+        let page = null;
+        let ctx = null;
         try {
-          const a = await capture(sessions.original, `${ORIGINAL}${pagePath}`, viewport, path.join(OUT, `${slug}.original.png`));
-          const b = await capture(sessions.php, `${PHP}${pagePath}`, viewport, path.join(OUT, `${slug}.php.png`));
-          const fo = await facts(sessions.original, `${ORIGINAL}${pagePath}`, viewport);
-          const fp = await facts(sessions.php, `${PHP}${pagePath}`, viewport);
-          await compare(row, pagePath, viewport, a, b, fo, fp);
+          if (route.auth === 'none') {
+            ctx = await browser.createBrowserContext();
+            contexts.push(ctx);
+            page = await ctx.newPage();
+            await page.setBypassCSP(true);
+          } else {
+            page = sessions[route.auth]?.[app];
+            if (!page) { row.errors.push(`${app}: no ${route.auth} session (sign-in failed)`); continue; }
+          }
+          await openRoute(page, route, app, viewport);
+          const found = await inspect(page, route, app);
+          row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
+          facts[app] = found.facts;
+          shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`));
+          if (app === 'php' && viewport === 'mobile' && found.facts.scrollWidth > VIEWPORTS.mobile.width) {
+            row.errors.push(`php: scrolls sideways on mobile (document ${found.facts.scrollWidth}px wide)`);
+          }
         } catch (error) {
-          row.error = String(error && error.message ? error.message : error).slice(0, 300);
-          row.passed = false;
-          failed = true;
-          console.log(`::error title=parity ${pagePath} ${viewport}::capture failed: ${row.error}`);
+          row.errors.push(`${app}: capture failed: ${String(error.message ?? error).slice(0, 300)}`);
+        } finally {
+          if (ctx) await ctx.close().catch(() => {});
         }
       }
+
+      if (shots.original && shots.php) {
+        const a = shots.original, b = shots.php;
+        const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
+        const diff = new PNG({ width, height });
+        const mismatch = pixelmatch(padTo(a, width, height), padTo(b, width, height), diff.data, width, height, { threshold: 0.1 });
+        fs.writeFileSync(path.join(OUT, `${slug}.diff.png`), PNG.sync.write(diff));
+        const pct = (mismatch / (width * height)) * 100;
+        row.differentPercent = Number(pct.toFixed(3));
+        row.size = { original: `${a.width}x${a.height}`, php: `${b.width}x${b.height}` };
+        if (pct > FAIL_ABOVE) row.errors.push(`screenshots differ by ${pct.toFixed(3)}% of pixels (limit ${FAIL_ABOVE}%)`);
+        if (a.width !== b.width) row.errors.push(`screenshot widths differ (${a.width} vs ${b.width})`);
+
+        // Content: normalized visible text must match both ways, except documented exceptions.
+        const keys = (lines) => new Map(lines.map((t) => [normalize(t), t]));
+        const ka = keys(facts.original.lines), kb = keys(facts.php.lines);
+        const allow = new Set((route.contentAllow ?? []).map(normalize));
+        const onlyOriginal = [...ka].filter(([k]) => !kb.has(k) && !allow.has(k)).map(([, t]) => t);
+        const onlyPhp = [...kb].filter(([k]) => !ka.has(k) && !allow.has(k)).map(([, t]) => t);
+        row.content = { onlyOriginal, onlyPhp };
+        if (onlyOriginal.length) row.errors.push(`text only in the original: ${onlyOriginal.slice(0, 25).map((t) => `"${t}"`).join(' | ')}`);
+        if (onlyPhp.length) row.errors.push(`text only in PHP: ${onlyPhp.slice(0, 25).map((t) => `"${t}"`).join(' | ')}`);
+        row.facts = facts;
+      }
+
+      row.passed = row.errors.length === 0;
+      if (!row.passed) failed = true;
+      const level = row.passed ? 'notice' : 'error';
+      const message = row.passed
+        ? `passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
+        : row.errors.join('\n');
+      console.log(`::${level} title=parity ${route.path} ${viewport}::${escapeAnnotation(message)}`);
     }
   }
 } finally {
+  for (const c of contexts) await c.close().catch(() => {});
   await browser.close();
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+  writeReport(results);
+}
+
+function writeReport(rows) {
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const cards = rows.map((r) => {
+    const status = r.passed ? '<b style="color:#060">PASSED</b>' : '<b style="color:#b00">FAILED</b>';
+    const errs = r.errors.length ? `<ul>${r.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : '';
+    const img = (name, label) => `<figure><figcaption>${label}</figcaption><a href="${esc(r.slug + name)}"><img loading="lazy" src="${esc(r.slug + name)}"></a></figure>`;
+    return `<section><h2>${esc(r.route)} <small>${r.viewport} · ${r.auth}</small> ${status}</h2>
+      <p>Title: ${esc(r.title)} · pixels differing: ${r.differentPercent ?? 'n/a'}% · sizes: ${esc(JSON.stringify(r.size ?? {}))}</p>${errs}
+      <div class="row">${img('.original.png', 'Original (reference)')}${img('.php.png', 'PHP (corrected)')}${img('.diff.png', 'Difference')}</div></section>`;
+  }).join('\n');
+  const passed = rows.filter((r) => r.passed).length;
+  fs.writeFileSync(path.join(OUT, 'report.html'), `<!doctype html><meta charset="utf-8"><title>FMB parity report</title>
+<style>body{font-family:system-ui,sans-serif;margin:24px;color:#111}section{border-top:1px solid #ccc;padding:12px 0}.row{display:flex;gap:12px;align-items:flex-start;overflow-x:auto}figure{margin:0;flex:0 0 auto;max-width:48%}figure img{max-width:100%;border:1px solid #ddd}figcaption{font-size:12px;color:#555;margin-bottom:4px}small{color:#666;font-weight:400}</style>
+<h1>FMB parity report</h1><p>${passed} of ${rows.length} route and viewport checks passed. Left: original. Middle: PHP. Right: differing pixels in red.</p>${cards}`);
 }
 
 if (failed) process.exitCode = 1;

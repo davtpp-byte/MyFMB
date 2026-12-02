@@ -30,24 +30,27 @@ $at = static fn (int $minutesAgo): string => (new DateTimeImmutable('now', $utc)
     ->modify('-' . $minutesAgo . ' minutes')->format('Y-m-d H:i:s');
 
 Db::transaction(static function () use ($fixture, $at, $utc): void {
-    $c = $fixture['customer'];
-    Db::run('DELETE FROM users WHERE email = ?', [$c['email']]);
-    Db::run(
-        'INSERT INTO users (email, username, username_normalized, password_hash, first_name, last_name, role, enrollment_status, mfa_enabled, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
-        [
-            $c['email'],
-            $c['username'],
-            $c['username'] !== null ? strtolower($c['username']) : null,
-            password_hash($c['password'], PASSWORD_BCRYPT, ['cost' => 10]),
-            $c['firstName'],
-            $c['lastName'],
-            $c['role'],
-            $c['enrollmentStatus'],
-            $at(60 * 24 * 60),
-        ]
-    );
-    $userId = (int) Db::pdo()->lastInsertId();
+    $userIds = [];
+    foreach ($fixture['users'] as $c) {
+        Db::run('DELETE FROM users WHERE email = ?', [$c['email']]);
+        Db::run(
+            'INSERT INTO users (email, username, username_normalized, password_hash, first_name, last_name, role, enrollment_status, mfa_enabled, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
+            [
+                $c['email'],
+                $c['username'],
+                $c['username'] !== null ? strtolower($c['username']) : null,
+                password_hash($c['password'], PASSWORD_BCRYPT, ['cost' => 10]),
+                $c['firstName'],
+                $c['lastName'],
+                $c['role'],
+                $c['enrollmentStatus'],
+                $at(60 * 24 * 60),
+            ]
+        );
+        $userIds[$c['key']] = (int) Db::pdo()->lastInsertId();
+    }
+    $userId = $userIds['customer'];
 
     $accountIds = [];
     foreach ($fixture['accounts'] as $a) {
@@ -93,4 +96,4 @@ Db::transaction(static function () use ($fixture, $at, $utc): void {
     }
 });
 
-echo 'seeded php: ' . count($fixture['accounts']) . ' accounts, ' . count($fixture['transactions']) . " transactions\n";
+echo 'seeded php: ' . count($fixture['users']) . ' users, ' . count($fixture['accounts']) . ' accounts, ' . count($fixture['transactions']) . " transactions\n";

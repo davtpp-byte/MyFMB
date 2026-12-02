@@ -19,20 +19,25 @@ const now = Date.now();
 const at = (minutesAgo) => new Date(now - minutesAgo * 60000);
 
 try {
-  await db.user.deleteMany({ where: { email: fixture.customer.email } });
-  const user = await db.user.create({
-    data: {
-      email: fixture.customer.email,
-      username: fixture.customer.username,
-      usernameNormalized: fixture.customer.username ? fixture.customer.username.toLowerCase() : null,
-      passwordHash: bcrypt.hashSync(fixture.customer.password, 10),
-      firstName: fixture.customer.firstName,
-      lastName: fixture.customer.lastName,
-      role: fixture.customer.role,
-      enrollmentStatus: fixture.customer.enrollmentStatus,
-      mfaEnabled: false,
-    },
-  });
+  const userIds = {};
+  for (const u of fixture.users) {
+    await db.user.deleteMany({ where: { email: u.email } });
+    const row = await db.user.create({
+      data: {
+        email: u.email,
+        username: u.username,
+        usernameNormalized: u.username ? u.username.toLowerCase() : null,
+        passwordHash: bcrypt.hashSync(u.password, 10),
+        firstName: u.firstName,
+        lastName: u.lastName,
+        role: u.role,
+        enrollmentStatus: u.enrollmentStatus,
+        mfaEnabled: false,
+      },
+    });
+    userIds[u.key] = row.id;
+  }
+  const userId = userIds.customer;
 
   const accountIds = {};
   for (const a of fixture.accounts) {
@@ -88,7 +93,7 @@ try {
       },
     });
   }
-  console.log(`seeded original: ${fixture.accounts.length} accounts, ${fixture.transactions.length} transactions`);
+  console.log(`seeded original: ${fixture.users.length} users, ${fixture.accounts.length} accounts, ${fixture.transactions.length} transactions`);
 } finally {
   await db.$disconnect();
 }
