@@ -137,7 +137,7 @@ final class Ledger
             . '</div>'
             . '<div class="shrink-0 text-right">'
             . '<p class="whitespace-nowrap text-[13px] font-medium tabular-nums ' . ($credit ? 'text-bank-blueDark' : 'text-gray-900') . '">' . e(Money::format($amount, true)) . '</p>'
-            . '<a href="' . e(url('/transactions/' . (int) $tx['id'])) . '" class="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-bank-link underline underline-offset-2 hover:text-bank-blueDark">'
+            . '<a href="' . e(url('/transactions/' . (int) $tx['id'])) . '" data-receipt class="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-bank-link underline underline-offset-2 hover:text-bank-blueDark">'
             . Icons::svg('FileText', 'h-3 w-3') . ' Receipt</a>'
             . '</div></div>';
     }
