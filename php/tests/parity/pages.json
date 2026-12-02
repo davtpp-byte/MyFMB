@@ -24,7 +24,7 @@
       "auth": "none",
       "title": "Online Enrollment — FMB",
       "controls": [
-        "form"
+        "input"
       ]
     },
     {
@@ -43,7 +43,7 @@
       "requires": [
         "Everyday Checking",
         "High-Yield Savings",
-        "$1,842.50",
+        "$1,778.50",
         "$5,218.70",
         "$7,061.20"
       ]
