@@ -400,7 +400,8 @@ try {
     expect(await page.$('button[name=step][value=submit]'), 'review step shows Submit transfer');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=step][value=submit]')]);
     // The original redirects to the dashboard with the transfer toast; nothing posts until an administrator approves it.
-    expect(new URL(page.url()).pathname === '/dashboard', `transfer returns to the dashboard, got ${page.url()}`);
+    // Subfolder layout: the pathname carries the base path, so compare its end.
+    expect(new URL(page.url()).pathname.endsWith('/dashboard'), `transfer returns to the dashboard, got ${page.url()}`);
     expect((await page.$eval('body', (b) => b.textContent)).includes('Your internal transfer request is pending. Balances will update when it is complete.'), 'pending transfer toast shown');
     await go('/transactions');
     expect(await page.$eval('body', (b) => b.textContent.includes('Transfer to')), 'transfer leg shown in transactions');

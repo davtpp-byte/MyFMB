@@ -93,7 +93,8 @@ final class TransfersTest
         // The original does not schedule INTERNAL transfers (no timing policy), so Real-life mode posts them at once too.
         $result = Transfers::internal($this->customer, (string) $this->from, (string) $this->to, '40.00', $this->now());
         Payments::approve($this->admin, 'ref:' . $result['reference'], '2026-12-08', '', $this->now(), 'REAL_LIFE');
-        Assert::same(60_000, Support::balance($this->from));
+        // '40.00' is 4,000 cents.
+        Assert::same(96_000, Support::balance($this->from));
         Assert::same(4_000, Support::balance($this->to));
         Assert::same('COMPLETED', Support::status($result['reference']));
     }
@@ -112,7 +113,8 @@ final class TransfersTest
         $result = Transfers::internal($this->customer, (string) $this->from, (string) $this->to, '10.00', $this->now());
         Payments::approve($this->admin, 'ref:' . $result['reference'], '', '', $this->now(), 'NORMAL');
         $this->refused('unavailable', fn () => Payments::approve($this->admin, 'ref:' . $result['reference'], '', '', $this->now(), 'NORMAL'));
-        Assert::same(90_000, Support::balance($this->from), 'posted once');
+        // '10.00' is 1,000 cents.
+        Assert::same(99_000, Support::balance($this->from), 'posted once');
         Assert::same(1_000, Support::balance($this->to), 'posted once');
     }
 
