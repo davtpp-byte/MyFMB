@@ -237,6 +237,7 @@ const browser = await puppeteer.launch({
 });
 fs.mkdirSync(OUT, { recursive: true });
 const results = [];
+const reportLines = [];
 let failed = false;
 const sessions = {};
 const contexts = [];
@@ -343,8 +344,8 @@ try {
       // Full visible text for chosen routes, so the content can be read in the job output.
       if (DUMP.has(route.path) && facts.original && facts.php) {
         for (const app of Object.keys(APPS)) {
-          const text = facts[app].lines.join(' | ').slice(0, 15000);
-          console.log(`::notice title=text ${app} ${route.path} ${viewport}::${escapeAnnotation(text)}`);
+          const text = facts[app].lines.join(' | ').slice(0, 4000);
+          reportLines.push(`TEXT ${app} ${route.path} ${viewport}: ${text}`);
         }
       }
       // GitHub keeps only 10 error and 10 warning annotations per step, so every route result is a notice
@@ -352,7 +353,7 @@ try {
       const message = row.passed
         ? `PASS passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
         : `FAIL ${row.errors.join('\n')}`;
-      console.log(`::notice title=parity ${route.path} ${viewport}::${escapeAnnotation(message)}`);
+      reportLines.push(`${route.path} ${viewport}: ${message}`);
     }
   }
 } finally {
@@ -379,5 +380,11 @@ function writeReport(rows) {
 }
 
 const failedRows = results.filter((r) => !r.passed).length;
-console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed (details in the PASS/FAIL notices)`);
+// GitHub keeps about 10 notices or errors per step, so the whole report goes into a few large notices.
+const CHUNK = 7000;
+const text = reportLines.join('\n');
+const chunks = [];
+for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
+chunks.slice(0, 8).forEach((chunk, i) => console.log(`::notice title=parity report ${i + 1} of ${Math.min(chunks.length, 8)}::${escapeAnnotation(chunk)}`));
+console.log(`::error title=parity summary::${failedRows} of ${results.length} route and viewport checks failed`);
 if (failed) process.exitCode = 1;
