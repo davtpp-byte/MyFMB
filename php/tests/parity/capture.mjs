@@ -70,23 +70,37 @@ function totpAt(keyBuf, unixSeconds) {
 if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Error('TOTP self-test failed');
 
 // ---- sessions ---------------------------------------------------------------------------------------
+// Both apps are driven through the same steps. Field names differ (the original's login field is
+// "username", PHP's is "identifier"; the original's authenticator field is "totpCode", PHP's is "code"),
+// and the original's forms have no action attribute (Next.js server actions navigate client-side), so
+// the helpers find the field, submit the form that contains it, and wait for the URL to change.
+async function fill(page, selector, value) {
+  const el = await page.waitForSelector(selector, { timeout: 30000 });
+  await el.type(value);
+}
+async function submitFormOf(page, selector) {
+  const field = await page.waitForSelector(selector, { timeout: 30000 });
+  const button = await field.evaluateHandle((el) => el.form.querySelector('button[type="submit"]'));
+  await button.asElement().click();
+}
+async function waitForPath(page, pattern) {
+  await page.waitForFunction((src) => new RegExp(src).test(location.pathname), { timeout: 45000 }, pattern.source);
+}
 async function signIn(browser, base, label) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
   await page.goto(`${base}/login`, { waitUntil: 'networkidle0', timeout: 60000 });
-  await page.type('input[name=identifier]', LOGIN.email);
-  await page.type('input[name=password]', LOGIN.password);
-  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action="/login"] button[type="submit"]')]);
-  if (new URL(page.url()).pathname.endsWith('/mfa/setup')) {
-    await page.waitForSelector('[data-testid=totp-secret]', { timeout: 30000 });
-    const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
-    await page.type('form[action="/mfa/setup"] input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[action="/mfa/setup"] button')]);
-  }
-  const at = new URL(page.url()).pathname;
-  if (!at.endsWith('/dashboard')) throw new Error(`${label}: sign-in did not reach the dashboard (at ${at})`);
+  await fill(page, 'input[name=identifier], input[name=username]', LOGIN.email);
+  await fill(page, 'input[name=password]', LOGIN.password);
+  await submitFormOf(page, 'input[name=password]');
+  await waitForPath(page, /\/mfa\/setup$/);
+  await page.waitForSelector('[data-testid=totp-secret]', { timeout: 30000 });
+  const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
+  await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
+  await submitFormOf(page, 'input[name=totpCode], input[name=code]');
+  await waitForPath(page, /\/dashboard$/);
   return page;
 }
 
@@ -257,8 +271,14 @@ try {
 
   // Signed-in pages: one session per app, reused for both viewports.
   if (AUTH_PAGES.length) {
-    const sessions = { original: await signIn(browser, ORIGINAL, 'original'), php: await signIn(browser, PHP, 'php') };
-    for (const pagePath of AUTH_PAGES) {
+    let sessions = null;
+    try {
+      sessions = { original: await signIn(browser, ORIGINAL, 'original'), php: await signIn(browser, PHP, 'php') };
+    } catch (error) {
+      failed = true;
+      console.log(`::error title=parity sign-in::${escapeAnnotation(String(error && error.message ? error.message : error).slice(0, 400))}`);
+    }
+    for (const pagePath of sessions ? AUTH_PAGES : []) {
       for (const viewport of Object.keys(VIEWPORTS)) {
         const slug = slugFor(pagePath, viewport);
         const row = { page: pagePath, viewport, slug, auth: true };
