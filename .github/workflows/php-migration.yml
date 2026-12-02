@@ -354,9 +354,12 @@ jobs:
         run: |
           # PHP 8.2 as CGI, the way the cPanel handler works: Apache hands .php files to the
           # application/x-httpd-ea-php82 handler named in the owner's root .htaccess (mapped below with Action).
-          sudo add-apt-repository -y ppa:ondrej/php
-          sudo apt-get update
-          sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client
+          # The packager's own repository over HTTPS (the same builds as ppa:ondrej/php). add-apt-repository
+          # fetches its signing key from a keyserver, which failed in CI (apt exit 100); the key is downloaded here instead.
+          sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/share/keyrings/sury-php.gpg https://packages.sury.org/php/apt.gpg
+          echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/sury-php.list >/dev/null
+          for i in 1 2 3; do sudo apt-get update && break; sleep 10; done
+          for i in 1 2 3; do sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client && break; sleep 10; done
           sudo update-alternatives --set php /usr/bin/php8.2
           sudo a2enmod rewrite headers expires env cgi actions alias
           ls -l /usr/lib/cgi-bin/
