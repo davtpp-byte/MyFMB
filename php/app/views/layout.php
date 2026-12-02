@@ -224,8 +224,11 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '"
       <div class="mx-auto grid max-w-[520px] grid-cols-4" style="padding-bottom: env(safe-area-inset-bottom)">
         <?php
         $accountsActive = $currentPath === '/dashboard' || str_starts_with($currentPath, '/accounts');
-        $transferActive = $currentPath === '/transfers';
-        $depositActive = $currentPath === '/mobile-deposit';
+        // Mirrors AppShell.tsx: the dock is driven by the path and, on /transfer, by ?tab= (default: transfer).
+        $transferTab = (string) ($_GET['tab'] ?? '');
+        $mobileTransferTab = $currentPath === '/transfer' && $transferTab === 'deposit' ? 'deposit' : 'transfer';
+        $transferActive = ($currentPath === '/transfer' && $mobileTransferTab === 'transfer') || $currentPath === '/transfers';
+        $depositActive = $currentPath === '/mobile-deposit' || ($currentPath === '/transfer' && $mobileTransferTab === 'deposit');
         $servicePaths = ['/receive', '/mobile-deposit', '/services', '/bill-pay', '/cards', '/products', '/transactions', '/statements', '/linked-accounts', '/help', '/settings', '/admin'];
         $serviceActive = false;
         foreach ($servicePaths as $sp) { if ($isActive($sp)) { $serviceActive = true; break; } }
@@ -233,7 +236,7 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '"
             return '<a href="' . e(url($href)) . '"' . ($active ? ' aria-current="page"' : '') . ' class="flex min-h-[58px] flex-col items-center justify-center gap-1 border-t-[3px] px-1 text-[9.5px] font-semibold ' . ($active ? 'border-bank-red text-bank-navy' : 'border-transparent text-gray-500') . '">' . Icons::svg($icon, 'h-[17px] w-[17px]') . $label . '</a>';
         };
         echo $dockLink('/dashboard', 'Accounts', 'House', $accountsActive);
-        echo $dockLink('/transfers', 'Pay &amp; Transfer', 'ArrowLeftRight', $transferActive);
+        echo $dockLink('/transfer?tab=transfer', 'Pay &amp; Transfer', 'ArrowLeftRight', $transferActive);
         echo $dockLink('/mobile-deposit', 'Deposit', 'ArrowDownToLine', $depositActive);
         ?>
         <button type="button" data-sheet-toggle aria-expanded="false" class="flex min-h-[58px] flex-col items-center justify-center gap-1 border-t-[3px] px-1 text-[9.5px] font-semibold <?= $serviceActive ? 'border-bank-red text-bank-navy' : 'border-transparent text-gray-500' ?>"><span class="contents"><span data-icon-menu><?= Icons::svg('Menu', 'h-[17px] w-[17px]') ?></span><span data-icon-x hidden><?= Icons::svg('X', 'h-[17px] w-[17px]') ?></span></span>Services</button>
