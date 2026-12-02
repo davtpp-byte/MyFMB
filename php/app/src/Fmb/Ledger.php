@@ -8,8 +8,8 @@ use DateTimeZone;
 
 /**
  * Ledger row display, mirroring src/components/transactions.tsx (TransactionRow, TransactionList) and
- * src/lib/external-account-display.ts. Times are shown in UTC on this server (the original used the
- * Node server's local zone); amounts use Money::format like formatCents.
+ * src/lib/external-account-display.ts. Times are shown in bank time (America/New_York), matching the
+ * original app's server zone; amounts use Money::format like formatCents.
  */
 final class Ledger
 {
@@ -68,10 +68,10 @@ final class Ledger
         };
     }
 
-    /** "Nov 24, 2026 · 12:00 PM" (formatDateTime). */
+    /** "Nov 24, 2026 · 12:00 PM" (formatDateTime), in bank time as the original's server zone. */
     public static function dateTime(string $utc): string
     {
-        $d = new DateTimeImmutable($utc, new DateTimeZone('UTC'));
+        $d = (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(BusinessCalendar::BANK_TIME_ZONE));
         return $d->format('M j, Y') . ' · ' . $d->format('g:i A');
     }
 

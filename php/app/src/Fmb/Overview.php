@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace Fmb;
 
 /**
- * Dashboard data, mirroring getOverview() in src/lib/queries.ts. Month windows and the 30-day
- * window use UTC. Only posted (COMPLETED) transactions count, as in the original.
+ * Dashboard data, mirroring getOverview() in src/lib/queries.ts. Month windows and labels use bank
+ * time (America/New_York): the original reads the month from the server's local zone, and the bank's
+ * business calendar is fixed to that zone. The 30-day window is elapsed time. Only posted (COMPLETED)
+ * transactions count, as in the original.
  */
 final class Overview
 {
@@ -107,12 +109,14 @@ final class Overview
             [$userId]
         );
 
+        // Month windows and labels use bank time (America/New_York), the zone the original app runs in.
         $now = time();
-        $y = (int) gmdate('Y', $now);
-        $m = (int) gmdate('n', $now);
-        $monthStart = gmmktime(0, 0, 0, $m, 1, $y);
-        $nextMonth = gmmktime(0, 0, 0, $m + 1, 1, $y);
-        $lastMonthStart = gmmktime(0, 0, 0, $m - 1, 1, $y);
+        $bank = new DateTimeZone(BusinessCalendar::BANK_TIME_ZONE);
+        $local = (new DateTimeImmutable('@' . $now))->setTimezone($bank);
+        $startOfMonth = static fn (string $relative): int => $local->modify($relative)->setTime(0, 0)->getTimestamp();
+        $monthStart = $startOfMonth('first day of this month');
+        $nextMonth = $startOfMonth('first day of next month');
+        $lastMonthStart = $startOfMonth('first day of last month');
         $thirtyDaysAgo = $now - 30 * 86400;
 
         $depositIds = array_map(static fn (array $a): int => (int) $a['id'], $deposit);
@@ -166,7 +170,7 @@ final class Overview
                     $balance += $t['amount'];
                 }
             }
-            $balanceHistory[] = ['label' => gmdate('M j', $point), 'balance' => $balance];
+            $balanceHistory[] = ['label' => (new DateTimeImmutable('@' . $point))->setTimezone($bank)->format('M j'), 'balance' => $balance];
         }
 
         $cardRows = [];
@@ -194,7 +198,7 @@ final class Overview
             'savingsRate' => $savingsRate,
             'spendingByCategory' => $spendingByCategory,
             'balanceHistory' => $balanceHistory,
-            'monthLabel' => gmdate('F j, Y', $now),
+            'monthLabel' => $local->format('F j, Y'),
         ];
     }
 }
