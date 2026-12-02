@@ -40,6 +40,7 @@ while IFS= read -r p; do
   case "$rel" in
     index.php|.htaccess|RELEASE.txt) ;;
     assets/*.css|assets/*.svg|assets/*.png|assets/*.jpg|assets/*.jpeg|assets/*.ico|assets/*.webp) ;;
+    assets/shell.js) ;;  # the one script the pages load (services sheet); exact name only
     assets) ;;
     *) bad "$p (not on the public allowlist)";;
   esac
