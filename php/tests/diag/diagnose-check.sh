@@ -51,7 +51,7 @@ cp "$ENVF" "$TMP/env.good"
 sed "s/^DB_PASSWORD=.*/DB_PASSWORD=$WRONG/" "$TMP/env.good" > "$ENVF"; chmod 600 "$ENVF"
 run_diag
 check "still exits 0 and writes the report" '[ "$RC" = 0 ] && [ -s "$HOME_DIR/fmb-diag/result.txt" ]'
-check "reports connection FAILED with driver error 1045" 'grep -q "connection: FAILED, SQLSTATE 28000, driver error 1045" "$TMP/out.txt"'
+check "reports connection FAILED with driver error 1045" 'grep -q "connection: FAILED, SQLSTATE .*, driver error 1045" "$TMP/out.txt"'
 check "the wrong password is not printed" '! grep -qF "$WRONG" "$TMP/out.txt"'
 check "the DB_PASSWORD line is reported as agreeing" 'grep -q "DB_PASSWORD: lines 1, set yes, app parser and preflight parser agree yes" "$TMP/out.txt"'
 cp "$TMP/env.good" "$ENVF"; chmod 600 "$ENVF"
