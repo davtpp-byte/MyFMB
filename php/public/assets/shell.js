@@ -70,4 +70,26 @@
     if (target.closest('[data-sheet-close]') || target.closest('[data-sheet-backdrop]')) { setOpen(false); return; }
     if (sheet && !sheet.hidden && target.closest('[data-sheet] a')) { setOpen(false); }
   });
+
+  // Transfer form: "Transfer to" lists every account except the one chosen in "Transfer from" (TransferForm in MoneyForms.tsx).
+  document.addEventListener('change', function (event) {
+    var from = event.target;
+    if (!(from instanceof HTMLSelectElement) || !from.hasAttribute('data-transfer-from')) return;
+    var to = from.form ? from.form.querySelector('select[data-transfer-to]') : null;
+    if (!to) return;
+    var accounts;
+    try { accounts = JSON.parse(to.getAttribute('data-accounts') || '[]'); } catch (error) { return; }
+    var previous = to.value;
+    to.innerHTML = '';
+    var keep = '';
+    accounts.forEach(function (account) {
+      if (account.id === from.value) return;
+      var option = document.createElement('option');
+      option.value = account.id;
+      option.textContent = account.label;
+      to.appendChild(option);
+      if (account.id === previous) keep = account.id;
+    });
+    if (keep) to.value = keep;
+  });
 })();

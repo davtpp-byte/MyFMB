@@ -3,7 +3,7 @@
  * Original: src/app/(app)/dashboard/page.tsx (Account Summary). Mobile and desktop layouts are both
  * rendered and switched with md: breakpoints, as in the original.
  *
- * @var array $user @var array $overview (Overview::build) @var array $accounts (accountsFor)
+ * @var array $user @var array $overview (Overview::build) @var array $accounts (accountsFor) @var ?string $toast (?toast= kind)
  */
 use Fmb\Charts;
 use Fmb\Icons;
@@ -32,6 +32,22 @@ $spendingDelta = (int) $d['spendingDelta'];
 $recentAll = $d['recentTransactions'];
 ?>
 <div>
+  <?php
+  // Original: Toast (src/components/transactions.tsx) with the kinds the transfer and deposit redirects use.
+  $toastMessages = [
+      'deposit' => 'Your deposit request is pending. Your balance will update when it is complete.',
+      'mobile-deposit' => 'Your mobile deposit request is pending. No check image was retained.',
+      'withdraw' => 'Your external transfer request is pending.',
+      'transfer' => 'Your internal transfer request is pending. Balances will update when it is complete.',
+      'send' => 'Your Quick Pay request is pending.',
+  ];
+  $toastKind = (string) ($toast ?? '');
+  if (isset($toastMessages[$toastKind])): ?>
+    <div class="mb-5 flex items-start gap-2.5 border border-amber-300 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-950">
+      <?= Icons::svg('Clock3', 'mt-0.5 h-4 w-4 shrink-0 text-amber-800') ?>
+      <p><strong class="font-bold">Request submitted. </strong><?= e($toastMessages[$toastKind]) ?></p>
+    </div>
+  <?php endif; ?>
   <?php if ($pending > 0): ?>
     <p class="mb-4 border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-950">
       <?= $pending === 1 ? '1 product application is' : e($pending) . ' product applications are' ?> awaiting review.

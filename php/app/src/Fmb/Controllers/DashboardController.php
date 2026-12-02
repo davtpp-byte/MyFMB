@@ -46,6 +46,7 @@ final class DashboardController
         self::send('dashboard/index', 'Account Summary — FMB', $user, [
             'accounts' => $accounts,
             'overview' => Overview::build((int) $user['id'], $accounts),
+            'toast' => Http::query('toast'),
         ]);
     }
 

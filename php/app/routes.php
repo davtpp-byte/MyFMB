@@ -41,6 +41,7 @@ $router->add('GET', '/help', [PagesController::class, 'help']);
 $router->add('GET', '/services', [PagesController::class, 'services']);
 $router->add('GET', '/enrollment/pending', [PagesController::class, 'enrollmentPending']);
 $router->add('POST', '/transfers', [PaymentsCustomerController::class, 'transfer']);
+$router->add('POST', '/transfer/action', [PaymentsCustomerController::class, 'transferAction']);
 $router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
 $router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);
 $router->add('POST', '/bill-pay/payees', [PaymentsCustomerController::class, 'addPayee']);

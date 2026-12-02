@@ -36,7 +36,7 @@ foreach ($accounts as $a) {
 }
 
 $filterForm = '<form method="GET" action="' . e(url('/transactions')) . '" class="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">'
-    . Ui::input('q', 'Search', $filters['q'], 'Description or name', Icons::svg('Search', 'h-3.5 w-3.5'))
+    . Ui::input('q', 'Search', ['value' => $filters['q'], 'placeholder' => 'Description or name', 'icon' => Icons::svg('Search', 'h-3.5 w-3.5')])
     . Ui::select('category', 'Category', $categoryOptions, $filters['category'])
     . Ui::select('type', 'Type', [['ALL', 'All types'], ['CREDIT', 'Credits (money in)'], ['DEBIT', 'Debits (money out)']], $filters['type'])
     . Ui::select('account', 'Account', $accountOptions, $filters['account'])

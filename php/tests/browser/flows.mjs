@@ -389,22 +389,26 @@ try {
   let billNormal = '';
   let billScheduled = '';
   await step('customer transfers money between own accounts; overdraft is refused', async () => {
-    await go('/transfers');
+    // The original is two-step: Review transfer shows the summary, Submit transfer posts it.
+    await go('/transfer?tab=transfer');
     const ids = await page.$$eval('select[name=fromId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
     expect(ids.length >= 2, `two accounts expected, got ${ids.length}`);
     await page.select('select[name=fromId]', ids[0]);
     await page.select('select[name=toId]', ids[1]);
     await page.type('input[name=amount]', '10.00');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button[type=submit]')]);
+    expect(await page.$('button[name=step][value=submit]'), 'review step shows Submit transfer');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=step][value=submit]')]);
     expect((await notice()) === 'Transfer complete. Both balances are updated.', `transfer notice, got "${await notice()}"`);
     await go('/transactions');
     expect(await page.$eval('body', (b) => b.textContent.includes('Transfer to')), 'transfer leg shown in transactions');
-    await go('/transfers');
+    await go('/transfer?tab=transfer');
     const ids2 = await page.$$eval('select[name=fromId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
     await page.select('select[name=fromId]', ids2[0]);
     await page.select('select[name=toId]', ids2[1]);
     await page.type('input[name=amount]', '99999999.00');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-transfer-form] button[type=submit]')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=step][value=submit]')]);
     expect((await notice()).startsWith('Insufficient funds'), 'overdraft refused with a notice');
   });
 
