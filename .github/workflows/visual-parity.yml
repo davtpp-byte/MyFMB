@@ -98,33 +98,6 @@ jobs:
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
           curl -sS -o /dev/null -w 'php login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
 
-      - name: Dashboard render under the CLI (diagnostic, failure only)
-        if: failure()
-        env:
-          FMB_ENV_FILE: ${{ runner.temp }}/fmb-parity.env
-          FMB_HOST_DIR: ${{ runner.temp }}/fmb-host
-        run: |
-          cd php/tests/parity
-          cat > render-dashboard.php <<'PHPEOF'
-          <?php
-          // Renders the signed-in dashboard for the fixture customer under the CLI and reports the exception
-          // class, file and line. No credentials or environment values are printed.
-          $_SERVER['REQUEST_METHOD'] = 'GET';
-          $_SERVER['REQUEST_URI'] = '/dashboard';
-          $_SERVER['HTTP_HOST'] = '127.0.0.1';
-          require getenv('FMB_HOST_DIR') . '/fmb-app/bootstrap.php';
-          $user = \Fmb\Db::one("SELECT * FROM users WHERE email = 'parity@example.test'");
-          if ($user === null) { echo "no fixture user\n"; exit(0); }
-          try {
-              $accounts = \Fmb\Db::all('SELECT * FROM accounts WHERE user_id = ?', [$user['id']]);
-              \Fmb\Overview::build((int) $user['id'], $accounts);
-              echo "overview ok\n";
-          } catch (\Throwable $e) {
-              echo 'overview failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
-          }
-          PHPEOF
-          php render-dashboard.php 2>&1 | sed 's/^/::warning title=dashboard-cli::/' || true
-
       - name: Install the parity tool (locked)
         working-directory: php/tests/parity
         run: npm ci --no-audit --no-fund
@@ -154,3 +127,30 @@ jobs:
           # Application log: the unhandled-exception record holds the class, file and line (no secrets).
           echo "app log lines: $(cat "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | wc -l)"
           tail -n 20 "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | sed 's/^/::warning title=php-app-log::/' || true
+
+      - name: Dashboard render under the CLI (diagnostic, failure only)
+        if: always()
+        env:
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-parity.env
+          FMB_HOST_DIR: ${{ runner.temp }}/fmb-host
+        run: |
+          cd php/tests/parity
+          cat > render-dashboard.php <<'PHPEOF'
+          <?php
+          // Renders the signed-in dashboard for the fixture customer under the CLI and reports the exception
+          // class, file and line. No credentials or environment values are printed.
+          $_SERVER['REQUEST_METHOD'] = 'GET';
+          $_SERVER['REQUEST_URI'] = '/dashboard';
+          $_SERVER['HTTP_HOST'] = '127.0.0.1';
+          require getenv('FMB_HOST_DIR') . '/fmb-app/bootstrap.php';
+          $user = \Fmb\Db::one("SELECT * FROM users WHERE email = 'parity@example.test'");
+          if ($user === null) { echo "no fixture user\n"; exit(0); }
+          try {
+              $accounts = \Fmb\Db::all('SELECT * FROM accounts WHERE user_id = ?', [$user['id']]);
+              \Fmb\Overview::build((int) $user['id'], $accounts);
+              echo "overview ok\n";
+          } catch (\Throwable $e) {
+              echo 'overview failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
+          }
+          PHPEOF
+          php render-dashboard.php 2>&1 | sed 's/^/::warning title=dashboard-cli::/' || true
