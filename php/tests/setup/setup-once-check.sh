@@ -97,6 +97,24 @@ run_setup "$JSON_OK"
 check "refused (exit 1) and no admin" '[ "$CODE" = 1 ] && [ "$(admins)" = 0 ]'
 check "invalid key left as it was" '[ "$(key_in_env)" = "not-a-valid-key" ]'
 
+echo "== the first failure is kept; later waiting or failing runs never replace it"
+fresh_db; write_env ''
+sed -i 's/^DB_NAME=.*/DB_NAME=fmb_missing_ci/' "$ENVF"
+run_setup "$JSON_OK"
+check "a missing database fails the run (exit 1)" '[ "$CODE" = 1 ]'
+check "the input is deleted at once" '[ ! -f "$STORE/setup.json" ]'
+check "the failure names the phase and the driver code" 'grep -q "phase: connect" "$STORE/result.txt" && grep -q "driver error 1049" "$STORE/result.txt"'
+check "the failure record is written" '[ -f "$STORE/FAILED.txt" ]'
+check "the failure record has no database name, password or key" '! grep -qF "fmb_missing_ci" "$STORE/FAILED.txt" && ! grep -qF "$MYSQL_ROOT_PASSWORD" "$STORE/FAILED.txt"'
+FIRST_FAIL="$(cat "$STORE/FAILED.txt")"
+set +e; FMB_ENV_FILE="$ENVF" php "$APP/bin/setup-once.php" > "$TMP/wait.txt" 2>&1; WCODE=$?; set -e
+check "a waiting run after the failure exits 0" '[ "$WCODE" = 0 ]'
+check "a waiting run does not overwrite the first failure" 'grep -q "phase: connect" "$STORE/result.txt" && ! grep -q "^.*Waiting" "$STORE/result.txt"'
+check "a waiting run says the first failure is kept" 'grep -q "first failure is on record" "$TMP/wait.txt"'
+run_setup "$JSON_OK"
+check "a second failing run keeps the first failure record unchanged" '[ "$(cat "$STORE/FAILED.txt")" = "$FIRST_FAIL" ]'
+check "no user was created by the failing runs" '[ "$(users)" = 0 ]'
+
 rm -rf "$STORE"
 echo "setup-once checks: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

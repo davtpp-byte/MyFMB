@@ -316,6 +316,11 @@ jobs:
           bash php/tools/build-release.sh HEAD
           bash php/tests/preflight/preflight-check.sh dist/fmb-app /var/www/fmb-env/fmb-ci.env 8084
 
+      - name: Read-only setup diagnostic reports phases and codes only (MySQL 8.0)
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/diag/diagnose-check.sh dist/fmb-app /var/www/fmb-env/fmb-ci.env
+
   subpath-apache:
     name: Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4)
     runs-on: ubuntu-24.04

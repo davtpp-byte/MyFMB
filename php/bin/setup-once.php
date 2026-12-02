@@ -42,14 +42,42 @@ $envPath = (getenv('FMB_ENV_FILE') ?: ($_SERVER['FMB_ENV_FILE'] ?? '')) ?: $root
 
 function setupReport(string $resultPath, string $text, int $code): never
 {
-    if (!is_dir(dirname($resultPath))) {
-        @mkdir(dirname($resultPath), 0o700, true);
+    $dir = dirname($resultPath);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0o700, true);
     }
+    $failPath = $dir . '/FAILED.txt';
     $line = gmdate('Y-m-d H:i:s') . ' UTC  ' . $text . "\n";
+    if ($code !== 0 && !is_file($failPath)) {
+        // Only the FIRST failure is kept. Later attempts never replace it.
+        @file_put_contents($failPath, $line);
+        @chmod($failPath, 0o600);
+    }
+    if ($code === 0 && str_starts_with($text, 'Waiting') && is_file($failPath)) {
+        // Keep the first failure in result.txt; say so on the log.
+        fwrite(STDOUT, 'Waiting, and a first failure is on record in FAILED.txt (kept): ' . trim((string) file_get_contents($failPath)) . "\n");
+        exit(0);
+    }
     @file_put_contents($resultPath, $line);
     @chmod($resultPath, 0o600);
     fwrite($code === 0 ? STDOUT : STDERR, $line);
     exit($code);
+}
+
+/** Describes an error for the record: the exception class, SQLSTATE and the numeric driver code. Never the message. */
+function setupErrorDetail(Throwable $e): string
+{
+    $sqlstate = '-';
+    $driver = '-';
+    if ($e instanceof PDOException) {
+        $code = $e->getCode();
+        $sqlstate = is_string($code) && $code !== '' ? $code : '-';
+        $info = $e->errorInfo ?? null;
+        if (is_array($info) && isset($info[1]) && is_int($info[1])) {
+            $driver = (string) $info[1];
+        }
+    }
+    return 'class ' . get_class($e) . ', SQLSTATE ' . $sqlstate . ', driver error ' . $driver;
 }
 
 /** Replaces KEY=... in the env file (or appends it), writing atomically with mode 600. */
@@ -111,6 +139,7 @@ if (mb_strlen($password) < SETUP_MIN_PASSWORD || strlen($password) > SETUP_MAX_P
 }
 unset($repeat);
 
+$phase = 'connect';
 try {
     $pdo = Db::connect();
     $lock = $pdo->query("SELECT GET_LOCK('fmb_setup_once', 10)")->fetchColumn();
@@ -119,10 +148,12 @@ try {
     }
 
     // 2. Schema first (the users table must exist before the fresh-install check).
+    $phase = 'migrate';
     $migrator = new Migrator($pdo, $root . '/app/migrations');
     $applied = $migrator->migrate();
 
     // 3. Fresh-install check: no user may exist at all.
+    $phase = 'fresh-install check';
     $users = (int) Db::one('SELECT COUNT(*) AS n FROM users')['n'];
     if ($users !== 0) {
         $pdo->query("SELECT RELEASE_LOCK('fmb_setup_once')");
@@ -130,6 +161,7 @@ try {
     }
 
     // 4. Encryption key: generate only when empty. Never replace an existing key.
+    $phase = 'encryption key';
     $keyInFile = '';
     if (is_file($envPath)) {
         foreach (preg_split('/\r\n|\n|\r/', (string) file_get_contents($envPath)) as $line) {
@@ -151,6 +183,7 @@ try {
     }
 
     // 5. First administrator, with its audit record, in one transaction.
+    $phase = 'administrator';
     $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT;
     $hash = password_hash($password, $algo);
     unset($password);
@@ -169,6 +202,7 @@ try {
     $pdo->query("SELECT RELEASE_LOCK('fmb_setup_once')");
 
     // 6. Mark done. The marker is permanent: this script refuses from now on.
+    $phase = 'mark done';
     if (!is_dir($setupDir)) {
         @mkdir($setupDir, 0o700, true);
     }
@@ -185,10 +219,11 @@ try {
     );
 } catch (Throwable $e) {
     // Print only the class: messages can contain connection details.
-    \Fmb\Logger::error('setup-once failed', ['class' => get_class($e)]);
+    $detail = setupErrorDetail($e);
+    \Fmb\Logger::error('setup-once failed', ['phase' => $phase, 'class' => get_class($e)]);
     setupReport(
         $resultPath,
-        'Setup failed (' . get_class($e) . '). setup.json was already deleted. Check the database settings in config/.env, then create setup.json again.',
+        'Setup failed at phase: ' . $phase . '. ' . $detail . '. setup.json was already deleted. Nothing else is shown here, by design.',
         1
     );
 }

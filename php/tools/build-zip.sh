@@ -52,6 +52,20 @@ assert 'REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN' in t, 'token placeholder missin
 assert not re.search(r'^(?!\s*(\*|//|#)).*\bphpinfo\s*\(', t, re.M), 'phpinfo call found'
 print('preflight content checks: ok')
 PY
+# The temporary setup diagnostic is also a SEPARATE download (read-only; unpacks to fmb-diag/ beside fmb-app/).
+DG="dist/fmb-diag-TEMPORARY.zip"
+rm -f "$DG"
+python3 - "$DG" <<'PY'
+import re, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.write("php/release/diag/diagnose.php", "fmb-diag/diagnose.php")
+t = zipfile.ZipFile(sys.argv[1]).read('fmb-diag/diagnose.php').decode()
+assert not re.search(r'^(?!\s*(\*|//|#)).*\bphpinfo\s*\(', t, re.M), 'phpinfo call found'
+assert 'getMessage()' not in t, 'the diagnostic must not print exception messages'
+print('diagnostic content checks: ok')
+PY
+echo "diagnostic: $DG"
+sha256sum "$DG"
 echo "preflight: $PF"
 sha256sum "$PF"
 echo "zip: $OUT ($(python3 -c "import zipfile,sys;print(len(zipfile.ZipFile(sys.argv[1]).namelist()))" "$OUT") entries)"
