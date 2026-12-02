@@ -15,7 +15,10 @@ if (process.env.DATABASE_PROVIDER !== 'sqlite' || !/parity\.db$/.test(url)) {
 }
 const fixture = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const db = new PrismaClient();
-const now = Date.now();
+// One anchor for both apps: the workflow sets FIXTURE_ANCHOR once, so both show the same times.
+const anchor = process.env.FIXTURE_ANCHOR ? Date.parse(process.env.FIXTURE_ANCHOR) : Date.now();
+if (Number.isNaN(anchor)) throw new Error('FIXTURE_ANCHOR is not a valid time');
+const now = anchor;
 const at = (minutesAgo) => new Date(now - minutesAgo * 60000);
 
 try {

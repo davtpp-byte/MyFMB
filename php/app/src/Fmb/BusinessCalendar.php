@@ -185,7 +185,8 @@ final class BusinessCalendar
 
     public static function formatEastern(DateTimeImmutable $instant): string
     {
-        return $instant->setTimezone(new DateTimeZone(self::BANK_TIME_ZONE))->format('D, M j, Y g:i A T');
+        // Same text as the original's Intl format (weekday, month, day, year, time, zone): "Fri, Dec 4, 2026, 12:01 PM EST".
+        return $instant->setTimezone(new DateTimeZone(self::BANK_TIME_ZONE))->format('D, M j, Y, g:i A T');
     }
 
     /** BANK_<METHOD>_CUTOFF_ET / BANK_<METHOD>_POSTING_ET from configuration, when set. */

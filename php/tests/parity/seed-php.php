@@ -26,7 +26,11 @@ if ($name !== 'fmb_parity_ci') {
 }
 
 $utc = new DateTimeZone('UTC');
-$at = static fn (int $minutesAgo): string => (new DateTimeImmutable('now', $utc))
+// One anchor for both apps: the workflow sets FIXTURE_ANCHOR once, so both show the same times.
+$anchorEnv = getenv('FIXTURE_ANCHOR');
+$anchorTime = $anchorEnv !== false && $anchorEnv !== '' ? $anchorEnv : 'now';
+if (strtotime($anchorTime) === false) { fwrite(STDERR, "FIXTURE_ANCHOR is not a valid time\n"); exit(2); }
+$at = static fn (int $minutesAgo): string => (new DateTimeImmutable($anchorTime, $utc))
     ->modify('-' . $minutesAgo . ' minutes')->format('Y-m-d H:i:s');
 
 Db::transaction(static function () use ($fixture, $at, $utc): void {
@@ -73,7 +77,7 @@ Db::transaction(static function () use ($fixture, $at, $utc): void {
     foreach ($fixture['transactions'] as $t) {
         $createdAt = $at((int) $t['minutesAgo']);
         $scheduled = isset($t['scheduledDaysAhead'])
-            ? (new DateTimeImmutable('now', $utc))->modify('+' . (int) $t['scheduledDaysAhead'] . ' days')->format('Y-m-d H:i:s')
+            ? (new DateTimeImmutable($anchorTime, $utc))->modify('+' . (int) $t['scheduledDaysAhead'] . ' days')->format('Y-m-d H:i:s')
             : null;
         Db::run(
             'INSERT INTO transactions (account_id, amount, type, category, description, counterparty, payment_method, status, reference, scheduled_for, posted_at, created_at)

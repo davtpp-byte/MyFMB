@@ -158,8 +158,8 @@ async function inspect(page, route, app) {
     const lines = [];
     for (const el of body.querySelectorAll('*')) {
       if (el.closest('script,style,noscript')) continue;
-      const style = getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      // checkVisibility looks at ancestors too: children of a display:none panel are not visible text.
+      if (typeof el.checkVisibility === 'function' ? !el.checkVisibility() : getComputedStyle(el).display === 'none') continue;
       if ([...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim())) continue;
       const t = el.textContent.replace(/\s+/g, ' ').trim();
       if (t && t.length < 400) lines.push(t);
