@@ -126,8 +126,8 @@ $errorAlert = $paymentError !== null ? '<div role="alert" class="mb-4">' . Ui::a
 <?php
 // ---- Saved companies ----------------------------------------------------------------------------------------
 // The toggle is the original's outline sm Button; it is a link here (no client state), with the same classes.
-$toggleHref = $showAdd && $payees !== [] ? url('/bill-pay') : url('/bill-pay?add=1');
-$toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
+$toggleHref = $showAdd ? url('/bill-pay?add=0') : url('/bill-pay?add=1');
+$toggleLabel = $showAdd ? 'Close' : 'Add company';
 ?>
 <section class="mt-6 border border-gray-300 bg-white shadow-panel">
   <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-5 py-3">

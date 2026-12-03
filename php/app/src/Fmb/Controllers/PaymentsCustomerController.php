@@ -220,7 +220,8 @@ final class PaymentsCustomerController
     {
         $user = Guard::requireUser();
         self::renderBillPay($user, [
-            'showAdd' => Http::query('add') === '1',
+            // The original keeps the form open in client state; add=1 opens it and add=0 closes it.
+            'showAdd' => Http::query('add') === '1' ? true : (Http::query('add') === '0' ? false : null),
             'confirmation' => Http::query('confirmation'),
             'payeeNotice' => Http::query('notice') === 'payee-added' ? 'Biller saved.' : null,
             'payeeError' => Http::query('payeeError') !== null ? self::billError((string) Http::query('payeeError')) : null,
@@ -374,7 +375,7 @@ final class PaymentsCustomerController
             'form' => $state['form'] ?? $default,
             'review' => $state['review'] ?? null,
             'paymentError' => $state['paymentError'] ?? null,
-            'showAdd' => !empty($state['showAdd']) || $payees === [],
+            'showAdd' => array_key_exists('showAdd', $state) && $state['showAdd'] !== null ? (bool) $state['showAdd'] : $payees === [],
             'payeeNotice' => $state['payeeNotice'] ?? null,
             'payeeError' => $state['payeeError'] ?? null,
         ]);
