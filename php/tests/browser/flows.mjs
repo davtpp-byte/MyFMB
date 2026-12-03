@@ -55,7 +55,16 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
 
 // ---- harness -------------------------------------------------------------------------------------------
 const results = [];
+const navLog = [];
+let pageSeq = 0;
+function trackNavigation(p) {
+  const label = `p${++pageSeq}`;
+  p.on('framenavigated', (frame) => {
+    if (frame === p.mainFrame()) navLog.push(`${label} ${new Date().toISOString().slice(11, 19)} ${frame.url().replace(BASE, '') || '/'}`);
+  });
+}
 let page;
+let includeSecret = null;
 async function sidewaysScroll(page) {
   // What a person can actually do: scroll the page sideways, and find content cut off outside any scroll container.
   const before = await page.evaluate(() => window.scrollX);
@@ -79,9 +88,11 @@ async function step(name, fn) {
     results.push({ name, ok: true });
     console.log(`ok   ${name}`);
   } catch (err) {
-    results.push({ name, ok: false, error: String(err && err.message) });
+    const navTail = navLog.slice(-8).join(' | ');
+    results.push({ name, ok: false, error: String(err && err.message), navigations: navTail });
     console.log(`FAIL ${name}: ${err && err.message}`);
-    console.log(`::error title=browser-flow::${name}: ${String(err && err.message).replace(/\s+/g, ' ')}`);
+    console.log(`navigations (latest last): ${navTail}`);
+    console.log(`::error title=browser-flow::${name}: ${String(err && err.message).replace(/\s+/g, ' ')} || navigations: ${navTail}`);
     try { await page.screenshot({ path: path.join(out, `fail-${results.length}.png`), fullPage: true }); } catch {}
     fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
     throw err;
@@ -170,6 +181,7 @@ async function newCustomerPage() {
   const ctx = await browser.createBrowserContext();
   const p = await ctx.newPage();
   await p.setViewport({ width: 1280, height: 900 });
+  trackNavigation(p);
   return p;
 }
 function cents(text) {
@@ -355,6 +367,7 @@ try {
   await step('customer with history signs in and sees the account summary without migration-added labels', async () => {
     await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     await enrolAuthenticator();
+    includeSecret = lastTotp.secret;
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
     expect(!(await page.$('[data-fictional-banner]')), 'the replacement banner must not appear');
     expect(!(await hasBadge('Simulated')), 'the migration-added Simulated badge must not appear (original ledger rows have none)');
@@ -950,6 +963,121 @@ try {
     await signIn(EMAIL_NOCHOICE, CUSTOMER_PASSWORD);
     await expectText('waiting for administrator approval');
   });
+  // ---- idle session watchdog (src/components/IdleSession.tsx) ----
+  // The in-page timers read Date.now(), which here is the real clock plus an offset kept in localStorage,
+  // so every tab in the context sees the same simulated idle time. The server's own idle rule (10 real minutes)
+  // is covered by php/tests/Integration/AuthTest.php; this block covers what the browser does.
+  const MIN = 60000;
+  const idleCtx = await browser.createBrowserContext();
+  const newIdlePage = async () => {
+    const p = await idleCtx.newPage();
+    await p.setViewport({ width: 1280, height: 900 });
+    trackNavigation(p);
+    await p.evaluateOnNewDocument(() => {
+      const real = Date.now.bind(Date);
+      Date.now = () => real() + Number(window.localStorage.getItem('__fmb_clock') || 0);
+    });
+    return p;
+  };
+  const setSimulatedOffset = (p, ms) => p.evaluate((v) => window.localStorage.setItem('__fmb_clock', String(v)), ms);
+  const advanceClock = (p, ms) => p.evaluate((ms) => {
+    window.localStorage.setItem('__fmb_clock', String(Number(window.localStorage.getItem('__fmb_clock') || 0) + ms));
+  }, ms);
+  const warningShown = (p) => p.$eval('[data-idle-root]', (el) => !el.hidden);
+  const waitWarning = (p, shown) => p.waitForFunction((want) => {
+    const r = document.querySelector('[data-idle-root]');
+    return !!r && !r.hidden === want;
+  }, { timeout: 20000 }, shown);
+  /** Sign in as the enrolled customer, through the real verify page: chooser, then the authenticator code. */
+  async function signInWithAuthenticator(p, identifier, secret) {
+    page = p;
+    await signIn(identifier, CUSTOMER_PASSWORD);
+    await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
+    await page.click('[data-testid=mfa-method-authenticator]');
+    await page.waitForSelector('#mfa-code', { visible: true, timeout: 10000 });
+    lastTotp.secret = secret;
+    await page.type('#mfa-code', await freshTotp());
+    await submitAndWait(sel('form[action="/mfa/verify"] button[type="submit"]'));
+    expect(page.url().endsWith('/dashboard'), `expected dashboard after verifying, got ${page.url()}`);
+  }
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  let idleA = null;
+  let idleB = null;
+
+  await step('idle: enrolled customer signs in through the authenticator and the warning is hidden', async () => {
+    expect(includeSecret, 'the include flow must have enrolled an authenticator');
+    idleA = await newIdlePage();
+    await signInWithAuthenticator(idleA, EMAIL_INCLUDE, includeSecret);
+    expect(!(await warningShown(idleA)), 'no warning right after signing in');
+  });
+
+  await step('idle: warning appears after 9 minutes without activity, with a countdown', async () => {
+    await advanceClock(idleA, 9 * MIN + 30000);
+    await waitWarning(idleA, true);
+    const remaining = await idleA.$eval('[data-idle-remaining]', (el) => el.textContent.trim());
+    expect(/^(\d+ seconds?|0:\d\d|1:00)$/.test(remaining), `countdown should be under a minute, got "${remaining}"`);
+    const title = await idleA.$eval('#idle-session-title', (el) => el.textContent.trim());
+    expect(title === 'Are you still there?', `dialog title, got "${title}"`);
+  });
+
+  await step('idle: "Stay signed in" closes the warning, the server accepts the touch, and the session continues', async () => {
+    const [touch] = await Promise.all([
+      idleA.waitForResponse((r) => r.url().includes('/session/touch') && r.request().method() === 'POST', { timeout: 15000 }),
+      idleA.click('[data-idle-stay]'),
+    ]);
+    expect(touch.status() === 200, `touch should be accepted, got ${touch.status()}`);
+    await waitWarning(idleA, false);
+    await pause(1500);
+    page = idleA;
+    await go('/dashboard');
+    expect(page.url().endsWith('/dashboard'), `session should continue, got ${page.url()}`);
+    expect(!(await warningShown(idleA)), 'warning must stay closed after staying signed in');
+  });
+
+  await step('idle: activity in a second tab keeps the first tab from warning', async () => {
+    await advanceClock(idleA, 9 * MIN + 30000);
+    await waitWarning(idleA, true);
+    idleB = await newIdlePage();
+    await idleB.goto(BASE + '/dashboard', { waitUntil: 'load' });
+    await waitWarning(idleA, false);
+    expect(!(await warningShown(idleA)), 'the other tab activity should clear the warning here');
+    expect(idleA.url().endsWith('/dashboard'), `first tab should stay on the dashboard, got ${idleA.url()}`);
+  });
+
+  await step('idle: after 10 minutes without activity both tabs go to sign-in with the idle notice', async () => {
+    await advanceClock(idleA, 10 * MIN + 30000);
+    for (const p of [idleA, idleB]) {
+      await p.waitForFunction(() => location.pathname.endsWith('/login') && location.search.includes('notice=idle'), { timeout: 20000 });
+    }
+    const said = await idleA.$eval('body', (el) => el.textContent);
+    expect(said.includes('Signed out for security'), 'the sign-in page should show the idle notice');
+  });
+
+  await step('idle: the server session is gone after expiry (the old session no longer reaches the dashboard)', async () => {
+    page = idleA;
+    await go('/dashboard');
+    expect(page.url().includes('/login'), `old session must not reach the dashboard, got ${page.url()}`);
+  });
+
+  await step('idle: signing in again after expiry works, with the idle clock reset and no warning', async () => {
+    await setSimulatedOffset(idleA, 0);
+    await signInWithAuthenticator(idleA, EMAIL_INCLUDE, includeSecret);
+    expect(!(await warningShown(idleA)), 'no warning after signing in again');
+    await pause(1500);
+    expect(idleA.url().endsWith('/dashboard'), `should stay on the dashboard, got ${idleA.url()}`);
+  });
+  await step('idle: a stale activity stamp does not sign the member out on load (the server session decides)', async () => {
+    page = idleA;
+    await go('/dashboard');
+    await page.evaluate(() => {
+      window.localStorage.setItem('fmb_last_activity_v1', String(Date.now() - 11 * 60000));
+    });
+    await go('/dashboard');
+    await pause(2500);
+    expect(idleA.url().endsWith('/dashboard'), `a stale stamp must not expire the session on load, got ${idleA.url()}`);
+    expect(!(await warningShown(idleA)), 'no warning from a stale stamp when the server session is still valid');
+  });
+
 } finally {
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
   await browser.close();
