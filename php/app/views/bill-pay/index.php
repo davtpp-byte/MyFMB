@@ -1,125 +1,210 @@
 <?php
-/** @var array $payees @var array $payments @var array $accounts @var array $categories @var string $today @var array|null $notice @var ?string $confirmation @var string $csrf @var array $statusLabels */
+/**
+ * Original: src/app/(app)/bill-pay/page.tsx and src/components/BillPayClient.tsx. The review step is a server round
+ * trip: "Review payment" posts the form to /bill-pay/review, "Edit" posts back to /bill-pay/edit, and "Submit
+ * payment" posts to /bill-pay. Nothing is written until the submit.
+ *
+ * @var array $payees @var array $accounts @var array $payments @var ?array $confirmed @var string $today
+ * @var array $form @var ?array $review @var ?string $paymentError @var bool $showAdd @var ?string $payeeNotice
+ * @var ?string $payeeError @var string $csrf @var array $user
+ */
+use Fmb\Icons;
 use Fmb\Money;
+use Fmb\Ui;
 
-$categoryLabel = static fn (string $c): string => ucfirst(strtolower(str_replace('_', ' ', $c)));
+$statusLabel = static function (string $s): string {
+    return match ($s) {
+        'PENDING_APPROVAL' => 'Pending',
+        'PROCESSING', 'PROCESSING_APPROVAL' => 'Processing',
+        'COMPLETED' => 'Posted',
+        'SCHEDULED' => 'Scheduled',
+        'CANCELED', 'CANCELLED' => 'Canceled',
+        'FAILED' => 'Failed',
+        default => strtolower(str_replace('_', ' ', $s)),
+    };
+};
+$fmtDate = static fn (string $d): string => (new DateTimeImmutable($d, new DateTimeZone('UTC')))->format('M j, Y');
+$payeeById = [];
+foreach ($payees as $p) {
+    $payeeById[(string) $p['id']] = $p;
+}
+$accountById = [];
+foreach ($accounts as $a) {
+    $accountById[(string) $a['id']] = $a;
+}
+$categories = ['UTILITIES' => 'Utilities', 'HOUSING' => 'Housing', 'HEALTH' => 'Health', 'OTHER' => 'Other'];
+
+echo Ui::pageHeader('Bill Pay', 'Manage saved companies, schedule a payment and review every detail before submitting.');
+
+if ($confirmed !== null) {
+    // Original: src/app/(app)/bill-pay/page.tsx, Alert tone="success" title="Payment submitted".
+    $memo = !empty($confirmed['memo']) ? ' Memo: ' . $confirmed['memo'] . '.' : '';
+    echo '<div class="mb-5">' . Ui::alert('success', 'Payment submitted',
+        e(Money::format((int) $confirmed['amount']) . ' for ' . $confirmed['payee_name'] . ' is set for ' . $fmtDate((string) $confirmed['scheduled_for']) . '.' . $memo
+            . ' Confirmation ' . $confirmed['confirmation_number'] . '. Your balance updates when processing is complete.')) . '</div>';
+}
+
+// ---- Pay a bill ---------------------------------------------------------------------------------------------
+$payForm = '';
+if ($payees === []) {
+    $payForm = Ui::alert('info', 'Add a biller to get started', e('Save a company and its biller reference below before scheduling a payment.'));
+} elseif ($review === null) {
+    $payOptions = [];
+    foreach ($payees as $p) {
+        $payOptions[] = [(string) $p['id'], $p['name'] . (!empty($p['account_mask']) ? ' · ' . $p['account_mask'] : '')];
+    }
+    $accountOptions = [];
+    foreach ($accounts as $a) {
+        $accountOptions[] = [(string) $a['id'], $a['name'] . ' — ' . Money::format((int) $a['balance'])];
+    }
+    $frequencyOptions = [['ONCE', 'One time'], ['MONTHLY', 'Monthly instruction']];
+    $payForm = '<form method="post" action="' . e(url('/bill-pay/review')) . '" class="space-y-4">'
+        . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+        . Ui::select('payeeId', 'Company', $payOptions, (string) $form['payeeId'], true)
+        . Ui::select('accountId', 'Pay from', $accountOptions, (string) $form['accountId'], true)
+        . '<div class="grid gap-4 sm:grid-cols-2">'
+        . Ui::input('amount', 'Amount', ['value' => $form['amount'], 'placeholder' => '$0.00', 'inputmode' => 'decimal', 'required' => true])
+        . Ui::input('scheduledFor', 'Payment date', ['type' => 'date', 'min' => $today, 'value' => $form['scheduledFor'], 'required' => true])
+        . '</div>'
+        . Ui::select('frequency', 'Repeat', $frequencyOptions, (string) $form['frequency'])
+        . Ui::input('memo', 'Memo (optional)', ['value' => $form['memo'], 'placeholder' => 'e.g. October electric bill', 'maxlength' => 120])
+        . Ui::button('Review payment', 'navy', 'lg', 'w-full')
+        . '</form>';
+} else {
+    $payee = $payeeById[(string) $review['payeeId']] ?? null;
+    $account = $accountById[(string) $review['accountId']] ?? null;
+    $amountCents = Money::parse((string) $review['amount']) ?? 0;
+    $item = static fn (string $label, string $value, bool $emphasis = false): string => '<div class="flex items-start justify-between gap-4 text-[12px]">'
+        . '<span class="text-gray-500">' . e($label) . '</span>'
+        . '<span class="max-w-[68%] text-right ' . ($emphasis ? 'text-[15px] font-bold tabular-nums text-bank-navy' : 'font-semibold text-gray-900') . '">' . $value . '</span></div>';
+    $payeeText = ($payee['name'] ?? 'Company') . (!empty($payee['account_mask']) ? ' · ' . $payee['account_mask'] : '');
+    $fromText = ($account['name'] ?? 'Account') . ' · Available ' . Money::format((int) ($account['balance'] ?? 0));
+    $box = '<div class="border border-gray-300 bg-white">'
+        . '<div class="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-3 text-[13px] font-bold text-bank-navy">'
+        . Icons::svg('CheckCircle2', 'h-4 w-4 text-bank-red') . ' Review your bill payment</div>'
+        . '<div class="space-y-3 px-4 py-4">'
+        . $item('Payee', e($payeeText))
+        . $item('Pay from', e($fromText))
+        . $item('Amount', e(Money::format($amountCents)), true)
+        . $item('Payment date', e($fmtDate((string) $review['scheduledFor'])))
+        . $item('Repeat', e($review['frequency'] === 'MONTHLY' ? 'Monthly instruction' : 'One time'))
+        . (!empty($review['memo']) ? $item('Memo', e($review['memo'])) : '')
+        . '<div class="mt-2 border-t border-gray-200 pt-3 text-[10.5px] leading-relaxed text-gray-600">The payment will appear in account activity as it is processed. Your balance updates when processing is complete.</div>'
+        . '</div></div>';
+    $hidden = '<input type="hidden" name="_csrf" value="' . e($csrf) . '">';
+    foreach (['payeeId', 'accountId', 'amount', 'scheduledFor', 'frequency', 'memo'] as $field) {
+        $hidden .= '<input type="hidden" name="' . $field . '" value="' . e((string) $review[$field]) . '">';
+    }
+    $payForm = '<form method="post" action="' . e(url('/bill-pay')) . '" class="space-y-4">' . $box . $hidden
+        . '<div class="grid grid-cols-2 gap-3">'
+        . Ui::button('Edit', 'outline', 'lg', '', 'submit', 'formaction="' . e(url('/bill-pay/edit')) . '"', Icons::svg('ArrowLeft', 'h-4 w-4'))
+        . Ui::button('Submit payment', 'navy', 'lg', '', 'submit', '', Icons::svg('Send', 'h-4 w-4'))
+        . '</div></form>';
+}
+
+$errorAlert = $paymentError !== null ? '<div class="mb-4">' . Ui::alert('error', 'Payment not scheduled', e($paymentError)) . '</div>' : '';
 ?>
-<h1 class="text-2xl font-bold text-bank-navy">Bill pay</h1>
-<p class="mb-5 text-sm text-gray-700">Save a biller, then pay it. A payment waits for review; it posts when an administrator approves it, following the bank's current posting mode.</p>
+<section class="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+  <div class="border border-gray-300 bg-white shadow-panel">
+    <div class="border-b border-gray-200 bg-gray-50 px-5 py-3">
+      <h2 class="text-[15px] font-bold text-bank-navy">Pay a bill</h2>
+      <p class="mt-0.5 text-[11px] text-gray-500">Choose a saved company, payment account and date.</p>
+    </div>
+    <div class="p-5">
+      <?= $errorAlert . $payForm ?>
+    </div>
+  </div>
 
-<?php if (!empty($notice)): ?>
-  <div role="<?= $notice['error'] ? 'alert' : 'status' ?>" class="mb-4 rounded border px-4 py-3 text-sm <?= $notice['error'] ? 'border-bank-red bg-red-50 text-bank-redDark' : 'border-teal-600 bg-teal-50 text-teal-900' ?>"><?= e($notice['text']) ?><?php if (!empty($confirmation)): ?> Confirmation <span class="font-mono"><?= e($confirmation) ?></span><?php endif; ?></div>
-<?php endif; ?>
-
-<section aria-labelledby="pay-heading" class="mb-8">
-  <h2 id="pay-heading" class="mb-2 text-xl font-bold text-bank-navy">Pay a biller</h2>
-  <?php if ($payees === []): ?>
-    <p class="mb-3 rounded bg-white p-4 text-sm shadow-panel">Save a biller first, below.</p>
-  <?php elseif ($accounts === []): ?>
-    <p class="mb-3 rounded bg-white p-4 text-sm shadow-panel">You have no active account to pay from.</p>
-  <?php else: ?>
-    <form method="post" action="<?= e(url('/bill-pay')) ?>" class="space-y-3 rounded bg-white p-4 shadow-panel" data-bill-form>
-      <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="block text-sm font-semibold">Biller
-          <select name="payeeId" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-            <option value="" disabled selected>Choose a biller</option>
-            <?php foreach ($payees as $p): ?>
-              <option value="<?= (int) $p['id'] ?>"><?= e($p['name']) ?> · <?= e($p['account_mask']) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label class="block text-sm font-semibold">Pay from
-          <select name="accountId" required class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-            <option value="" disabled selected>Choose an account</option>
-            <?php foreach ($accounts as $a): ?>
-              <option value="<?= (int) $a['id'] ?>"><?= e($a['name']) ?> · <?= e(substr((string) $a['account_number'], -4)) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <label class="block text-sm font-semibold">Amount (USD)
-          <input name="amount" required inputmode="decimal" placeholder="60.00" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-        </label>
-        <label class="block text-sm font-semibold">Pay on
-          <input type="date" name="scheduledFor" value="<?= e($today) ?>" min="<?= e($today) ?>" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-        </label>
-        <label class="block text-sm font-semibold">Frequency
-          <select name="frequency" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-            <option value="ONCE">Once</option>
-            <option value="MONTHLY">Monthly</option>
-          </select>
-        </label>
-        <label class="block text-sm font-semibold">Memo (optional)
-          <input name="memo" maxlength="500" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-        </label>
-      </div>
-      <button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Submit payment for approval</button>
-    </form>
-  <?php endif; ?>
+  <aside class="space-y-4">
+    <div class="border-l-4 border-bank-red bg-gray-50 p-4">
+      <h3 class="flex items-center gap-2 text-[12.5px] font-bold text-bank-navy"><?= Icons::svg('CalendarDays', 'h-4 w-4 text-bank-red') ?> Scheduled payments</h3>
+      <p class="mt-1.5 text-[11px] leading-relaxed text-gray-600">Select a payment date and review the details before submitting. Payments appear in account activity as they are processed.</p>
+    </div>
+  </aside>
 </section>
 
-<section aria-labelledby="payees-heading" class="mb-8">
-  <h2 id="payees-heading" class="mb-2 text-xl font-bold text-bank-navy">Saved billers</h2>
-  <form method="post" action="<?= e(url('/bill-pay/payees')) ?>" class="mb-4 grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-payee-form>
-    <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-    <label class="block text-sm font-semibold">Biller name
-      <input name="name" required minlength="2" maxlength="120" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-    </label>
-    <label class="block text-sm font-semibold">Category
-      <select name="category" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-        <?php foreach ($categories as $c): ?>
-          <option value="<?= e($c) ?>"><?= e($categoryLabel($c)) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-    <label class="block text-sm font-semibold">Account number with the biller
-      <input name="accountNumber" required inputmode="numeric" minlength="4" maxlength="40" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-    </label>
-    <div class="flex items-end">
-      <button class="rounded border border-bank-blue px-4 py-2 text-sm font-semibold text-bank-blue hover:bg-bank-sand">Save biller</button>
+<?php
+// ---- Saved companies ----------------------------------------------------------------------------------------
+$toggleClass = 'inline-flex h-8 items-center justify-center gap-2 rounded border border-gray-400 bg-white px-3 text-[12px] font-semibold text-bank-navy hover:bg-gray-50';
+$toggleHref = $showAdd && $payees !== [] ? url('/bill-pay') : url('/bill-pay?add=1');
+$toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
+?>
+<section class="mt-6 border border-gray-300 bg-white shadow-panel">
+  <div class="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-5 py-3">
+    <div>
+      <h2 class="text-[15px] font-bold text-bank-navy">Saved companies</h2>
+      <p class="mt-0.5 text-[11px] text-gray-500">Biller references are stored encrypted at rest.</p>
     </div>
-  </form>
-  <?php if ($payees === []): ?>
-    <p class="rounded bg-white p-4 text-sm shadow-panel">No billers saved yet.</p>
-  <?php else: ?>
-    <div class="overflow-x-auto relative rounded bg-white shadow-panel">
-      <table class="w-full min-w-[480px] text-sm">
-        <thead class="bg-bank-sand text-left text-xs uppercase tracking-wide text-bank-navy"><tr><th class="px-3 py-2">Biller</th><th class="px-3 py-2">Category</th><th class="px-3 py-2">Account</th></tr></thead>
-        <tbody>
-          <?php foreach ($payees as $p): ?>
-            <tr class="border-t border-bank-line" data-payee="<?= (int) $p['id'] ?>"><td class="px-3 py-2"><?= e($p['name']) ?></td><td class="px-3 py-2"><?= e($categoryLabel((string) $p['category'])) ?></td><td class="px-3 py-2 font-mono"><?= e((string) $p['account_mask']) ?></td></tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
+    <a href="<?= e($toggleHref) ?>" class="<?= $toggleClass ?>"><?= Icons::svg('FilePlus2', 'h-3.5 w-3.5') ?> <?= e($toggleLabel) ?></a>
+  </div>
+  <?php if ($payees !== []): ?>
+    <div class="divide-y divide-gray-100">
+      <?php foreach ($payees as $p): ?>
+        <div class="flex items-center justify-between gap-4 px-5 py-3">
+          <div>
+            <p class="text-[12.5px] font-bold text-gray-900"><?= e($p['name']) ?></p>
+            <p class="text-[10.5px] text-gray-500"><?= e(strtolower((string) $p['category'])) ?> · <?= e(!empty($p['account_mask']) ? $p['account_mask'] : 'Biller reference saved') ?></p>
+          </div>
+          <span class="text-[11px] font-semibold text-bank-link">Ready to pay</span>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+  <?php if ($showAdd): ?>
+    <div class="border-t border-gray-200 p-5">
+      <?php if ($payeeError !== null): ?>
+        <div class="mb-4"><?= Ui::alert('error', 'Company not saved', e($payeeError)) ?></div>
+      <?php endif; ?>
+      <?php if ($payeeNotice !== null): ?>
+        <div class="mb-4"><?= Ui::alert('success', null, e($payeeNotice)) ?></div>
+      <?php endif; ?>
+      <form method="post" action="<?= e(url('/bill-pay/payees')) ?>" class="grid gap-4 sm:grid-cols-2">
+        <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+        <?= Ui::input('name', 'Company name', ['placeholder' => 'e.g. City Electric', 'required' => true, 'maxlength' => 80]) ?>
+        <?php
+        $catOptions = [];
+        foreach ($categories as $value => $label) {
+            $catOptions[] = [$value, $label];
+        }
+        echo Ui::select('category', 'Category', $catOptions, 'UTILITIES', true);
+        ?>
+        <?= Ui::input('accountNumber', 'Biller reference / account number', ['placeholder' => 'Enter biller reference', 'required' => true, 'maxlength' => 80, 'hint' => 'Encrypted before it is stored; only the last four digits are displayed.']) ?>
+        <div class="flex items-end">
+          <?= Ui::button('Save company', 'navy', 'lg', 'w-full', 'submit', '', Icons::svg('FilePlus2', 'h-4 w-4')) ?>
+        </div>
+      </form>
     </div>
   <?php endif; ?>
 </section>
 
-<section aria-labelledby="history-heading" class="mb-8">
-  <h2 id="history-heading" class="mb-2 text-xl font-bold text-bank-navy">Bill payments</h2>
+<?php
+// ---- Payment activity ---------------------------------------------------------------------------------------
+?>
+<section class="mt-6 border border-gray-300 bg-white shadow-panel">
+  <div class="border-b border-gray-200 bg-gray-50 px-5 py-3">
+    <h2 class="text-[15px] font-bold text-bank-navy">Payment activity</h2>
+  </div>
   <?php if ($payments === []): ?>
-    <p class="rounded bg-white p-4 text-sm shadow-panel">No bill payments yet.</p>
+    <p class="px-5 py-8 text-center text-[12px] text-gray-500">Your scheduled bill payments will appear here.</p>
   <?php else: ?>
-    <div class="overflow-x-auto relative rounded bg-white shadow-panel">
-      <table class="w-full min-w-[640px] text-sm" data-bill-payments>
-        <thead class="bg-bank-sand text-left text-xs uppercase tracking-wide text-bank-navy"><tr><th class="px-3 py-2">Confirmation</th><th class="px-3 py-2">Biller</th><th class="px-3 py-2">Amount</th><th class="px-3 py-2">Status</th></tr></thead>
-        <tbody>
-          <?php foreach ($payments as $b):
-              $st = (string) ($b['txn_status'] ?? $b['status']);
-              $label = $statusLabels[$st] ?? $st;
-              if ($st === 'PROCESSING' && !empty($b['txn_scheduled_for'])) {
-                  $label .= ' · posts ' . substr((string) $b['txn_scheduled_for'], 0, 10);
-              }
-          ?>
-            <tr class="border-t border-bank-line" data-bill="<?= e($b['confirmation_number']) ?>">
-              <td class="px-3 py-2 font-mono"><?= e($b['confirmation_number']) ?></td>
-              <td class="px-3 py-2"><?= e($b['payee_name']) ?></td>
-              <td class="px-3 py-2 font-mono">-<?= e(Money::format((int) $b['amount'])) ?></td>
-              <td class="px-3 py-2"><?= e($label) ?></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
+    <div class="divide-y divide-gray-100">
+      <?php foreach ($payments as $b): ?>
+        <div class="flex flex-wrap items-center gap-3 px-5 py-3.5">
+          <span class="flex h-9 w-9 items-center justify-center border border-gray-200 bg-gray-50 text-bank-navy"><?= Icons::svg('Repeat2', 'h-4 w-4') ?></span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[12.5px] font-semibold text-gray-900"><?= e($b['payee_name']) ?></p>
+            <p class="text-[10.5px] text-gray-500"><?= e($fmtDate((string) $b['scheduled_for'])) ?> · <?= e($b['account_name']) ?> · <?= e($b['frequency'] === 'MONTHLY' ? 'Monthly instruction' : 'One time') ?></p>
+            <?php if (!empty($b['memo'])): ?>
+              <p class="truncate text-[10px] text-gray-500">Memo: <?= e($b['memo']) ?></p>
+            <?php endif; ?>
+            <p class="text-[10px] text-gray-500">Confirmation <?= e($b['confirmation_number']) ?></p>
+          </div>
+          <div class="text-right">
+            <p class="text-[13px] font-bold tabular-nums text-gray-900">-<?= e(Money::format((int) $b['amount'])) ?></p>
+            <span class="text-[10px] font-bold uppercase text-amber-700"><?= e($statusLabel((string) $b['status'])) ?></span>
+          </div>
+        </div>
+      <?php endforeach; ?>
     </div>
   <?php endif; ?>
 </section>

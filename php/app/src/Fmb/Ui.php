@@ -54,6 +54,9 @@ final class Ui
         if (isset($o['maxlength'])) {
             $attrs .= ' maxlength="' . (int) $o['maxlength'] . '"';
         }
+        if (isset($o['min'])) {
+            $attrs .= ' min="' . e((string) $o['min']) . '"';
+        }
         if (!empty($o['required'])) {
             $attrs .= ' required';
         }

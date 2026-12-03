@@ -215,30 +215,15 @@ final class PaymentsCustomerController
         }
     }
 
+    /** Original: src/app/(app)/bill-pay/page.tsx. The review step is a server round trip that writes nothing. */
     public static function billPay(): void
     {
         $user = Guard::requireUser();
-        $uid = (int) $user['id'];
-        $payees = Db::all(
-            'SELECT id, name, category, account_mask, created_at FROM bill_payees WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100',
-            [$uid]
-        );
-        $payments = Db::all(
-            'SELECT b.id, b.amount, b.scheduled_for, b.frequency, b.status, b.confirmation_number, b.created_at, p.name AS payee_name, a.name AS account_name,
-                    (SELECT t.status FROM transactions t WHERE t.reference = b.confirmation_number ORDER BY t.id LIMIT 1) AS txn_status,
-                    (SELECT t.scheduled_for FROM transactions t WHERE t.reference = b.confirmation_number ORDER BY t.id LIMIT 1) AS txn_scheduled_for
-             FROM bill_payments b JOIN bill_payees p ON p.id = b.payee_id JOIN accounts a ON a.id = b.account_id
-             WHERE b.user_id = ? ORDER BY b.created_at DESC, b.id DESC LIMIT 100',
-            [$uid]
-        );
-        self::send('bill-pay/index', 'Bill Pay — FMB', $user, [
-            'payees' => $payees,
-            'payments' => $payments,
-            'accounts' => self::activeAccounts($uid),
-            'categories' => BillPay::CATEGORIES,
-            'today' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d'),
-            'notice' => self::notice(),
+        self::renderBillPay($user, [
+            'showAdd' => Http::query('add') === '1',
             'confirmation' => Http::query('confirmation'),
+            'payeeNotice' => Http::query('notice') === 'payee-added' ? 'Biller saved.' : null,
+            'payeeError' => Http::query('payeeError') !== null ? self::billError((string) Http::query('payeeError')) : null,
         ]);
     }
 
@@ -248,32 +233,151 @@ final class PaymentsCustomerController
         Guard::requireCsrf();
         try {
             BillPay::addPayee((int) $user['id'], (string) Http::post('name'), (string) Http::post('category'), (string) Http::post('accountNumber'));
-            Http::redirect('/bill-pay?notice=payee-added');
+            Http::redirect('/bill-pay?add=1&notice=payee-added');
         } catch (PaymentException $e) {
-            Http::redirect('/bill-pay?error=' . rawurlencode($e->codeName));
+            Http::redirect('/bill-pay?add=1&payeeError=' . rawurlencode($e->codeName));
         }
+    }
+
+    /** "Review payment": validates the same rules the original's form checks, then shows the review. Writes nothing. */
+    public static function review(): void
+    {
+        $user = Guard::requireUser();
+        Guard::requireCsrf();
+        $form = self::formFromPost();
+        $error = self::reviewError((int) $user['id'], $form);
+        self::renderBillPay($user, $error === null
+            ? ['form' => $form, 'review' => $form]
+            : ['form' => $form, 'paymentError' => $error]);
+    }
+
+    /** "Edit": the review's Back button returns to the form with the values kept. */
+    public static function edit(): void
+    {
+        $user = Guard::requireUser();
+        Guard::requireCsrf();
+        self::renderBillPay($user, ['form' => self::formFromPost()]);
     }
 
     public static function pay(): void
     {
         $user = Guard::requireUser();
         Guard::requireCsrf();
+        $form = self::formFromPost();
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         try {
             $result = BillPay::pay(
                 (int) $user['id'],
-                (string) Http::post('payeeId'),
-                (string) Http::post('accountId'),
-                (string) Http::post('amount'),
-                (string) Http::post('scheduledFor'),
-                (string) Http::post('frequency'),
-                (string) Http::post('memo'),
+                $form['payeeId'],
+                $form['accountId'],
+                $form['amount'],
+                $form['scheduledFor'],
+                $form['frequency'],
+                $form['memo'],
                 $now
             );
-            Http::redirect('/bill-pay?notice=bill-submitted&confirmation=' . rawurlencode($result['confirmation']));
+            Http::redirect('/bill-pay?confirmation=' . rawurlencode($result['confirmation']));
         } catch (PaymentException $e) {
-            Http::redirect('/bill-pay?error=' . rawurlencode($e->codeName));
+            // Original: the error shows on the review, which stays open.
+            self::renderBillPay($user, ['form' => $form, 'review' => $form, 'paymentError' => self::billError($e->codeName)]);
         }
+    }
+
+    /** @return array{payeeId:string,accountId:string,amount:string,scheduledFor:string,frequency:string,memo:string} */
+    private static function formFromPost(): array
+    {
+        $frequency = (string) Http::post('frequency');
+        return [
+            'payeeId' => trim((string) Http::post('payeeId')),
+            'accountId' => trim((string) Http::post('accountId')),
+            'amount' => trim((string) Http::post('amount')),
+            'scheduledFor' => trim((string) Http::post('scheduledFor')),
+            'frequency' => $frequency === 'MONTHLY' ? 'MONTHLY' : 'ONCE',
+            'memo' => trim((string) Http::post('memo')),
+        ];
+    }
+
+    /** The checks the original's review step relies on (the form's required fields and minimum date). */
+    private static function reviewError(int $userId, array $form): ?string
+    {
+        $payee = Db::one('SELECT id FROM bill_payees WHERE id = ? AND user_id = ?', [(int) $form['payeeId'], $userId]);
+        if ($payee === null) {
+            return self::billError('payee');
+        }
+        $account = Db::one("SELECT id FROM accounts WHERE id = ? AND user_id = ? AND status = 'ACTIVE'", [(int) $form['accountId'], $userId]);
+        if ($account === null) {
+            return self::billError('account');
+        }
+        $amount = Money::parse($form['amount']);
+        if ($amount === null || $amount <= 0) {
+            return self::billError('amount');
+        }
+        $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
+        if ($form['scheduledFor'] === '' || $form['scheduledFor'] < $today) {
+            return self::billError('bill-date');
+        }
+        return null;
+    }
+
+    /** Original messages (src/lib/actions.ts). The first two rules are PHP's own and are kept; see the docs. */
+    private static function billError(string $code): string
+    {
+        return match ($code) {
+            'payee-name' => 'Enter the biller name.',
+            'payee-account' => 'Enter the biller account number (4–34 digits).',
+            'payee' => 'Choose a saved biller.',
+            'account' => 'Choose one of your accounts.',
+            'amount' => 'Enter an amount greater than $0.',
+            'bill-date' => 'Choose today or a later date.',
+            'insufficient' => 'Insufficient funds for this payment.',
+            default => 'This payment could not be scheduled.',
+        };
+    }
+
+    /**
+     * @param array<string,mixed> $state form, review, paymentError, showAdd, confirmation, payeeNotice, payeeError
+     */
+    private static function renderBillPay(array $user, array $state): void
+    {
+        $uid = (int) $user['id'];
+        $payees = Db::all('SELECT id, name, category, account_mask, created_at FROM bill_payees WHERE user_id = ? ORDER BY created_at ASC, id ASC LIMIT 100', [$uid]);
+        $accounts = self::activeAccounts($uid);
+        $payments = Db::all(
+            'SELECT b.id, b.amount, b.scheduled_for, b.frequency, b.memo, b.status, b.confirmation_number, b.created_at, p.name AS payee_name, a.name AS account_name
+             FROM bill_payments b JOIN bill_payees p ON p.id = b.payee_id JOIN accounts a ON a.id = b.account_id
+             WHERE b.user_id = ? ORDER BY b.scheduled_for ASC, b.created_at DESC LIMIT 12',
+            [$uid]
+        );
+        $confirmed = null;
+        if (!empty($state['confirmation'])) {
+            $confirmed = Db::one(
+                'SELECT b.amount, b.scheduled_for, b.memo, b.confirmation_number, p.name AS payee_name
+                 FROM bill_payments b JOIN bill_payees p ON p.id = b.payee_id WHERE b.user_id = ? AND b.confirmation_number = ?',
+                [$uid, (string) $state['confirmation']]
+            );
+        }
+        $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
+        $default = [
+            'payeeId' => $payees !== [] ? (string) $payees[0]['id'] : '',
+            'accountId' => $accounts !== [] ? (string) $accounts[0]['id'] : '',
+            'amount' => '',
+            'scheduledFor' => $today,
+            'frequency' => 'ONCE',
+            'memo' => '',
+        ];
+        self::send('bill-pay/index', 'Bill Pay — FMB', $user, [
+            'payees' => $payees,
+            'accounts' => $accounts,
+            'payments' => $payments,
+            'confirmed' => $confirmed,
+            'today' => $today,
+            'form' => $state['form'] ?? $default,
+            'review' => $state['review'] ?? null,
+            'paymentError' => $state['paymentError'] ?? null,
+            'showAdd' => !empty($state['showAdd']) || $payees === [],
+            'payeeNotice' => $state['payeeNotice'] ?? null,
+            'payeeError' => $state['payeeError'] ?? null,
+        ]);
     }
 
     /** @return list<array<string,mixed>> */

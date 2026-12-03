@@ -15,7 +15,7 @@ use DateTimeZone;
  */
 final class BillPay
 {
-    public const CATEGORIES = ['UTILITY', 'PHONE', 'INTERNET', 'INSURANCE', 'CREDIT_CARD', 'LOAN', 'OTHER'];
+    public const CATEGORIES = ['UTILITIES', 'HOUSING', 'HEALTH', 'OTHER'];
 
     /** @return array{id:int} */
     public static function addPayee(int $userId, string $name, string $category, string $accountNumber): array

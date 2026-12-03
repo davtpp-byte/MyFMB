@@ -47,6 +47,8 @@ $router->add('GET', '/receive', [ReceiveController::class, 'show']);
 $router->add('POST', '/receive/action', [ReceiveController::class, 'action']);
 $router->add('GET', '/bill-pay', [PaymentsCustomerController::class, 'billPay']);
 $router->add('POST', '/bill-pay', [PaymentsCustomerController::class, 'pay']);
+$router->add('POST', '/bill-pay/review', [PaymentsCustomerController::class, 'review']);
+$router->add('POST', '/bill-pay/edit', [PaymentsCustomerController::class, 'edit']);
 $router->add('POST', '/bill-pay/payees', [PaymentsCustomerController::class, 'addPayee']);
 $router->add('GET', '/cards', [ServicesController::class, 'cards']);
 $router->add('POST', '/cards/{id}/toggle', [ServicesController::class, 'toggleCard']);

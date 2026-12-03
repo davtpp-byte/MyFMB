@@ -416,12 +416,27 @@ try {
     expect((await notice()).includes('Insufficient funds'), `overdraft refused with a notice, got "${await notice()}"`);
   });
 
+  // Bill pay is the original's two-step flow: "Review payment" shows the review box, "Submit payment" writes.
+  // Payment rows are div-based (no table); a row is found by its confirmation number.
+  async function clickButtonText(text) {
+    await page.evaluate((t) => {
+      const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === t);
+      if (!b) throw new Error('no button ' + t);
+      b.click();
+    }, text);
+  }
+  async function billRowText(conf) {
+    return page.evaluate((c) => {
+      const row = [...document.querySelectorAll('div.flex-wrap')].find((d) => d.textContent.includes('Confirmation ' + c));
+      return row ? row.textContent : '';
+    }, conf);
+  }
   await step('customer saves a biller and submits two bill payments for approval', async () => {
-    await go('/bill-pay');
-    await page.type('form[data-payee-form] input[name=name]', 'Flow Metro Power');
-    await page.type('form[data-payee-form] input[name=accountNumber]', '00-1234-567890');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-payee-form] button')]);
-    expect((await notice()) === 'Biller saved.', 'biller saved');
+    await go('/bill-pay?add=1');
+    await page.type('form[action$="/bill-pay/payees"] input[name=name]', 'Flow Metro Power');
+    await page.type('form[action$="/bill-pay/payees"] input[name=accountNumber]', '00-1234-567890');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), clickButtonText('Save company')]);
+    expect((await notice()).includes('Biller saved.'), `biller saved, got "${await notice()}"`);
     for (const [amount, key] of [['60.00', 'normal'], ['5.00', 'scheduled']]) {
       await go('/bill-pay');
       const payee = await page.$$eval('select[name=payeeId] option', (opts) => (opts.find((o) => o.textContent.includes('Flow Metro Power')) || {}).value || '');
@@ -429,15 +444,19 @@ try {
       await page.select('select[name=payeeId]', payee);
       const acct = await page.$$eval('select[name=accountId] option', (opts) => opts.map((o) => o.value).filter(Boolean));
       await page.select('select[name=accountId]', acct[0]);
-      await page.type('form[data-bill-form] input[name=amount]', amount);
-      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-bill-form] button')]);
-      expect((await notice()).startsWith('Bill payment submitted for approval'), `bill payment ${amount} submitted`);
-      const conf = await page.$eval('[role=status] .font-mono', (el) => el.textContent.trim());
-      if (key === 'normal') billNormal = conf; else billScheduled = conf;
+      await page.type('input[name=amount]', amount);
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), clickButtonText('Review payment')]);
+      expect((await page.$eval('body', (b) => b.textContent)).includes('Review your bill payment'), 'review box shown before anything is written');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), clickButtonText('Submit payment')]);
+      const bodyText = await page.$eval('body', (b) => b.textContent);
+      expect(bodyText.includes('Payment submitted'), `bill payment ${amount} submitted`);
+      const m = bodyText.match(/Confirmation ([A-Z0-9]+)\./);
+      expect(m, 'confirmation number shown');
+      if (key === 'normal') billNormal = m[1]; else billScheduled = m[1];
     }
     await go('/bill-pay');
-    expect(await page.$(`tr[data-bill="${billNormal}"]`), 'first payment listed');
-    expect((await page.$eval(`tr[data-bill="${billNormal}"]`, (tr) => tr.textContent)).includes('Pending'), 'listed as Pending before review');
+    const first = await billRowText(billNormal);
+    expect(first.includes('Pending'), `listed as Pending before review, row="${first}"`);
   });
 
   await step('administrator approves the customer transfer; both legs post and balances change', async () => {
@@ -462,8 +481,8 @@ try {
     expect((await notice()) === 'Approved and posted. Balances updated.', `normal approval notice, got "${await notice()}"`);
     page = includeCtx;
     await go('/bill-pay');
-    const row = await page.$eval(`tr[data-bill="${billNormal}"]`, (tr) => tr.textContent);
-    expect(row.includes('Completed') || !row.includes('Pending'), `posted, row="${row}"`);
+    const row = await billRowText(billNormal);
+    expect(row.includes('Posted') && !row.includes('Pending'), `posted, row="${row}"`);
     expect(!row.includes('Processing'), 'Normal mode does not schedule');
   });
 
@@ -505,8 +524,8 @@ try {
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
     page = includeCtx;
     await go('/bill-pay');
-    const row = await page.$eval(`tr[data-bill="${billScheduled}"]`, (tr) => tr.textContent);
-    expect(row.includes('Processing') && row.includes('posts '), `scheduled payment still processing, row="${row}"`);
+    const row = await billRowText(billScheduled);
+    expect(row.includes('Processing'), `scheduled payment still processing, row="${row}"`);
     await page.screenshot({ path: path.join(out, 'customer-bill-pay.png'), fullPage: true });
   });
 

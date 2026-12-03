@@ -26,7 +26,7 @@ final class BillPayTest
         $this->admin = Support::user('ADMIN');
         $this->customer = Support::user();
         $this->account = Support::account($this->customer, 100_000); // $1,000.00
-        $this->payee = BillPay::addPayee($this->customer, 'Metro Power', 'UTILITY', '00-1234-567890')['id'];
+        $this->payee = BillPay::addPayee($this->customer, 'Metro Power', 'UTILITIES', '00-1234-567890')['id'];
     }
 
     private function now(): DateTimeImmutable
@@ -60,8 +60,8 @@ final class BillPayTest
 
     public function testPayeeValidation(): void
     {
-        $this->refused('payee-name', fn () => BillPay::addPayee($this->customer, 'A', 'UTILITY', '1234567890'));
-        $this->refused('payee-account', fn () => BillPay::addPayee($this->customer, 'Gas Co', 'UTILITY', '12'));
+        $this->refused('payee-name', fn () => BillPay::addPayee($this->customer, 'A', 'UTILITIES', '1234567890'));
+        $this->refused('payee-account', fn () => BillPay::addPayee($this->customer, 'Gas Co', 'UTILITIES', '12'));
     }
 
     public function testPaymentWaitsForApprovalAndMovesNoMoney(): void
@@ -84,6 +84,7 @@ final class BillPayTest
         Assert::same('approved', $result['status']);
         Assert::same(94_000, Support::balance($this->account));
         Assert::same('COMPLETED', Support::status($ref));
+        Assert::same('COMPLETED', $this->billStatus($ref), 'the bill payment is COMPLETED once it posts');
     }
 
     public function testRealLifeApprovalSchedulesAndHoldsFunds(): void
@@ -94,6 +95,7 @@ final class BillPayTest
         Assert::same(100_000, Support::balance($this->account), 'posted balance unchanged until the posting day');
         Assert::same(94_000, Payments::availableCents($this->account), 'available reflects the hold');
         Assert::same('PROCESSING', Support::status($ref));
+        Assert::same('PROCESSING', $this->billStatus($ref), 'the bill payment is PROCESSING while it is scheduled');
     }
 
     public function testSwitchingToNormalNeverPostsAnApprovedSchedule(): void
@@ -105,6 +107,20 @@ final class BillPayTest
         Assert::same(99_500, Support::balance($this->account), 'only the Normal-mode payment posted');
         Assert::same('PROCESSING', Support::status($scheduled), 'approved schedule still waiting');
         Assert::same([], Payments::postDue(new DateTimeImmutable('2026-12-08 21:00:00', new DateTimeZone('UTC'))), 'not due yet');
+    }
+
+    public function testRejectedBillPaymentIsCanceled(): void
+    {
+        $ref = $this->pay();
+        Payments::reject($this->admin, 'ref:' . $ref, $this->now());
+        Assert::same('REJECTED', Support::status($ref));
+        Assert::same('CANCELED', $this->billStatus($ref), 'the bill payment is CANCELED when rejected');
+        Assert::same(100_000, Support::balance($this->account), 'a rejected payment moves no money');
+    }
+
+    private function billStatus(string $reference): string
+    {
+        return (string) Db::one('SELECT status FROM bill_payments WHERE confirmation_number = ?', [$reference])['status'];
     }
 
     public function testScheduledBillPostsOnceOnItsPostingDay(): void

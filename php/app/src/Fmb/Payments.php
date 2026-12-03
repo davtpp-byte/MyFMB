@@ -79,6 +79,10 @@ final class Payments
                      WHERE ({$where}) AND status = 'PROCESSING_APPROVAL'",
                     [self::sqlTime($scheduledFor), trim($reason) !== '' ? trim($reason) : null, ...$params]
                 );
+                if (($rows[0]['reference'] ?? null) !== null) {
+                    // Original approvePayment: the bill payment moves to PROCESSING when it is scheduled.
+                    Db::run("UPDATE bill_payments SET status = 'PROCESSING' WHERE confirmation_number = ? AND status = 'PENDING_APPROVAL'", [$rows[0]['reference']]);
+                }
                 return ['status' => 'scheduled', 'scheduled_for' => self::sqlTime($scheduledFor)];
             }
             self::applyPosting($rows, $now, true);
@@ -100,6 +104,10 @@ final class Payments
                 "UPDATE transactions SET status = 'REJECTED', reviewed_by_id = ?, reviewed_at = ? WHERE ({$where}) AND status = 'PENDING_APPROVAL'",
                 [$actorId, self::sqlTime($now), ...$params]
             );
+            if (str_starts_with($key, 'ref:')) {
+                // Original rejectPayment: the bill payment with this confirmation is CANCELED.
+                Db::run("UPDATE bill_payments SET status = 'CANCELED' WHERE confirmation_number = ? AND status = 'PENDING_APPROVAL'", [substr($key, 4)]);
+            }
             return 'rejected';
         }));
     }
@@ -249,6 +257,11 @@ final class Payments
                     $balanceAfter, $postedAt, $row['id'],
                 ]);
             }
+        }
+        $reference = $rows[0]['reference'] ?? null;
+        if ($reference !== null && $reference !== '') {
+            // Original applyPosting: a posted bill payment is COMPLETED.
+            Db::run("UPDATE bill_payments SET status = 'COMPLETED' WHERE confirmation_number = ? AND status IN ('PENDING_APPROVAL', 'PROCESSING')", [$reference]);
         }
     }
 
