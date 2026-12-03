@@ -1,34 +1,71 @@
 <?php
-/** @var array $accounts @var array|null $notice @var string $csrf */
+/**
+ * Original: src/app/(app)/mobile-deposit/page.tsx and src/components/MobileDepositForm.tsx.
+ * Review is server-rendered: "Review mobile deposit" posts step=review and shows the summary; "Edit details"
+ * posts step=edit; "Submit deposit" posts step=submit (the only step that writes).
+ *
+ * Not ported: the front and back check image capture. The PHP port has no image storage, so the image
+ * fields are not shown and no image is sent. Submitting does not deposit a check; the deposit is a pending
+ * credit for administrator review.
+ *
+ * @var array $accounts @var ?array $notice @var string $csrf @var array $values @var ?bool $review
+ */
+use Fmb\Icons;
 use Fmb\Money;
 use Fmb\MobileDeposit;
-?>
-<h1 class="text-2xl font-bold text-bank-navy">Mobile deposit</h1>
-<p class="mb-3 text-sm text-gray-700">Enter the check details and submit. An administrator reviews the deposit; the balance changes when it is approved.</p>
-<p class="mb-5 rounded border border-amber-400 bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950" data-simulated-deposit>Simulated: submitting this form does not deposit a check. Also, no check image is captured, uploaded or read. It records the amount and check number for an administrator to review, and your balance changes only after approval.</p>
+use Fmb\Ui;
 
-<?php if (!empty($notice)): ?>
-  <div role="<?= $notice['error'] ? 'alert' : 'status' ?>" class="mb-4 rounded border px-4 py-3 text-sm <?= $notice['error'] ? 'border-bank-red bg-red-50 text-bank-redDark' : 'border-teal-600 bg-teal-50 text-teal-900' ?>"><?= e($notice['text']) ?></div>
-<?php endif; ?>
+$v = static fn (string $key): string => (string) ($values[$key] ?? '');
+$noticeHtml = '';
+if (!empty($notice)) {
+    $noticeHtml = '<div role="' . ($notice['error'] ? 'alert' : 'status') . '">'
+        . Ui::alert($notice['error'] ? 'error' : 'success', $notice['error'] ? 'Check the deposit details' : null, e($notice['text'])) . '</div>';
+}
+$addFunds = '<a href="' . e(url('/transfer?tab=deposit')) . '" class="text-[11.5px] font-semibold text-bank-link underline underline-offset-2">Add funds from bank</a>';
 
-<?php if ($accounts === []): ?>
-  <p class="rounded bg-white p-4 text-sm shadow-panel">No active accounts are available for deposit.</p>
-<?php else: ?>
-  <form method="post" action="<?= e(url('/mobile-deposit')) ?>" class="grid max-w-xl gap-3 rounded bg-white p-4 shadow-panel" data-deposit-form>
-    <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-    <label class="text-sm font-semibold">Deposit into
-      <select name="accountId" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-        <?php foreach ($accounts as $a): ?><option value="<?= (int) $a['id'] ?>"><?= e($a['name']) ?> · <?= e(Money::format((int) $a['balance'])) ?></option><?php endforeach; ?>
-      </select>
-    </label>
-    <label class="text-sm font-semibold">Check amount (USD)
-      <input name="amount" required inputmode="decimal" placeholder="$0.00" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      <span class="text-xs font-normal text-gray-600">Up to <?= e(Money::format(MobileDeposit::MAX_CENTS)) ?> per deposit.</span>
-    </label>
-    <label class="text-sm font-semibold">Check number
-      <input name="checkNumber" required minlength="4" maxlength="20" pattern="[A-Za-z0-9-]{4,20}" autocomplete="off" placeholder="e.g. 1042" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      <span class="text-xs font-normal text-gray-600">4–20 letters or numbers.</span>
-    </label>
-    <div><button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Submit deposit for review</button></div>
-  </form>
-<?php endif; ?>
+$formBody = '';
+if ($accounts === []) {
+    $formBody = '<p class="py-5 text-center text-[12px] text-gray-600">No active accounts are available for deposit.</p>';
+} elseif (!empty($review)) {
+    $selectedName = '';
+    foreach ($accounts as $a) {
+        if ((string) $a['id'] === $v('accountId')) {
+            $selectedName = (string) $a['name'];
+        }
+    }
+    $amountCents = Money::parse($v('amount')) ?? 0;
+    $hidden = static fn (string $name, string $value): string => '<input type="hidden" name="' . e($name) . '" value="' . e($value) . '">';
+    $formBody = '<form method="POST" action="' . e(url('/mobile-deposit')) . '" class="space-y-5">'
+        . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+        . $hidden('accountId', $v('accountId')) . $hidden('amount', $v('amount')) . $hidden('checkNumber', $v('checkNumber'))
+        . Ui::reviewSummary('Review your mobile deposit',
+            Ui::reviewLine('Deposit to', $selectedName !== '' ? $selectedName : 'Account')
+            . Ui::reviewLine('Amount', Money::format($amountCents), true)
+            . Ui::reviewLine('Check number', $v('checkNumber'))
+            . '<div class="border-t border-gray-200 pt-3 text-[10.5px] leading-relaxed text-gray-600">Confirming submits your deposit. The balance updates when processing is complete.</div>')
+        . '<div class="grid grid-cols-2 gap-3">'
+        . Ui::button('Edit details', 'outline', 'md', '', 'submit', 'name="step" value="edit"')
+        . Ui::button('Submit deposit', 'navy', 'md', '', 'submit', 'name="step" value="submit"')
+        . '</div></form>';
+} else {
+    $options = array_map(
+        static fn (array $a): array => [(string) $a['id'], $a['name'] . ' — ' . Money::format((int) $a['balance'])],
+        $accounts
+    );
+    $picked = $v('accountId') !== '' ? $v('accountId') : (string) $accounts[0]['id'];
+    $formBody = '<form method="POST" action="' . e(url('/mobile-deposit')) . '" class="space-y-5" data-deposit-form>'
+        . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">' . '<input type="hidden" name="step" value="review">'
+        . Ui::select('accountId', 'Deposit into', $options, $picked, true)
+        . '<div class="grid gap-4 sm:grid-cols-2">'
+        . Ui::input('amount', 'Check amount', ['inputmode' => 'decimal', 'placeholder' => '$0.00', 'min' => '1', 'value' => $v('amount'), 'required' => true])
+        . Ui::input('checkNumber', 'Check number', ['placeholder' => 'e.g. 1042', 'maxlength' => 20, 'value' => $v('checkNumber'), 'required' => true, 'hint' => '4–20 letters or numbers'])
+        . '</div>'
+        . '<button type="submit" class="inline-flex h-11 w-full items-center justify-center rounded border border-bank-navy bg-bank-navy px-7 text-[14px] font-semibold text-white hover:bg-bank-navyDark">Review mobile deposit</button>'
+        . '<p class="text-[10.5px] leading-relaxed text-gray-500">Keep your check until the deposit appears in account activity.</p>'
+        . '</form>';
+}
+
+echo Ui::pageHeader('Mobile deposit', 'Review the details and submit a mobile check deposit.', $addFunds);
+echo '<div class="mx-auto max-w-[760px]">' . Ui::panel('Deposit a check',
+    Ui::alert('warn', 'Check images are not captured', 'This build records the check amount and number only. No check image is captured, uploaded or stored. Keep your check until the deposit appears in account activity.')
+    . $noticeHtml . $formBody, '', 'p-4 sm:p-6') . '</div>';

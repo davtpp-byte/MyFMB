@@ -101,8 +101,37 @@ final class MoneyController
     {
         $user = Guard::requireUser();
         Guard::requireCsrf();
+        $step = (string) Http::post('step');
+        $accountId = (string) Http::post('accountId');
+        $amount = (string) Http::post('amount');
+        $checkNumber = (string) Http::post('checkNumber');
+        if ($step === 'review') {
+            // Original: the Review step shows the entered details; nothing is written until Submit deposit.
+            try {
+                MobileDeposit::validate($accountId, $amount, $checkNumber);
+            } catch (PaymentException $e) {
+                self::send('mobile-deposit/index', 'Mobile Deposit — FMB', $user, [
+                    'accounts' => MobileDeposit::activeAccounts((int) $user['id']),
+                    'notice' => ['text' => Notices::get($e->codeName, true)['text'] ?? 'That could not be completed. Nothing was changed.', 'error' => true],
+                    'values' => ['accountId' => $accountId, 'amount' => $amount, 'checkNumber' => $checkNumber],
+                    'review' => null,
+                ]);
+                return;
+            }
+            $accounts = MobileDeposit::activeAccounts((int) $user['id']);
+            self::send('mobile-deposit/index', 'Mobile Deposit — FMB', $user, [
+                'accounts' => $accounts,
+                'notice' => null,
+                'values' => ['accountId' => $accountId, 'amount' => $amount, 'checkNumber' => $checkNumber],
+                'review' => true,
+            ]);
+            return;
+        }
+        if ($step === 'edit') {
+            Http::redirect('/mobile-deposit');
+        }
         try {
-            MobileDeposit::submit((int) $user['id'], (string) Http::post('accountId'), (string) Http::post('amount'), (string) Http::post('checkNumber'));
+            MobileDeposit::submit((int) $user['id'], $accountId, $amount, $checkNumber);
             Http::redirect('/mobile-deposit?notice=deposit-submitted');
         } catch (PaymentException $e) {
             Http::redirect('/mobile-deposit?error=' . rawurlencode($e->codeName));

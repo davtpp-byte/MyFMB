@@ -15,8 +15,12 @@ final class MobileDeposit
 {
     public const MAX_CENTS = 500_000;
 
-    /** @return string the payment reference */
-    public static function submit(int $userId, string $accountId, string $amountText, string $checkNumber): string
+    /**
+     * Shared input checks for the Review step and the submit step. Returns the amount in cents.
+     *
+     * @return int
+     */
+    public static function validate(string $accountId, string $amountText, string $checkNumber): int
     {
         if (!ctype_digit($accountId)) {
             throw new PaymentException('account');
@@ -25,10 +29,17 @@ final class MobileDeposit
         if ($amount === null || $amount <= 0 || $amount > self::MAX_CENTS) {
             throw new PaymentException('deposit-amount');
         }
-        $checkNumber = trim($checkNumber);
-        if (!preg_match('/^[A-Za-z0-9-]{4,20}$/', $checkNumber)) {
+        if (!preg_match('/^[A-Za-z0-9-]{4,20}$/', trim($checkNumber))) {
             throw new PaymentException('check-number');
         }
+        return $amount;
+    }
+
+    /** @return string the payment reference */
+    public static function submit(int $userId, string $accountId, string $amountText, string $checkNumber): string
+    {
+        $amount = self::validate($accountId, $amountText, $checkNumber);
+        $checkNumber = trim($checkNumber);
         $reference = 'mob_' . bin2hex(random_bytes(8));
         return Db::transaction(function () use ($userId, $accountId, $amount, $checkNumber, $reference): string {
             $account = Db::one(

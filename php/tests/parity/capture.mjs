@@ -185,9 +185,42 @@ async function openRoute(page, route, app, viewport) {
     await new Promise((r) => setTimeout(r, 250));
     return;
   }
-  await page.goto(targetFor(route, app), { waitUntil: 'networkidle0', timeout: 60000 });
+  const pending = trackPending(page);
+  await page.goto(targetFor(route, app), { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
+  try {
+    await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS });
+  } catch {
+    const waiting = [...pending.values()].slice(0, 6).join(' ; ') || 'nothing recorded';
+    throw new Error(`network did not settle within ${NET_IDLE_TIMEOUT_MS / 1000}s at ${page.url()} (page reached); still waiting for: ${waiting}`);
+  }
   await page.evaluate(() => document.fonts.ready);
   await new Promise((r) => setTimeout(r, 250));
+}
+
+/** Requests started on this page and not yet finished, so a page that never settles names what it is waiting for. */
+function trackPending(page) {
+  if (!pendingByPage.has(page)) {
+    const map = new Map();
+    pendingByPage.set(page, map);
+    page.on('request', (req) => map.set(req, `${req.method()} ${req.url().replace(/^https?:\/\/[^/]+/, '')}`));
+    const done = (req) => map.delete(req);
+    page.on('requestfinished', done);
+    page.on('requestfailed', done);
+  }
+  return pendingByPage.get(page);
+}
+const pendingByPage = new WeakMap();
+const NAV_TIMEOUT_MS = 30000;
+const NET_IDLE_TIMEOUT_MS = 15000;
+/** Time budget for the whole capture; routes not reached by then are reported as not captured (the job cannot run out). */
+const DEADLINE = Date.now() + 30 * 60 * 1000;
+const clock = () => new Date().toISOString().slice(11, 19);
+
+/** Dispatches the events the apps count as activity, so a long capture does not idle a session out. */
+async function keepAlive(page) {
+  await page.evaluate(() => {
+    for (const name of ['pointerdown', 'keydown', 'mousemove', 'scroll']) window.dispatchEvent(new Event(name));
+  }).catch(() => {});
 }
 
 /** Facts read from the rendered page: the functional checks run here, on the page the user sees. */
@@ -313,6 +346,14 @@ try {
       results.push(row);
       const shots = {};
       const facts = {};
+      if (Date.now() > DEADLINE) {
+        row.errors.push('not captured: the capture time budget ran out before this route');
+        row.passed = false;
+        failed = true;
+        console.log(`[${clock()}] SKIPPED ${route.path} ${viewport}: time budget`);
+        continue;
+      }
+      console.log(`[${clock()}] start ${route.path} ${viewport}`);
       for (const app of Object.keys(APPS)) {
         let page = null;
         let ctx = null;
@@ -331,7 +372,10 @@ try {
             page = sessions[route.auth]?.[app];
             if (!page) { row.errors.push(`${app}: no ${route.auth} session (sign-in failed)`); continue; }
           }
+          await keepAlive(page);
+          const began = Date.now();
           await openRoute(page, appRouteSpec, app, viewport);
+          console.log(`[${clock()}]   ${app} ${route.path} ${viewport} loaded in ${Date.now() - began} ms`);
           const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
           facts[app] = found.facts;
@@ -340,6 +384,7 @@ try {
             row.errors.push(`php: scrolls sideways on mobile (document ${found.facts.scrollWidth}px wide)`);
           }
         } catch (error) {
+          console.log(`[${clock()}]   ${app} ${route.path} ${viewport} FAILED: ${String(error.message ?? error).slice(0, 300)}`);
           row.errors.push(`${app}: capture failed: ${String(error.message ?? error).slice(0, 300)}`);
         } finally {
           if (ctx) await ctx.close().catch(() => {});
