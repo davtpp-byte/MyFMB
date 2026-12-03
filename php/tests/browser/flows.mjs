@@ -450,7 +450,7 @@ try {
       await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), clickButtonText('Submit payment')]);
       const bodyText = await page.$eval('body', (b) => b.textContent);
       expect(bodyText.includes('Payment submitted'), `bill payment ${amount} submitted`);
-      const m = bodyText.match(/Confirmation ([A-Z0-9]+)\./);
+      const m = bodyText.match(/Confirmation ([A-Z0-9_]+)\./);
       expect(m, 'confirmation number shown');
       if (key === 'normal') billNormal = m[1]; else billScheduled = m[1];
     }
