@@ -240,7 +240,7 @@ final class PaymentsCustomerController
     }
 
     /** "Review payment": validates the same rules the original's form checks, then shows the review. Writes nothing. */
-    public static function review(): void
+    public static function billReview(): void
     {
         $user = Guard::requireUser();
         Guard::requireCsrf();
@@ -252,7 +252,7 @@ final class PaymentsCustomerController
     }
 
     /** "Edit": the review's Back button returns to the form with the values kept. */
-    public static function edit(): void
+    public static function billEdit(): void
     {
         $user = Guard::requireUser();
         Guard::requireCsrf();
