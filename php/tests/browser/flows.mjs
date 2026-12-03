@@ -55,6 +55,14 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
 
 // ---- harness -------------------------------------------------------------------------------------------
 const results = [];
+// An error that escapes a step (or happens before the first one) must still leave an annotation and the partial results.
+const fatal = (where, err) => {
+  const msg = String((err && (err.stack || err.message)) || err).replace(/\s+/g, ' ').slice(0, 900);
+  console.log(`::error title=browser-flow::${where}: ${msg}`);
+  try { fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2)); } catch { /* output folder missing */ }
+};
+process.on('uncaughtException', (err) => { fatal('uncaught exception', err); process.exit(1); });
+process.on('unhandledRejection', (err) => { fatal('unhandled rejection', err); process.exit(1); });
 const navLog = [];
 let pageSeq = 0;
 function trackNavigation(p) {
