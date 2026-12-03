@@ -78,7 +78,8 @@ if ($cards === []) {
 
         $noticeHtml = '';
         if ($notice !== null && (string) $noticeCard === (string) $id) {
-            $noticeHtml = '<div class="mt-3">' . Ui::alert($notice['error'] ? 'error' : 'success', null, e($notice['text'])) . '</div>';
+            // role on the existing wrapper (the original Alert has none); the markup and classes are unchanged.
+            $noticeHtml = '<div role="' . ($notice['error'] ? 'alert' : 'status') . '" class="mt-3">' . Ui::alert($notice['error'] ? 'error' : 'success', null, e($notice['text'])) . '</div>';
         }
         $limit = '<form method="post" action="' . e(url('/cards/' . $id . '/limit')) . '" class="border border-gray-300 bg-white p-5 shadow-panel">'
             . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
