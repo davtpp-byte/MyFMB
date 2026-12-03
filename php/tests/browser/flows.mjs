@@ -984,10 +984,11 @@ try {
     window.localStorage.setItem('__fmb_clock', String(Number(window.localStorage.getItem('__fmb_clock') || 0) + ms));
   }, ms);
   const warningShown = (p) => p.$eval('[data-idle-root]', (el) => !el.hidden);
-  const waitWarning = (p, shown) => p.waitForFunction((want) => {
+  // Background tabs throttle timers and requestAnimationFrame, so the tab being checked is brought to the front first.
+  const waitWarning = async (p, shown) => { await p.bringToFront(); return p.waitForFunction((want) => {
     const r = document.querySelector('[data-idle-root]');
     return !!r && !r.hidden === want;
-  }, { timeout: 20000 }, shown);
+  }, { timeout: 20000 }, shown); };
   /** Sign in as the enrolled customer, through the real verify page: chooser, then the authenticator code. */
   async function signInWithAuthenticator(p, identifier, secret) {
     page = p;
@@ -1047,6 +1048,7 @@ try {
   await step('idle: after 10 minutes without activity both tabs go to sign-in with the idle notice', async () => {
     await advanceClock(idleA, 10 * MIN + 30000);
     for (const p of [idleA, idleB]) {
+      await p.bringToFront();
       await p.waitForFunction(() => location.pathname.endsWith('/login') && location.search.includes('notice=idle'), { timeout: 20000 });
     }
     const said = await idleA.$eval('body', (el) => el.textContent);
