@@ -39,7 +39,7 @@ echo Ui::pageHeader('Bill Pay', 'Manage saved companies, schedule a payment and 
 if ($confirmed !== null) {
     // Original: src/app/(app)/bill-pay/page.tsx, Alert tone="success" title="Payment submitted".
     $memo = !empty($confirmed['memo']) ? ' Memo: ' . $confirmed['memo'] . '.' : '';
-    echo '<div class="mb-5">' . Ui::alert('success', 'Payment submitted',
+    echo '<div role="status" class="mb-5">' . Ui::alert('success', 'Payment submitted',
         e(Money::format((int) $confirmed['amount']) . ' for ' . $confirmed['payee_name'] . ' is set for ' . $fmtDate((string) $confirmed['scheduled_for']) . '.' . $memo
             . ' Confirmation ' . $confirmed['confirmation_number'] . '. Your balance updates when processing is complete.')) . '</div>';
 }
@@ -102,7 +102,7 @@ if ($payees === []) {
         . '</div></form>';
 }
 
-$errorAlert = $paymentError !== null ? '<div class="mb-4">' . Ui::alert('error', 'Payment not scheduled', e($paymentError)) . '</div>' : '';
+$errorAlert = $paymentError !== null ? '<div role="alert" class="mb-4">' . Ui::alert('error', 'Payment not scheduled', e($paymentError)) . '</div>' : '';
 ?>
 <section class="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
   <div class="border border-gray-300 bg-white shadow-panel">
@@ -153,10 +153,10 @@ $toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
   <?php if ($showAdd): ?>
     <div class="border-t border-gray-200 p-5">
       <?php if ($payeeError !== null): ?>
-        <div class="mb-4"><?= Ui::alert('error', 'Company not saved', e($payeeError)) ?></div>
+        <div role="alert" class="mb-4"><?= Ui::alert('error', 'Company not saved', e($payeeError)) ?></div>
       <?php endif; ?>
       <?php if ($payeeNotice !== null): ?>
-        <div class="mb-4"><?= Ui::alert('success', null, e($payeeNotice)) ?></div>
+        <div role="status" class="mb-4"><?= Ui::alert('success', null, e($payeeNotice)) ?></div>
       <?php endif; ?>
       <form method="post" action="<?= e(url('/bill-pay/payees')) ?>" class="grid gap-4 sm:grid-cols-2">
         <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
