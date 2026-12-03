@@ -205,14 +205,11 @@
       }
     }
 
+    // On load the server session decides: a stale stored timestamp is not expiry by itself.
+    // The touch below returns 401 when the server has already ended the session for idleness.
     var now = Date.now();
     var stored = readStored(now);
-    if (stored === EXPIRED) {
-      lastActivity = now;
-    } else {
-      lastActivity = stored;
-      if (now - stored >= IDLE_MS) { expire(); return; }
-    }
+    lastActivity = stored === EXPIRED || stored > now ? now : stored;
     markActivity(true);
     tick();
     interval = window.setInterval(tick, CHECK_MS);
