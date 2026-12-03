@@ -992,6 +992,7 @@ try {
   /** Sign in as the enrolled customer, through the real verify page: chooser, then the authenticator code. */
   async function signInWithAuthenticator(p, identifier, secret) {
     page = p;
+    await p.bringToFront();
     await signIn(identifier, CUSTOMER_PASSWORD);
     await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
     await page.click('[data-testid=mfa-method-authenticator]');
@@ -1000,7 +1001,7 @@ try {
     await page.type('#mfa-code', await freshTotp());
     await page.click(sel('form[action="/mfa/verify"] button[type="submit"]'));
     // Wait for the outcome itself (dashboard, or the page's own notice), so a rejected code is reported as such.
-    await page.waitForFunction(() => /\/dashboard$/.test(location.pathname) || !!document.querySelector('[role=alert]'), { timeout: 25000 }).catch(() => {});
+    await page.waitForFunction(() => /\/dashboard$/.test(location.pathname) || !!document.querySelector('[role=alert]'), { timeout: 25000, polling: 250 }).catch(() => {});
     if (!page.url().endsWith('/dashboard')) {
       const notice = await page.$eval('[role=alert], [role=status]', (el) => el.textContent.replace(/\s+/g, ' ').trim()).catch(() => '(no notice)');
       throw new Error(`verifying the authenticator code did not reach the dashboard: at ${page.url().replace(BASE, '') || '/'}, notice "${notice}"`);
