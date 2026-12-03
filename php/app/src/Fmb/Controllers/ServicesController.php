@@ -17,9 +17,23 @@ final class ServicesController
     public static function cards(): void
     {
         $user = Guard::requireUser();
+        $cards = Cards::forUser((int) $user['id']);
+        // Original: the last 10 card purchases across the accounts that carry a card (all statuses).
+        $accountIds = array_values(array_unique(array_map(static fn (array $c): int => (int) $c['account_id'], $cards)));
+        $purchases = [];
+        if ($accountIds !== []) {
+            $in = implode(',', array_fill(0, count($accountIds), '?'));
+            $purchases = Db::all(
+                "SELECT id, amount, type, category, description, counterparty, payment_method, status, reference, scheduled_for, posted_at, balance_after, is_history, created_at
+                 FROM transactions WHERE account_id IN ($in) AND type = 'CARD_PURCHASE' ORDER BY created_at DESC, id DESC LIMIT 10",
+                $accountIds
+            );
+        }
         self::send('cards/index', 'Card Services — FMB', $user, [
-            'cards' => Cards::forUser((int) $user['id']),
+            'cards' => $cards,
+            'purchases' => $purchases,
             'notice' => self::notice(),
+            'noticeCard' => Http::query('card'),
         ]);
     }
 
@@ -29,9 +43,9 @@ final class ServicesController
         Guard::requireCsrf();
         try {
             $status = Cards::toggle((int) $user['id'], (string) ($params['id'] ?? ''));
-            Http::redirect('/cards?notice=' . ($status === 'FROZEN' ? 'card-frozen' : 'card-unfrozen'));
+            Http::redirect('/cards');
         } catch (PaymentException $e) {
-            Http::redirect('/cards?error=' . rawurlencode($e->codeName));
+            Http::redirect('/cards');
         }
     }
 
@@ -41,9 +55,9 @@ final class ServicesController
         Guard::requireCsrf();
         try {
             Cards::setDailyLimit((int) $user['id'], (string) ($params['id'] ?? ''), (string) Http::post('dailyLimit'));
-            Http::redirect('/cards?notice=card-limit');
+            Http::redirect('/cards?notice=card-limit&card=' . rawurlencode((string) ($params['id'] ?? '')));
         } catch (PaymentException $e) {
-            Http::redirect('/cards?error=' . rawurlencode($e->codeName));
+            Http::redirect('/cards?error=' . rawurlencode($e->codeName) . '&card=' . rawurlencode((string) ($params['id'] ?? '')));
         }
     }
 
@@ -116,8 +130,14 @@ final class ServicesController
         if ($row === null) {
             Http::abort(404);
         }
+        // Original: a bill-pay receipt looks up the payment by confirmation number (the reference), for this user.
+        $bill = null;
+        if (($row['payment_method'] ?? null) === 'BILL_PAY' && !empty($row['reference'])) {
+            $bill = Db::one('SELECT scheduled_for, frequency, memo FROM bill_payments WHERE user_id = ? AND confirmation_number = ?', [(int) $user['id'], $row['reference']]);
+        }
         self::send('transactions/receipt', 'Transaction receipt — FMB', $user, [
             'txn' => $row,
+            'bill' => $bill,
             'statusLabels' => DashboardController::STATUS_LABELS,
         ]);
     }
@@ -129,9 +149,7 @@ final class ServicesController
         $error = Http::query('error');
         if ($notice !== null) {
             return match ($notice) {
-                'card-frozen' => ['text' => 'Card frozen. Purchases and withdrawals on it are declined until you unfreeze it.', 'error' => false],
-                'card-unfrozen' => ['text' => 'Card unfrozen. It can be used again.', 'error' => false],
-                'card-limit' => ['text' => 'Daily limit updated.', 'error' => false],
+                'card-limit' => ['text' => 'Your daily limit has been updated.', 'error' => false],
                 'profile-saved' => ['text' => 'Profile saved.', 'error' => false],
                 'passcode-changed' => ['text' => 'Your passcode was changed.', 'error' => false],
                 'username-set' => ['text' => 'Your Username / User ID is now ' . (Http::query('name') ?? '') . '. You can sign in with it or your email.', 'error' => false],
@@ -140,8 +158,8 @@ final class ServicesController
         }
         if ($error !== null) {
             return match ($error) {
-                'card-not-found' => ['text' => 'That card could not be found.', 'error' => true],
-                'card-limit' => ['text' => 'Enter a daily limit greater than $0.00.', 'error' => true],
+                'card-not-found' => ['text' => 'Card not found.', 'error' => true],
+                'card-limit' => ['text' => 'Enter a valid daily limit.', 'error' => true],
                 'profile-name' => ['text' => 'Names must be 100 characters or fewer.', 'error' => true],
                 'profile-phone' => ['text' => 'Enter a valid phone number, or leave it blank.', 'error' => true],
                 'mfa-required' => ['text' => 'Set up Google Authenticator before changing your passcode. Sign out and sign in again to enroll.', 'error' => true],

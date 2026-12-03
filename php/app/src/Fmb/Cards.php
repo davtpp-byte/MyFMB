@@ -14,7 +14,7 @@ final class Cards
     {
         return Db::all(
             "SELECT c.id, c.last4, c.brand, c.kind, c.status, c.daily_limit, c.spent_today, c.credit_limit,
-                    a.id AS account_id, a.name AS account_name, a.type AS account_type
+                    a.id AS account_id, a.name AS account_name, a.type AS account_type, a.balance AS account_balance
              FROM cards c JOIN accounts a ON a.id = c.account_id
              WHERE a.user_id = ? AND c.status <> 'CLOSED' ORDER BY c.created_at, c.id",
             [$userId]

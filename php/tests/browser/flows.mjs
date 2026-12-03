@@ -512,26 +512,28 @@ try {
 
   // ---- cards, and a receipt (include customer) ----
   await step('customer freezes and unfreezes a card, and sets a daily limit', async () => {
+    // As the original: the lock and limit controls are the card's own forms; the status is the badge and the pill.
     await go('/cards');
-    expect(await page.$('[data-card]'), 'customer has a card');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-card] [data-toggle-card]')]);
-    expect((await notice()) === 'Card frozen. Purchases and withdrawals on it are declined until you unfreeze it.', `freeze notice, got "${await notice()}"`);
-    expect((await page.$eval('[data-card-status]', (el) => el.textContent.trim())) === 'Frozen', 'shown as Frozen');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-card] [data-toggle-card]')]);
-    expect((await notice()) === 'Card unfrozen. It can be used again.', `unfreeze notice, got "${await notice()}"`);
-    expect((await page.$eval('[data-card-status]', (el) => el.textContent.trim())) === 'Active', 'shown as Active');
+    const toggle = 'form[action$="/toggle"]';
+    const limit = 'form[action$="/limit"]';
+    expect(await page.$(toggle), 'customer has a card with a lock control');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${toggle} button`)]);
+    expect((await page.$eval(`${toggle} button`, (el) => el.textContent.trim())) === 'Unlock card', 'after locking, the button offers Unlock card');
+    expect(await hasBadge('Locked'), 'shown as Locked');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${toggle} button`)]);
+    expect((await page.$eval(`${toggle} button`, (el) => el.textContent.trim())) === 'Lock card', 'after unlocking, the button offers Lock card');
+    expect(await hasBadge('Active'), 'shown as Active');
 
-    await page.type('[data-limit-form] input[name=dailyLimit]', '0');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-limit-form] button')]);
-    expect((await notice()) === 'Enter a daily limit greater than $0.00.', `zero limit refused, got "${await notice()}"`);
+    await page.$eval(`${limit} input[name=dailyLimit]`, (el) => { el.value = '0'; });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${limit} button`)]);
+    expect((await notice()) === 'Enter a valid daily limit.', `zero limit refused, got "${await notice()}"`);
 
-    await page.$eval('[data-limit-form] input[name=dailyLimit]', (el) => { el.value = '1234.50'; });
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('[data-limit-form] button')]);
-    expect((await notice()) === 'Daily limit updated.', `limit notice, got "${await notice()}"`);
-    expect(/1,?234\.50/.test(await page.$eval('[data-daily-limit]', (el) => el.textContent)), 'new daily limit shown');
+    await page.$eval(`${limit} input[name=dailyLimit]`, (el) => { el.value = '1234.50'; });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${limit} button`)]);
+    expect((await notice()) === 'Your daily limit has been updated.', `limit notice, got "${await notice()}"`);
+    expect(/1,?234\.50/.test(await page.$eval('body', (el) => el.textContent)), 'new daily limit shown');
     await page.screenshot({ path: path.join(out, 'customer-cards.png'), fullPage: true });
   });
-
   await step('customer opens a receipt from transactions', async () => {
     await go('/transactions');
     const link = await page.$('a[data-receipt]');

@@ -101,3 +101,22 @@
     if (button) window.print();
   });
 })();
+
+// Card number reveal (original: CardVisual in src/components/CardsClient.tsx, show / hide state).
+(function () {
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest ? event.target.closest('[data-card-reveal]') : null;
+    if (!button) return;
+    var visual = button.closest('[data-card-visual]');
+    if (!visual) return;
+    var number = visual.querySelector('[data-card-number]');
+    var show = number.getAttribute('data-shown') !== '1';
+    number.setAttribute('data-shown', show ? '1' : '0');
+    number.textContent = show ? visual.getAttribute('data-full-number') : number.getAttribute('data-masked');
+    button.title = show ? 'Hide number' : 'Show number';
+    button.setAttribute('aria-label', button.title);
+    button.querySelector('[data-icon-eye]').hidden = show;
+    button.querySelector('[data-icon-eye-off]').hidden = !show;
+  });
+})();
+

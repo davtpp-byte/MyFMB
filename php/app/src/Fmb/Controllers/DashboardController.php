@@ -59,12 +59,34 @@ final class DashboardController
             Http::abort(404);
         }
         $account['available'] = Payments::availableCents($id);
+        // Original: getAccountForUser (cards, available balance) and getTransactions(take: 100), all statuses.
+        $account['cards'] = Db::all('SELECT id, last4, brand, kind, status FROM cards WHERE account_id = ? ORDER BY created_at, id', [$id]);
         $transactions = Db::all(
-            'SELECT id, amount, type, category, description, counterparty, payment_method, status, scheduled_for, posted_at, balance_after, is_history, created_at
-             FROM transactions WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 200',
+            'SELECT id, amount, type, category, description, counterparty, payment_method, status, reference, scheduled_for, posted_at, balance_after, is_history, created_at
+             FROM transactions WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 100',
             [$id]
         );
-        self::send('accounts/show', 'Account Details — FMB', $user, ['account' => $account, 'transactions' => $transactions]);
+        // Original: monthTx = rows dated within the last 30 days (of the 100 listed); sums are credits and debits.
+        $monthAgo = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('-30 days')->format('Y-m-d H:i:s.u');
+        $monthIn = 0;
+        $monthOut = 0;
+        foreach ($transactions as $t) {
+            if ((string) $t['created_at'] < $monthAgo) {
+                continue;
+            }
+            $amount = (int) $t['amount'];
+            if ($amount > 0) {
+                $monthIn += $amount;
+            } elseif ($amount < 0) {
+                $monthOut += -$amount;
+            }
+        }
+        self::send('accounts/show', 'Account Details — FMB', $user, [
+            'account' => $account,
+            'transactions' => $transactions,
+            'monthIn' => $monthIn,
+            'monthOut' => $monthOut,
+        ]);
     }
 
     /** Category labels, in the original's order (src/app/(app)/transactions/page.tsx). */
