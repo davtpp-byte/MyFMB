@@ -48,6 +48,7 @@ final class AuthController
         self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
+            'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
         ], 200);
     }
@@ -69,6 +70,7 @@ final class AuthController
             'error' => $result['message'] ?? 'That code is not valid.',
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
+            'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
         ], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
     }
