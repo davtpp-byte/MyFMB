@@ -543,29 +543,34 @@ try {
     await page.screenshot({ path: path.join(out, 'customer-receipt.png'), fullPage: true });
   });
 
-  await step('September 2026 statement reconciles to the original generated history', async () => {
+  await step('September 2026 statement shows the original monthly totals', async () => {
     // Fully inside the generated history, so later continuation (which depends on the clock) cannot change it.
+    // The original groups posted activity across all accounts by calendar month: one row per month, no banner.
     await go('/statements');
-    expect(await page.$('[data-simulated-statement]'), 'statements index is labelled simulated');
-    const links = await page.$$('a[href$="/2026-09"]');
-    expect(links.length === 2, `expected September 2026 statements for two accounts, found ${links.length}`);
-    const hrefs = await Promise.all(links.map((l) => l.evaluate((a) => a.getAttribute('href'))));
-    for (const href of hrefs) {
-      // Links on the page already carry the application folder: resolve them, do not add the folder again.
-      await page.goto(new URL(href, BASE).href, { waitUntil: 'load' });
-      expect((await bodyText()).includes('SIMULATED STATEMENT'), 'statement is banner-labelled');
-      const name = await page.$eval('h1', (h) => h.textContent.trim());
-      const account = name.includes('Everyday Checking') ? 'CHECKING' : name.includes('High-Yield Savings') ? 'SAVINGS' : null;
-      expect(account, `unexpected statement account: ${name}`);
-      const opening = await page.$eval('[data-testid=statement-opening]', (el) => el.textContent.trim());
-      const closing = await page.$eval('[data-testid=statement-closing]', (el) => el.textContent.trim());
-      expect(cents(opening) === originalSum(account, '2026-09-01T00:00:00Z'), `${account} opening must equal the original balance at 1 Sep 2026`);
-      expect(cents(closing) === originalSum(account, '2026-10-01T00:00:00Z'), `${account} closing must equal the original balance at 30 Sep 2026`);
-      const [, credits, debits] = await page.$$eval('dl dd', (els) => els.map((el) => el.textContent.trim()));
-      expect(cents(opening) + cents(credits) + cents(debits) === cents(closing), 'opening + credits + debits must equal closing');
-      expect(!(await hasBadge('Simulated')), 'the migration-added Simulated badge must not appear on statements');
-      await page.screenshot({ path: path.join(out, `statement-${account.toLowerCase()}-2026-09.png`), fullPage: true });
-    }
+    expect(!(await page.$('[data-simulated-statement]')), 'the migration-added simulated banner must not appear');
+    const link = await page.$('a[href$="/2026-09"]');
+    expect(link, 'a September 2026 statement is listed');
+    const href = await link.evaluate((a) => a.getAttribute('href'));
+    const start = Date.parse('2026-09-01T00:00:00Z');
+    const end = Date.parse('2026-10-01T00:00:00Z');
+    const sept = ['CHECKING', 'SAVINGS'].flatMap((account) =>
+      originalEvents.filter((e) => e.account === account && Date.parse(e.date) >= start && Date.parse(e.date) < end));
+    const credits = sept.filter((e) => e.amount > 0).reduce((t, e) => t + e.amount, 0);
+    const debits = sept.filter((e) => e.amount < 0).reduce((t, e) => t + e.amount, 0);
+    // Link on the page already carries the application folder: resolve it, do not add the folder again.
+    await page.goto(new URL(href, BASE).href, { waitUntil: 'load' });
+    expect((await bodyText()).includes('September 2026'), 'statement is labelled September 2026');
+    const [creditText, debitText, netText] = await page.$$eval('.grid-cols-3 p.tabular-nums', (els) => els.map((el) => el.textContent.trim()));
+    expect(cents(creditText) === credits, `total credits ${creditText} must equal the original ${credits}`);
+    expect(cents(debitText) === debits, `total debits ${debitText} must equal the original ${debits}`);
+    expect(cents(netText) === credits + debits, `net change ${netText} must equal credits plus debits`);
+    const count = await page.$$eval('table', (tables) => {
+      const ledger = tables.find((t) => (t.querySelector('thead')?.textContent ?? '').includes('Description'));
+      return ledger ? ledger.querySelectorAll('tbody tr').length : -1;
+    });
+    expect(count === sept.length, `September must list ${sept.length} transactions, found ${count}`);
+    expect(!(await hasBadge('Simulated')), 'the migration-added Simulated badge must not appear on statements');
+    await page.screenshot({ path: path.join(out, 'statement-2026-09.png'), fullPage: true });
   });
 
   await step('customer dashboard fits a phone-width screen', async () => {

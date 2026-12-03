@@ -37,7 +37,7 @@ status "stylesheet" 200 "$ORIGIN$B/assets/app.css"
 grep -qi '^content-type: text/css' "$HDR" && ok "stylesheet type" || bad "stylesheet content type"
 status "nested route refresh, anonymous" 303 "$ORIGIN$B/accounts/1"
 [ "$(location)" = "$B/login" ] && ok "nested route sends anonymous visitors to login" || bad "nested redirect: $(location)"
-status "statement route refresh, anonymous" 303 "$ORIGIN$B/statements/1/2026-01"
+status "statement route refresh, anonymous" 303 "$ORIGIN$B/statements/2026-01"
 [ "$(location)" = "$B/login" ] && ok "statement route redirect keeps folder" || bad "statement redirect: $(location)"
 status "unknown route under the folder" 404 "$ORIGIN$B/no-such-page"
 

@@ -93,3 +93,11 @@
     if (keep) to.value = keep;
   });
 })();
+
+// Print / Save PDF button (original: src/components/PrintButton.tsx, onClick window.print()).
+(function () {
+  document.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest ? event.target.closest('[data-print]') : null;
+    if (button) window.print();
+  });
+})();

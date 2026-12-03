@@ -35,7 +35,7 @@ $router->add('GET', '/dashboard', [DashboardController::class, 'dashboard']);
 $router->add('GET', '/accounts/{id}', [DashboardController::class, 'accountDetail']);
 $router->add('GET', '/transactions', [DashboardController::class, 'transactions']);
 $router->add('GET', '/statements', [DashboardController::class, 'statements']);
-$router->add('GET', '/statements/{id}/{period}', [DashboardController::class, 'statement']);
+$router->add('GET', '/statements/{month}', [DashboardController::class, 'statement']);
 $router->add('GET', '/transfers', [PaymentsCustomerController::class, 'transfers']);
 $router->add('GET', '/transfer', [PaymentsCustomerController::class, 'transfers']);
 $router->add('GET', '/help', [PagesController::class, 'help']);

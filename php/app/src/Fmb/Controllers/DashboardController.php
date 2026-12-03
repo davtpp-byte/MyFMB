@@ -123,64 +123,80 @@ final class DashboardController
     }
 
     /** Statement index: every account with the months that have posted activity. */
+    /**
+     * Original: getStatementsData (src/lib/queries.ts). Posted (COMPLETED) activity across all of the user's
+     * accounts, grouped by calendar month, newest month first. Inflow sums credits; outflow sums debits as
+     * positive amounts. Months and times are UTC (see Ledger::dateTime).
+     *
+     * @return array{accounts:list<array<string,mixed>>, statements:list<array<string,mixed>>}
+     */
+    public static function statementsData(int $userId): array
+    {
+        $accounts = Db::all('SELECT id, name, type, account_number, balance FROM accounts WHERE user_id = ? ORDER BY created_at, id', [$userId]);
+        $rows = Db::all(
+            "SELECT t.id, t.account_id, t.amount, t.category, t.description, t.counterparty, t.status, t.reference, t.created_at
+               FROM transactions t JOIN accounts a ON a.id = t.account_id
+              WHERE a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 5000",
+            [$userId]
+        );
+        $byMonth = [];
+        foreach ($rows as $r) {
+            if ($r['status'] === 'COMPLETED') {
+                $byMonth[substr((string) $r['created_at'], 0, 7)][] = $r;
+            }
+        }
+        krsort($byMonth);
+        $statements = [];
+        foreach ($byMonth as $key => $list) {
+            usort($list, static fn (array $a, array $b): int => strcmp((string) $a['created_at'], (string) $b['created_at']) ?: ((int) $a['id'] <=> (int) $b['id']));
+            $inflow = 0;
+            $outflow = 0;
+            foreach ($list as $t) {
+                $amount = (int) $t['amount'];
+                if ($amount > 0) {
+                    $inflow += $amount;
+                } elseif ($amount < 0) {
+                    $outflow += -$amount;
+                }
+            }
+            $statements[] = [
+                'key' => (string) $key,
+                'label' => (new \DateTimeImmutable($key . '-01', new \DateTimeZone('UTC')))->format('F Y'),
+                'inflow' => $inflow,
+                'outflow' => $outflow,
+                'transactions' => $list,
+            ];
+        }
+        return ['accounts' => $accounts, 'statements' => $statements];
+    }
+
     public static function statements(): void
     {
         $user = Guard::requireUser();
-        $accounts = Db::all('SELECT id, name, type, account_number FROM accounts WHERE user_id = ? ORDER BY created_at, id', [$user['id']]);
-        $months = [];
-        foreach ($accounts as $a) {
-            $months[(int) $a['id']] = array_map(
-                static fn (array $r): string => (string) $r['ym'],
-                Db::all("SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m') AS ym FROM transactions
-                         WHERE account_id = ? AND status = 'COMPLETED' ORDER BY ym DESC LIMIT 60", [$a['id']])
-            );
-        }
-        self::send('statements/index', 'Statements & Documents — FMB', $user, ['accounts' => $accounts, 'months' => $months]);
+        $data = self::statementsData((int) $user['id']);
+        self::send('statements/index', 'Statements & Documents — FMB', $user, ['statements' => $data['statements']]);
     }
 
-    /**
-     * One monthly statement. Opening balance is the sum of posted activity before the month; closing is the
-     * opening balance plus the month's posted activity. Only COMPLETED rows are included.
-     */
+    /** One monthly statement (original: src/app/(app)/statements/[month]/page.tsx). Unknown months are 404. */
     public static function statement(array $params): void
     {
         $user = Guard::requireUser();
-        $id = (int) $params['id'];
-        $period = (string) $params['period'];
-        if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $period, $m)) {
+        $month = (string) $params['month'];
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
             Http::abort(404);
         }
-        $account = Db::one('SELECT * FROM accounts WHERE id = ? AND user_id = ?', [$id, $user['id']]);
-        if ($account === null) {
-            Http::abort(404);
-        }
-        $start = sprintf('%04d-%02d-01 00:00:00.000000', (int) $m[1], (int) $m[2]);
-        $end = (new \DateTimeImmutable($start, new \DateTimeZone('UTC')))->modify('+1 month')->format('Y-m-d H:i:s.u');
-        $opening = (int) Db::one("SELECT COALESCE(SUM(amount), 0) AS s FROM transactions WHERE account_id = ? AND status = 'COMPLETED' AND created_at < ?", [$id, $start])['s'];
-        $rows = Db::all("SELECT id, amount, description, counterparty, is_history, created_at FROM transactions
-                         WHERE account_id = ? AND status = 'COMPLETED' AND created_at >= ? AND created_at < ? ORDER BY created_at ASC, id ASC",
-            [$id, $start, $end]);
-        $credits = 0;
-        $debits = 0;
-        foreach ($rows as $r) {
-            $amount = (int) $r['amount'];
-            if ($amount >= 0) {
-                $credits += $amount;
-            } else {
-                $debits += $amount;
+        $data = self::statementsData((int) $user['id']);
+        $statement = null;
+        foreach ($data['statements'] as $s) {
+            if ($s['key'] === $month) {
+                $statement = $s;
+                break;
             }
         }
-        $simulated = $rows !== [] && (int) Db::one('SELECT SUM(is_history) AS n FROM transactions WHERE account_id = ? AND created_at >= ? AND created_at < ?', [$id, $start, $end])['n'] > 0;
-        self::send('statements/show', 'Statement — FMB', $user, [
-            'account' => $account,
-            'period' => $period,
-            'rows' => $rows,
-            'opening' => $opening,
-            'credits' => $credits,
-            'debits' => $debits,
-            'closing' => $opening + $credits + $debits,
-            'simulated' => $simulated,
-        ]);
+        if ($statement === null) {
+            Http::abort(404);
+        }
+        self::send('statements/show', 'Statement — FMB', $user, ['statement' => $statement, 'accounts' => $data['accounts']]);
     }
 
     /** @return list<array<string,mixed>> */
