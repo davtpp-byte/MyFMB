@@ -30,6 +30,8 @@ $router->add('POST', '/mfa/setup', [AuthController::class, 'mfaSetup']);
 $router->add('GET', '/mfa/verify', [AuthController::class, 'mfaVerifyForm']);
 $router->add('POST', '/mfa/verify', [AuthController::class, 'mfaVerify']);
 $router->add('POST', '/logout', [AuthController::class, 'logout']);
+$router->add('POST', '/session/touch', [AuthController::class, 'sessionTouch']);
+$router->add('POST', '/session/expire', [AuthController::class, 'sessionExpire']);
 
 $router->add('GET', '/dashboard', [DashboardController::class, 'dashboard']);
 $router->add('GET', '/accounts/{id}', [DashboardController::class, 'accountDetail']);

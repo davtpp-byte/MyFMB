@@ -97,6 +97,33 @@ final class AuthController
         self::send('auth/mfa_verify', 'Choose verification method — FMB', ['error' => $result['message'] ?? 'That code is not valid.', 'contact' => $contact], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
     }
 
+    /**
+     * Original touchSessionAction: a signed-in member's activity refreshes the session. The request itself
+     * refreshes last_activity_at (Session::current). A stale session or a bad token answers ok:false.
+     */
+    public static function sessionTouch(): void
+    {
+        $user = Guard::user();
+        $csrfOk = \Fmb\Csrf::verify(Http::post('_csrf'));
+        self::json($user !== null && $csrfOk ? 200 : 401, ['ok' => $user !== null && $csrfOk]);
+    }
+
+    /** Original expireIdleSessionAction: clears the session when the in-page watchdog fires. */
+    public static function sessionExpire(): void
+    {
+        Session::destroy();
+        Guard::reset();
+        self::json(200, ['ok' => true]);
+    }
+
+    private static function json(int $status, array $body): void
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($body, JSON_THROW_ON_ERROR);
+    }
+
     public static function logout(): void
     {
         Guard::requireCsrf();

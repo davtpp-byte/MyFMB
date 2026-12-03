@@ -243,6 +243,24 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '"
       </div>
     </nav>
   </div>
+  <!-- Idle watchdog dialog: IdleSession.tsx. shell.js shows it after 9 minutes of inactivity and signs out at 10. -->
+  <div hidden data-idle-root data-idle-expire="<?= e(url('/session/expire')) ?>" data-idle-touch="<?= e(url('/session/touch')) ?>" data-idle-login="<?= e(url('/login?notice=idle')) ?>" data-idle-csrf="<?= e(Csrf::token()) ?>">
+  <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" role="presentation">
+    <div role="dialog" aria-modal="true" aria-labelledby="idle-session-title" class="w-full max-w-md border border-gray-300 bg-white shadow-panel">
+      <div class="border-b border-gray-200 bg-bank-sand px-5 py-3.5">
+        <h2 id="idle-session-title" class="text-[16px] font-bold text-bank-navy">Are you still there?</h2>
+      </div>
+      <div class="space-y-4 px-5 py-4">
+        <p class="text-[13px] leading-relaxed text-gray-700">For your protection, we sign you out after 10 minutes of inactivity.</p>
+        <p class="text-[13px] font-semibold text-bank-navy" aria-live="polite">Your session will end in <span data-idle-remaining>10 minutes</span>.</p>
+        <div class="flex flex-wrap justify-end gap-2 pt-1">
+          <button type="button" data-idle-signout class="inline-flex h-10 items-center justify-center gap-2 rounded border border-gray-400 bg-white px-5 text-[13px] font-semibold text-bank-navy hover:bg-gray-50">Sign out</button>
+          <button type="button" data-idle-stay class="inline-flex h-10 items-center justify-center gap-2 rounded border border-bank-red bg-bank-red px-5 text-[13px] font-semibold text-white hover:bg-bank-redDark">Stay signed in</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
   <script src="<?= e(url('/assets/shell.js')) ?>" defer></script>
 <?php endif; ?>
 </body>
