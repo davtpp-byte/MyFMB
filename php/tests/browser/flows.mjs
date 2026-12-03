@@ -797,7 +797,7 @@ try {
   await step('administrator approves the debit card; exactly one card is added to Cards', async () => {
     page = includeCtx;
     await go('/cards');
-    const before = (await page.$$('[data-card]')).length;
+    const before = (await page.$$('form[action$="/toggle"]')).length;
     page = adminPage;
     await go('/admin');
     const debitId = await page.$$eval('article[data-application-admin]', (els) => {
@@ -809,7 +809,7 @@ try {
     expect((await notice()).startsWith('Application approved'), `debit approved, got "${await notice()}"`);
     page = includeCtx;
     await go('/cards');
-    expect((await page.$$('[data-card]')).length === before + 1, 'exactly one new card after approval');
+    expect((await page.$$('form[action$="/toggle"]')).length === before + 1, 'exactly one new card after approval');
     expect(/visa/i.test(await bodyText()), 'the Visa debit card is listed');
   });
 
