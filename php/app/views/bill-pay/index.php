@@ -97,8 +97,8 @@ if ($payees === []) {
     }
     $payForm = '<form method="post" action="' . e(url('/bill-pay')) . '" class="space-y-4">' . $box . $hidden
         . '<div class="grid grid-cols-2 gap-3">'
-        . Ui::button('Edit', 'outline', 'lg', '', 'submit', 'formaction="' . e(url('/bill-pay/edit')) . '"', Icons::svg('ArrowLeft', 'h-4 w-4'))
-        . Ui::button('Submit payment', 'navy', 'lg', '', 'submit', '', Icons::svg('Send', 'h-4 w-4'))
+        . Ui::button('Edit', 'outline', 'md', '', 'submit', 'formaction="' . e(url('/bill-pay/edit')) . '"', Icons::svg('ArrowLeft', 'h-4 w-4'))
+        . Ui::button('Submit payment', 'navy', 'md', '', 'submit', '', Icons::svg('Send', 'h-4 w-4'))
         . '</div></form>';
 }
 
@@ -125,7 +125,7 @@ $errorAlert = $paymentError !== null ? '<div class="mb-4">' . Ui::alert('error',
 
 <?php
 // ---- Saved companies ----------------------------------------------------------------------------------------
-$toggleClass = 'inline-flex h-8 items-center justify-center gap-2 rounded border border-gray-400 bg-white px-3 text-[12px] font-semibold text-bank-navy hover:bg-gray-50';
+// The toggle is the original's outline sm Button; it is a link here (no client state), with the same classes.
 $toggleHref = $showAdd && $payees !== [] ? url('/bill-pay') : url('/bill-pay?add=1');
 $toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
 ?>
@@ -135,7 +135,7 @@ $toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
       <h2 class="text-[15px] font-bold text-bank-navy">Saved companies</h2>
       <p class="mt-0.5 text-[11px] text-gray-500">Biller references are stored encrypted at rest.</p>
     </div>
-    <a href="<?= e($toggleHref) ?>" class="<?= $toggleClass ?>"><?= Icons::svg('FilePlus2', 'h-3.5 w-3.5') ?> <?= e($toggleLabel) ?></a>
+    <?= str_replace(['<button type="button"', '</button>'], ['<a href="' . e($toggleHref) . '"', '</a>'], Ui::button($toggleLabel, 'outline', 'sm', '', 'button', '', Icons::svg('FilePlus2', 'h-3.5 w-3.5'))) ?>
   </div>
   <?php if ($payees !== []): ?>
     <div class="divide-y divide-gray-100">
@@ -170,7 +170,7 @@ $toggleLabel = $showAdd && $payees !== [] ? 'Close' : 'Add company';
         ?>
         <?= Ui::input('accountNumber', 'Biller reference / account number', ['placeholder' => 'Enter biller reference', 'required' => true, 'maxlength' => 80, 'hint' => 'Encrypted before it is stored; only the last four digits are displayed.']) ?>
         <div class="flex items-end">
-          <?= Ui::button('Save company', 'navy', 'lg', 'w-full', 'submit', '', Icons::svg('FilePlus2', 'h-4 w-4')) ?>
+          <?= Ui::button('Save company', 'navy', 'md', 'w-full', 'submit', '', Icons::svg('FilePlus2', 'h-4 w-4')) ?>
         </div>
       </form>
     </div>

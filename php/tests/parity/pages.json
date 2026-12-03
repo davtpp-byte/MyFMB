@@ -143,10 +143,7 @@
     {
       "path": "/statements",
       "auth": "customer",
-      "title": "Statements & Documents — FMB",
-      "limitations": [
-        "is not a real bank statement"
-      ]
+      "title": "Statements & Documents — FMB"
     },
     {
       "path": "/mobile-deposit",

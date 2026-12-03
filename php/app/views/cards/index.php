@@ -87,7 +87,7 @@ if ($cards === []) {
             . '<p class="mt-1 text-[11.5px] text-gray-600">Current limit: <span class="font-semibold text-gray-800">' . e($money((int) $card['daily_limit'])) . '</span></p>'
             . '<div class="mt-3 flex items-end gap-3"><div class="flex-1">'
             . Ui::input('dailyLimit', 'New daily limit', ['value' => $dollars((int) $card['daily_limit']), 'inputmode' => 'decimal'])
-            . '</div>' . Ui::button('Update limit', 'navy', 'lg', 'h-10') . '</div>'
+            . '</div>' . Ui::button('Update limit', 'navy', 'md', 'h-10') . '</div>'
             . $noticeHtml . '</form>';
 
         $balance = $credit ? abs((int) $card['account_balance']) : (int) $card['spent_today'];
