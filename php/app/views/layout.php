@@ -261,7 +261,7 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '"
     </div>
   </div>
   </div>
-  <script src="<?= e(url('/assets/shell.js')) ?>" defer></script>
 <?php endif; ?>
+  <script src="<?= e(url('/assets/shell.js')) ?>" defer></script>
 </body>
 </html>
