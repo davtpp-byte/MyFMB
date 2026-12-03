@@ -301,30 +301,10 @@ const contexts = [];
 try {
   const routes = SPEC.routes.filter((r) => !ONLY || ONLY.has(r.path));
   // Order matters: the MFA setup state needs a customer who is not yet enrolled, and MFA verify needs one who is.
-  const ROLE_ORDER = ['mfa-setup', 'customer', 'admin', 'mfa-verify'];
-  const roles = [...new Set(routes.map((r) => r.auth).filter((a) => a !== 'none'))]
-    .sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
-  for (const role of roles) {
-    sessions[role] = {};
-    for (const app of Object.keys(APPS)) {
-      try {
-        const creds = role.startsWith('mfa-') ? CREDS.customer : CREDS[role];
-        const s = role.startsWith('mfa-')
-          ? await signInToMfa(browser, APPS[app], creds, `${app} ${role}`, role === 'mfa-setup' ? '/mfa/setup' : '/mfa/verify')
-          : await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
-        sessions[role][app] = s.page;
-        contexts.push(s.context);
-      } catch (error) {
-        failed = true;
-        console.log(`::error title=parity sign-in ${role} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 400))}`);
-      }
-    }
-  }
-
   // The original expires a pending authenticator set-up after 15 minutes (src/lib/actions.ts). The set-up pages are
   // therefore captured first, straight after their sign-in, so both viewports fall inside that window.
   const ordered = [...routes].sort((x, y) => (x.auth === 'mfa-setup' ? 0 : 1) - (y.auth === 'mfa-setup' ? 0 : 1));
-  for (const spec of ordered) {
+  const captureSpec = async (spec) => {
     // Routes whose path carries a record id (account, receipt, statement) use the id each app really has.
     const route = spec.discover ? await discover(spec, sessions) : spec;
     for (const viewport of Object.keys(VIEWPORTS)) {
@@ -425,6 +405,34 @@ try {
         ? `PASS passed (${row.differentPercent ?? 'n/a'}% pixels differ)`
         : `FAIL ${row.errors.join('\n')}`;
     }
+  };
+  const ROLE_ORDER = ['mfa-setup', 'customer', 'admin', 'mfa-verify'];
+  const roles = [...new Set(routes.map((r) => r.auth).filter((a) => a !== 'none'))]
+    .sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
+  for (const role of roles) {
+    sessions[role] = {};
+    for (const app of Object.keys(APPS)) {
+      try {
+        const creds = role.startsWith('mfa-') ? CREDS.customer : CREDS[role];
+        const s = role.startsWith('mfa-')
+          ? await signInToMfa(browser, APPS[app], creds, `${app} ${role}`, role === 'mfa-setup' ? '/mfa/setup' : '/mfa/verify')
+          : await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
+        sessions[role][app] = s.page;
+        contexts.push(s.context);
+      } catch (error) {
+        failed = true;
+        console.log(`::error title=parity sign-in ${role} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 400))}`);
+      }
+    }
+    // A set-up role's pages are captured straight after its sign-in: a later sign-in of the same account issues a new
+    // challenge and invalidates this one (auth_challenges is per user).
+    if (role === 'mfa-setup') {
+      for (const spec of ordered) if (spec.auth === 'mfa-setup') await captureSpec(spec);
+    }
+  }
+
+  for (const spec of ordered) {
+    if (spec.auth !== 'mfa-setup') await captureSpec(spec);
   }
 } finally {
   for (const c of contexts) await c.close().catch(() => {});
