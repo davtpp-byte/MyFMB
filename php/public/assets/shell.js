@@ -379,3 +379,15 @@
     if (!reviewing) event.preventDefault();
   });
 })();
+
+/* Admin section select and customer picker. The original navigates when the choice changes (AdminNavigation, CustomerSelector). */
+(function () {
+  var sectionSelect = document.querySelector('[data-admin-section-select]');
+  if (sectionSelect) {
+    sectionSelect.addEventListener('change', function () { window.location.href = sectionSelect.value; });
+  }
+  var customerSelect = document.querySelector('[data-admin-customer-select]');
+  if (customerSelect && customerSelect.form) {
+    customerSelect.addEventListener('change', function () { customerSelect.form.submit(); });
+  }
+})();

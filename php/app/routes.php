@@ -76,6 +76,8 @@ $router->add('POST', '/admin/enrollment', [AdminController::class, 'enrollment']
 $router->add('POST', '/admin/credits', [AdminController::class, 'credit']);
 $router->add('POST', '/admin/payments/bulk', [AdminController::class, 'bulkReview']);
 $router->add('POST', '/admin/customers/history', [AdminController::class, 'historyPause']);
+$router->add('POST', '/admin/customers/lock', [AdminController::class, 'lock']);
+$router->add('POST', '/admin/customers/unlock', [AdminController::class, 'unlock']);
 $router->add('POST', '/admin/external', [AdminController::class, 'external']);
 $router->add('POST', '/admin/products', [AdminController::class, 'product']);
 $router->add('GET', '/admin/telegram', [TelegramController::class, 'outbox']);

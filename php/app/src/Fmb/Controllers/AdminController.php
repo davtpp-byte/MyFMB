@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Fmb\AdminCredits;
 use Fmb\BusinessCalendar;
+use Fmb\Csrf;
 use Fmb\Db;
 use Fmb\Enrollment;
 use Fmb\Guard;
@@ -18,11 +19,16 @@ use Fmb\Payments;
 use Fmb\ProductApplications;
 use Fmb\PaymentException;
 use Fmb\Session;
+use Fmb\Telegram\Config;
 use Fmb\View;
 
 /** Administrator queue: searchable customer payment review in Normal or Real-life mode. */
 final class AdminController
 {
+    /** Original admin views (src/app/(app)/admin/page.tsx SECTIONS). Enroll and Telegram are handled elsewhere or not ported. */
+    private const VIEWS = ['overview', 'approvals', 'customers', 'scheduled', 'bulk'];
+    private const FILTERS = ['all', 'payments', 'enrollments', 'products', 'external'];
+
     public static function queue(): void
     {
         $admin = Guard::requireAdmin();
@@ -35,7 +41,7 @@ final class AdminController
                     MIN(t.id) AS first_id, MIN(t.description) AS description, MIN(t.payment_method) AS payment_method,
                     MIN(t.reference) AS reference, MIN(t.status) AS status, SUM(t.amount) AS amount, MIN(t.created_at) AS created_at,
                     MIN(u.id) AS user_id, MIN(CONCAT(u.first_name, ' ', u.last_name)) AS customer_name, MIN(u.email) AS customer_email,
-                    MIN(t.scheduled_for) AS scheduled_for
+                    MIN(t.scheduled_for) AS scheduled_for, MIN(t.posting_error) AS posting_error
              FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN users u ON u.id = a.user_id
              WHERE t.status IN ('PENDING_APPROVAL', 'PROCESSING')
                AND (? = '' OR u.email LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ? OR u.username_normalized LIKE ?)
@@ -53,7 +59,7 @@ final class AdminController
              WHERE role = 'CUSTOMER' AND enrollment_status = 'PENDING_APPROVAL' ORDER BY created_at ASC, id ASC LIMIT 100"
         );
         $customers = Db::all(
-            "SELECT u.id, u.email, u.first_name, u.last_name, u.history_paused, u.history_paused_at,
+            "SELECT u.id, u.email, u.first_name, u.last_name, u.history_paused, u.history_paused_at, u.access_locked, u.lock_reason,
                     (SELECT COUNT(*) FROM accounts a WHERE a.user_id = u.id) AS account_count,
                     (SELECT COUNT(*) FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.user_id = u.id AND t.is_history = 1) AS history_rows
              FROM users u WHERE u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED' ORDER BY u.created_at DESC, u.id DESC LIMIT 100"
@@ -75,21 +81,113 @@ final class AdminController
              WHERE a.status = 'ACTIVE' AND u.role = 'CUSTOMER' AND u.enrollment_status = 'APPROVED'
              ORDER BY u.last_name, u.first_name, a.id LIMIT 500"
         );
+
+        // Original: the customer panels show only the selected customer (?customer=).
+        $customerId = (int) (Http::query('customer') ?? 0);
+        $selectedAccounts = $customerId > 0 ? Db::all(
+            'SELECT id, name, account_number, status, balance FROM accounts WHERE user_id = ? ORDER BY id',
+            [$customerId]
+        ) : [];
+        $selectedCustomers = array_values(array_filter($customers, static fn ($c) => (int) $c['id'] === $customerId));
+
+        // Original: the view comes from ?view=; a notice or error without a view opens Approvals, otherwise Overview.
+        $view = Http::query('view') ?? '';
+        if (!in_array($view, self::VIEWS, true)) {
+            $view = (Http::query('notice') !== null || Http::query('error') !== null) ? 'approvals' : 'overview';
+        }
+        $filter = Http::query('filter') ?? 'all';
+        if (!in_array($filter, self::FILTERS, true)) {
+            $filter = 'all';
+        }
+
+        $pendingGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL'));
+        $scheduledGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PROCESSING'));
+        $postingErrors = count(array_filter($scheduledGroups, static fn ($g) => !empty($g['posting_error'])));
+        $pendingTotal = count($pendingGroups) + count($enrollments) + count($productApps) + count($externals);
+        $summary = [
+            ['label' => 'Transactions', 'count' => count($pendingGroups), 'href' => '/admin?view=approvals&filter=payments'],
+            ['label' => 'Enrollments', 'count' => count($enrollments), 'href' => '/admin?view=approvals&filter=enrollments'],
+            ['label' => 'Account & card applications', 'count' => count($productApps), 'href' => '/admin?view=approvals&filter=products'],
+            ['label' => 'External accounts', 'count' => count($externals), 'href' => '/admin?view=approvals&filter=external'],
+        ];
+        $heartbeat = Db::one("SELECT created_at FROM processor_events WHERE id = 'workflow-heartbeat'");
+
         http_response_code(200);
         header('Content-Type: text/html; charset=utf-8');
         echo View::page('Admin approvals — FMB', 'admin/queue', [
             'enrollments' => $enrollments,
             'customers' => $customers,
-            'groups' => $groups,
+            'groups' => $pendingGroups,
+            'scheduledGroups' => $scheduledGroups,
+            'postingErrors' => $postingErrors,
             'mode' => $mode,
             'q' => $q,
+            'view' => $view,
+            'customerId' => $customerId,
+            'selectedCustomers' => $selectedCustomers,
+            'selectedAccounts' => $selectedAccounts,
+            'filter' => $filter,
+            'summary' => $summary,
+            'pendingTotal' => $pendingTotal,
+            'telegramMode' => Config::mode(),
+            'heartbeat' => $heartbeat['created_at'] ?? null,
             'earliest' => $earliest,
             'creditAccounts' => $creditAccounts,
             'externals' => $externals,
             'productApps' => $productApps,
             'today' => $now->format('Y-m-d'),
             'notice' => self::notice(),
+            'adminEmail' => (string) $admin['email'],
+            'csrf' => Csrf::token(),
         ], ['user' => $admin, 'mode' => $mode, 'admin' => true]);
+    }
+
+    /** Original lockAdminUserAction: a reason of 8–280 characters and an explicit confirmation are required. */
+    public static function lock(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $userId = (int) Http::post('userId');
+        $reason = trim((string) preg_replace('/\s+/', ' ', (string) Http::post('lockReason')));
+        if ($userId <= 0) {
+            Http::redirect('/admin?view=customers&notice=customer-unavailable');
+        }
+        if ($userId === (int) $admin['id']) {
+            Http::redirect('/admin?view=customers&notice=lock-self');
+        }
+        $length = mb_strlen($reason);
+        if ($length < 8 || $length > 280) {
+            Http::redirect('/admin?view=customers&notice=lock-reason');
+        }
+        if ((string) Http::post('confirm') !== 'yes') {
+            Http::redirect('/admin?view=customers&notice=lock-confirm');
+        }
+        $result = Db::run(
+            "UPDATE users SET access_locked = 1, lock_reason = ? WHERE id = ? AND role = 'CUSTOMER' AND enrollment_status = 'APPROVED'",
+            [$reason, $userId]
+        )->rowCount();
+        if ($result !== 1) {
+            Http::redirect('/admin?view=customers&notice=customer-unavailable');
+        }
+        self::audit((int) $admin['id'], 'user.lock', 'user:' . $userId, '');
+        Http::redirect('/admin?view=customers&notice=locked');
+    }
+
+    /** Original adminUnlockUserAction. */
+    public static function unlock(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $userId = (int) Http::post('userId');
+        $result = $userId > 0 ? Db::run(
+            "UPDATE users SET access_locked = 0, lock_reason = NULL WHERE id = ? AND role = 'CUSTOMER' AND access_locked = 1",
+            [$userId]
+        )->rowCount() : 0;
+        if ($result !== 1) {
+            Http::redirect('/admin?view=customers&notice=customer-unavailable');
+        }
+        self::audit((int) $admin['id'], 'user.unlock', 'user:' . $userId, '');
+        Http::redirect('/admin?view=customers&notice=unlocked');
     }
 
     public static function setMode(): void
@@ -282,6 +380,12 @@ final class AdminController
                 'enrollment-rejected' => ['text' => 'Enrollment rejected.', 'error' => false],
                 'history-paused' => ['text' => 'Automatic history paused for this customer.', 'error' => false],
                 'history-resumed' => ['text' => 'Automatic history resumed for this customer.', 'error' => false],
+                'locked' => ['text' => 'Account locked. The customer cannot sign in. They will see the reason you entered.', 'error' => false],
+                'unlocked' => ['text' => 'Account unlocked. The customer can sign in again.', 'error' => false],
+                'lock-self' => ['text' => 'Administrators cannot lock their own access.', 'error' => true],
+                'lock-reason' => ['text' => 'Enter a reason between 8 and 280 characters so the customer knows why access was locked.', 'error' => true],
+                'lock-confirm' => ['text' => "Confirm the lockout before restricting this customer's access.", 'error' => true],
+                'customer-unavailable' => ['text' => 'That customer is no longer available for this action.', 'error' => true],
                 'scheduled' => ['text' => 'Scheduled. Balances change only when the posting time arrives.', 'error' => false],
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
                 'credit-submitted' => ['text' => 'Payment submitted for approval. It posts only after an administrator approves it.', 'error' => false],

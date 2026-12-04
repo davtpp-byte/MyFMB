@@ -234,7 +234,7 @@ try {
   });
 
   await step('approvals page lists enrollments and customers', async () => {
-    await go('/admin');
+    await go('/admin?view=approvals');
     await expectText('Enrollments awaiting review');
     await expectText('Customers and history');
     expect(await page.$(`article[data-enrollment="${ids.include}"]`), 'include enrollment listed');
@@ -245,7 +245,7 @@ try {
     await page.click(`article[data-enrollment="${ids.nochoice}"] button[value=approve]`);
     await page.waitForNavigation({ waitUntil: 'load' });
     expect((await notice()).includes('Choose whether to include standard history'), 'refusal notice');
-    await go('/admin');
+    await go('/admin?view=approvals');
     await expectText('Enrollments awaiting review');
   });
 
@@ -253,23 +253,26 @@ try {
     await page.click(`article[data-enrollment="${ids.include}"] input[value=include]`);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.include}"] button[value=approve]`)]);
     expect((await notice()) === 'Enrollment approved. Standard history was added.', 'include notice');
-    const row = await page.$eval(`tr[data-customer="${ids.include}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
-    expect(Number(row[1]) === 2, `two accounts expected, row=${row}`);
-    expect(Number(row[2]) > 1000, `fictional rows expected, row=${row}`);
-    expect(row[3].startsWith('Running'), 'history running');
+    await go(`/admin?view=customers&customer=${ids.include}`);
+    const row = await page.$eval(`article[data-customer="${ids.include}"]`, (el) => [el.dataset.accountCount, el.dataset.historyRows, el.textContent]);
+    expect(Number(row[0]) === 2, `two accounts expected, row=${row[0]}`);
+    expect(Number(row[1]) > 1000, `fictional rows expected, row=${row[1]}`);
+    expect(row[2].includes('History running'), 'history running');
   });
 
   await step('approve with "No history" creates no accounts', async () => {
-    await go('/admin');
+    await go('/admin?view=approvals');
     await page.click(`article[data-enrollment="${ids.none}"] input[value=none]`);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.none}"] button[value=approve]`)]);
     expect((await notice()) === 'Enrollment approved. No history was added.', 'none notice');
-    const row = await page.$eval(`tr[data-customer="${ids.none}"]`, (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+    await go(`/admin?view=customers&customer=${ids.none}`);
+    const row = await page.$eval(`article[data-customer="${ids.none}"]`, (el) => [el.dataset.accountCount, el.dataset.historyRows]);
+    expect(Number(row[0]) === 0 && Number(row[1]) === 0, `no accounts or rows expected, row=${row}`);
     expect(Number(row[1]) === 0 && Number(row[2]) === 0, `no accounts or rows expected, row=${row}`);
   });
 
   await step('reject marks the enrollment rejected', async () => {
-    await go('/admin');
+    await go('/admin?view=approvals');
     await page.click(`article[data-enrollment="${ids.reject}"] button[value=reject]`);
     await page.waitForNavigation({ waitUntil: 'load' });
     expect((await notice()) === 'Enrollment rejected.', 'reject notice');
@@ -277,21 +280,23 @@ try {
   });
 
   await step('pausing and resuming history for a customer updates the screen', async () => {
-    await go('/admin');
-    const rowSel = `tr[data-customer="${ids.include}"]`;
-    const before = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
+    await go(`/admin?view=customers&customer=${ids.include}`);
+    const rowSel = `article[data-customer="${ids.include}"]`;
+    const before = await page.$eval(rowSel, (el) => el.dataset.historyRows);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="${APP}/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history paused for this customer.', 'pause notice');
-    expect((await page.$eval(rowSel, (tr) => tr.textContent)).includes('Paused'), 'row shows Paused');
+    await go(`/admin?view=customers&customer=${ids.include}`);
+    expect((await page.$eval(rowSel, (el) => el.textContent)).includes('History paused'), 'row shows paused');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${rowSel} form[action="${APP}/admin/customers/history"] button`)]);
     expect((await notice()) === 'Automatic history resumed for this customer.', 'resume notice');
-    const after = await page.$eval(rowSel, (tr) => [...tr.querySelectorAll('td')][2].textContent.trim());
+    await go(`/admin?view=customers&customer=${ids.include}`);
+    const after = await page.$eval(rowSel, (el) => el.dataset.historyRows);
     expect(before === after, 'pausing does not delete or add fictional rows');
   });
 
   await step('approvals page fits a phone-width screen without sideways scrolling', async () => {
     await page.setViewport({ width: 390, height: 844 });
-    await go('/admin');
+    await go('/admin?view=approvals');
     const sw = await sidewaysScroll(page);
     const docWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(docWidth <= 1, `document is ${docWidth}px wider than the screen (scrollWidth, counts clipped content too)`);
@@ -303,7 +308,7 @@ try {
 
   // ---- admin credits and bulk review ----
   async function fillCredit({ recipientText, method, amount, sender, source, last4 }) {
-    await go('/admin#credit');
+    await go('/admin?view=bulk');
     const value = await page.$$eval('select[name=recipient] option', (opts, t) => {
       const hit = opts.find((o) => o.textContent.includes(t));
       return hit ? hit.value : '';
@@ -323,7 +328,7 @@ try {
     await fillCredit({ recipientText: 'Ivy Include', method: 'ACH', amount: '250.00', sender: 'Flow Sender ACH', source: 'Example Credit Union', last4: '4321' });
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
     expect((await notice()).startsWith('Payment submitted for approval'), 'credit submitted notice');
-    await go('/admin');
+    await go('/admin?view=approvals');
     const queued = await page.$$eval('article[data-group]', (els) => els.map((el) => el.textContent));
     expect(queued.some((t) => t.includes('Flow Sender ACH')), 'credit is in the approval queue');
     await page.screenshot({ path: path.join(out, 'admin-credit-queued.png'), fullPage: true });
@@ -333,7 +338,7 @@ try {
     await fillCredit({ recipientText: 'Ivy Include', method: 'WIRE', amount: '75.00', sender: 'Flow Sender Wire' });
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
     expect((await notice()).startsWith('Payment submitted for approval'), 'second credit submitted');
-    await go('/admin');
+    await go('/admin?view=approvals');
     const boxes = await page.$$('article[data-group] input[name="groups[]"]');
     const selected = [];
     for (const box of boxes) {
@@ -346,7 +351,7 @@ try {
     expect(selected.length === 2, `two Flow Sender groups selected, got ${selected.length}`);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('#bulk-review button[value=approve]')]);
     expect((await notice()) === '2 payment group(s) approved.', `bulk approve notice, got "${await notice()}"`);
-    await go('/admin');
+    await go('/admin?view=approvals');
     const after = await page.$$eval('article[data-group]', (els) => els.map((el) => el.textContent));
     expect(!after.some((t) => t.includes('Flow Sender')), 'approved credits left the queue');
   });
@@ -357,7 +362,7 @@ try {
     await page.click('form[data-credit-form] input[name=bulkConfirm]');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
     expect((await notice()).startsWith('Payment submitted for approval'), 'bulk credit submitted');
-    await go('/admin');
+    await go('/admin?view=approvals');
     const boxes = await page.$$('article[data-group] input[name="groups[]"]');
     let picked = 0;
     for (const box of boxes) {
@@ -482,7 +487,7 @@ try {
 
   await step('administrator approves the customer transfer; both legs post and balances change', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Transfer from') || a.textContent.includes('Transfer to')) || null);
     expect(card.asElement(), 'pending transfer is in the approval queue (the group shows its first leg: Transfer from or Transfer to)');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await card.asElement().$('button[value=approve]')).click()]);
@@ -494,7 +499,7 @@ try {
 
   await step('Normal mode: approving a bill payment posts it at once', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'admin starts in Normal mode');
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$60.00')) || null);
     expect(card.asElement(), 'bill payment is in the queue');
@@ -509,10 +514,10 @@ try {
 
   await step('Real-life mode: approval schedules the bill, balances wait, admin credit still posts at once', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     await page.click(sel('form[action="/admin/mode"] button[value="REAL_LIFE"]'));
     await page.waitForNavigation({ waitUntil: 'load' });
-    await go('/admin');
+    await go('/admin?view=approvals');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'REAL_LIFE', 'switched to Real-life mode');
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$5.00')) || null);
     const el = card.asElement();
@@ -523,14 +528,14 @@ try {
     expect((await notice()) === 'Scheduled. Balances change only when the posting time arrives.', `schedule notice, got "${await notice()}"`);
 
     // Direct admin credit in Real-life mode: submitted, then approved, and it posts at once.
-    await go('/admin#credit');
+    await go('/admin?view=bulk');
     const recipient = await page.$$eval('select[name=recipient] option', (opts) => (opts.find((o) => o.textContent.includes('Ivy Include')) || {}).value || '');
     await page.select('select[name=recipient]', recipient);
     await page.type('input[name=amount]', '20.00');
     await page.type('input[name=senderName]', 'Flow Real-life Credit');
     await page.click('form[data-credit-form] input[name=confirm]');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-credit-form] button')]);
-    await go('/admin');
+    await go('/admin?view=approvals');
     const credit = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Real-life Credit')) || null);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await credit.asElement().$('button[value=approve]')).click()]);
     expect((await notice()) === 'Approved and posted. Balances updated.', `direct credit posts in Real-life mode, got "${await notice()}"`);
@@ -538,10 +543,10 @@ try {
 
   await step('the approved schedule is still waiting after switching back to Normal mode', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     await page.click(sel('form[action="/admin/mode"] button[value="NORMAL"]'));
     await page.waitForNavigation({ waitUntil: 'load' });
-    await go('/admin');
+    await go('/admin?view=approvals');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
     page = includeCtx;
     await go('/bill-pay');
@@ -698,7 +703,7 @@ try {
 
   await step('administrator starts verification and sees the two amounts to share', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     externalId = await page.$$eval('article[data-external-admin]', (els, nick) => {
       const hit = els.find((el) => el.textContent.includes(nick));
       return hit ? hit.getAttribute('data-external-admin') : null;
@@ -707,7 +712,7 @@ try {
     const sel = `article[data-external-admin="${externalId}"]`;
     await submitAndWait(`${sel} button[value=issue]`);
     expect((await notice()).startsWith('Verification challenge started. Share the displayed amounts'), `challenge, got "${await notice()}"`);
-    await go('/admin');
+    await go('/admin?view=approvals');
     const shown = await page.$eval(`article[data-external-admin="${externalId}"] [data-microdeposit-amounts]`, (el) => el.textContent);
     amounts = [...shown.matchAll(/\$(\d+\.\d{2})/g)].map((m) => m[1]);
     expect(amounts.length === 2, `two amounts shown, got "${shown}"`);
@@ -737,14 +742,14 @@ try {
     await submitAndWait('form button[name=step][value=submit]');
     expect((await bodyText()).includes('Your external transfer request is pending.'), `withdraw, got "${await notice()}"`);
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
       const hit = els.filter((el) => el.textContent.includes('$33.33') && el.textContent.includes('Pending review'));
       return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
     });
     expect(key, 'exactly one pending withdrawal for the administrator');
     await submitAndWait(`article[data-group="${key}"] button[name=action][value=approve]`);
-    await go('/admin');
+    await go('/admin?view=approvals');
     expect(!(await page.$(`article[data-group="${key}"]`)), 'approved withdrawal leaves the queue');
   });
 
@@ -766,14 +771,14 @@ try {
     await submitAndWait('form[data-deposit-form] button');
     expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), `deposit, got "${await notice()}"`);
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
       const hit = els.filter((el) => el.textContent.includes('$187.45') && el.textContent.includes('Pending review'));
       return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
     });
     expect(key, 'exactly one pending mobile deposit for the administrator');
     await submitAndWait(`article[data-group="${key}"] button[name=action][value=approve]`);
-    await go('/admin');
+    await go('/admin?view=approvals');
     expect(!(await page.$(`article[data-group="${key}"]`)), 'approved deposit leaves the queue');
   });
 
@@ -791,13 +796,13 @@ try {
 
   await step('administrator approves the savings and checking applications', async () => {
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     const findApp = (productName) => page.$$eval('article[data-application-admin]', (els, name) => {
       const hit = els.find((el) => el.textContent.includes(name) && el.textContent.includes('Ivy Include'));
       return hit ? hit.getAttribute('data-application-admin') : null;
     }, productName);
     for (const name of ['High-Yield Savings', 'Business Checking']) {
-      await go('/admin');
+      await go('/admin?view=approvals');
       const id = await findApp(name);
       expect(id, `${name} application is in the queue`);
       await submitAndWait(`article[data-application-admin="${id}"] button[value=approve]`);
@@ -821,7 +826,7 @@ try {
     await go('/cards');
     const before = (await page.$$('form[action$="/toggle"]')).length;
     page = adminPage;
-    await go('/admin');
+    await go('/admin?view=approvals');
     const debitId = await page.$$eval('article[data-application-admin]', (els) => {
       const hit = els.find((el) => el.textContent.includes('FMB Visa Debit Card') && el.textContent.includes('Ivy Include'));
       return hit ? hit.getAttribute('data-application-admin') : null;
@@ -923,7 +928,7 @@ try {
 
   await step('customer cannot open the administrator queue or the Telegram simulator', async () => {
     page = includeCtx;
-    const queue = await page.goto(BASE + '/admin', { waitUntil: 'load' });
+    const queue = await page.goto(BASE + '/admin?view=approvals', { waitUntil: 'load' });
     expect(!(await page.$('article[data-group], article[data-enrollment]')), 'administrator content must not show to a customer');
     expect(queue.status() !== 200 || !(await page.$('[data-group], [data-enrollment]')), 'queue refused');
     const sim = await page.goto(BASE + '/dev/telegram', { waitUntil: 'load' });
@@ -954,7 +959,7 @@ try {
     expect(!(await page.cookies()).some((c) => c.name === 'fmb_session'), 'no cookie uses the old generic name');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`form[action="${APP}/logout"] button`)]);
     expect(page.url().endsWith(APP + '/login'), `after sign-out expected sign-in, got ${page.url()}`);
-    const after = await page.goto(BASE + '/admin', { waitUntil: 'load' });
+    const after = await page.goto(BASE + '/admin?view=approvals', { waitUntil: 'load' });
     expect(page.url().endsWith(APP + '/login'), `protected page must need sign-in, got ${page.url()}`);
     expect(after.status() === 200, 'sign-in page loads');
   });
