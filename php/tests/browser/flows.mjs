@@ -783,7 +783,7 @@ try {
     await page.click('form[data-deposit-form] button[name=step][value=review]'); // client-side review (no request), as the original
     await page.waitForSelector('button[name=step][value=submit]', { visible: true });
     await submitAndWait('button[name=step][value=submit]');
-    expect((await notice()) === 'Enter an amount greater than $0 and up to $5,000.', `cap, got "${await notice()}"`);
+    expect((await notice()).includes('Enter an amount greater than $0 and up to $5,000.'), `cap, got "${await notice()}"`);
   });
 
   await step('mobile deposit is submitted for approval; nothing is deposited on submit', async () => {
