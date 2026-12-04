@@ -748,11 +748,11 @@ try {
     expect(!(await page.$(`article[data-group="${key}"]`)), 'approved withdrawal leaves the queue');
   });
 
-  await step('mobile deposit says no check is captured and refuses amounts over $5,000', async () => {
+  await step('mobile deposit shows the original image notice and refuses amounts over $5,000', async () => {
     page = includeCtx;
     await go('/mobile-deposit');
-    expect(await page.$('[data-simulated-deposit]'), 'simulated banner');
-    expect((await bodyText()).includes('no check image is captured'), 'banner states no check image is captured');
+    expect((await bodyText()).includes('Check images stay on this device'), 'original image notice shown');
+    expect(!(await page.$('[data-simulated-deposit]')), 'no migration-added simulated banner');
     await page.type('form[data-deposit-form] input[name=amount]', '5000.01');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK5001');
     await submitAndWait('form[data-deposit-form] button');
