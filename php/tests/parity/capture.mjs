@@ -23,11 +23,11 @@ import puppeteer from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
 import jsQR from 'jsqr';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { readBarcodes, setZXingModuleOverrides } from 'zxing-wasm/reader';
+import { decodeWith, svgMatrix, matrixRgba, uriShape, qrStructure, decodeDataUrl } from './qr-tools.mjs';
+
+import crypto from 'node:crypto';
 
 const ORIGINAL = required('ORIGINAL_URL');
 const PHP = required('PHP_URL');
@@ -83,71 +83,14 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
 // ---- QR decoding ------------------------------------------------------------------------------------------
 // Two decoders that share no code: jsQR (JavaScript) and ZXing (C++ compiled to WebAssembly). A render counts as
 // decoded only when both return the same text. The check reads the QR as it is displayed in the page.
-const ZXING_WASM = fileURLToPath(new URL('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', import.meta.url));
-setZXingModuleOverrides({ wasmBinary: fs.readFileSync(ZXING_WASM) });
 const QR_SEL = "img[alt='Authenticator setup QR code']";
 const QR_SCALES = [4, 3, 2];
 let qrFailures = 0;
 /** How each authenticated sign-in enrolled: 'qr' (the decoded secret) or 'manual-key-fallback'. Written to the results. */
 const ENROLMENTS = [];
+/** Every QR read in this run: fingerprint of the SVG (SHA-256, first 16 hex), its grid, and its structure. No secret. */
+const QR_LOG = [];
 
-async function decodeWith(engine, rgba, width, height) {
-  if (engine === 'jsqr') return jsQR(new Uint8ClampedArray(rgba), width, height)?.data ?? null;
-  const found = await readBarcodes({ data: new Uint8ClampedArray(rgba), width, height }, { formats: ['QRCode'], tryHarder: true });
-  return found.length ? found[0].text : null;
-}
-
-/** The dark modules of a chillerlan-style SVG: one path per colour; the dark paths carry the class token "dark". */
-function svgMatrix(svg) {
-  const vb = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
-  if (!vb || vb[1] !== vb[2]) return null;
-  const n = Number(vb[1]);
-  const dark = new Uint8Array(n * n);
-  const pathRe = /<path class="([^"]*)"[^>]*? d="([^"]*)"/g;
-  let p;
-  while ((p = pathRe.exec(svg))) {
-    if (!p[1].split(/\s+/).includes('dark')) continue;
-    const modRe = /M(-?\d+) (-?\d+) h1 v1 h-1Z/g;
-    let m;
-    while ((m = modRe.exec(p[2]))) dark[Number(m[2]) * n + Number(m[1])] = 1;
-  }
-  return { n, dark };
-}
-
-/** The module grid drawn as an RGBA image with a 4-module quiet zone, independent of any browser rasterisation. */
-function matrixRgba(m, scale = 8, quiet = 4) {
-  const side = (m.n + 2 * quiet) * scale;
-  const data = Buffer.alloc(side * side * 4, 255);
-  for (let y = 0; y < m.n; y++) for (let x = 0; x < m.n; x++) {
-    if (!m.dark[y * m.n + x]) continue;
-    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
-      const px = (((y + quiet) * scale + dy) * side + (x + quiet) * scale + dx) * 4;
-      data[px] = 0; data[px + 1] = 0; data[px + 2] = 0;
-    }
-  }
-  return { data, width: side, height: side };
-}
-
-/** Shape of a provisioning URI without the secret: everything except the secret value is reported. */
-function uriShape(text, shownSecret) {
-  try {
-    const u = new URL(text);
-    const secret = u.searchParams.get('secret') ?? '';
-    return {
-      scheme: u.protocol, host: u.host, labelLength: u.pathname.length, issuer: u.searchParams.get('issuer'),
-      algorithm: u.searchParams.get('algorithm'), digits: u.searchParams.get('digits'), period: u.searchParams.get('period'),
-      secretLength: secret.length, secretIsBase32: /^[A-Z2-7]+=*$/.test(secret), secretMatchesDisplayed: secret !== '' && secret === shownSecret,
-    };
-  } catch {
-    return { parseError: true };
-  }
-}
-
-function decodeDataUrl(url) {
-  const comma = url.indexOf(',');
-  const body = url.slice(comma + 1);
-  return url.slice(0, comma).includes(';base64') ? Buffer.from(body, 'base64').toString('utf8') : decodeURIComponent(body);
-}
 
 async function qrParams(page, label = 'QR') {
   const src = await page.$eval(QR_SEL, (img) => img.src);
@@ -192,11 +135,16 @@ async function qrParams(page, label = 'QR') {
     decoded.push({ ...r, png, jsqrText, zxingText, agreed: jsqrText !== null && jsqrText === zxingText });
   }
   const winner = decoded.find((r) => r.agreed);
+  const svgText = decodeDataUrl(src);
+  const fingerprint = crypto.createHash('sha256').update(svgText).digest('hex').slice(0, 16);
+  const grid = svgMatrix(svgText);
+  const structure = grid ? qrStructure(grid) : null;
   if (winner) {
     const u = new URL(winner.jsqrText);
     if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
     const secret = u.searchParams.get('secret') ?? '';
     if (!secret || secret !== shown) throw new Error('the QR secret does not match the displayed setup key');
+    QR_LOG.push({ label, outcome: 'decoded', scale: winner.scale, fingerprint, grid: grid?.n ?? null, structure });
     return {
       label: decodeURIComponent(u.pathname.replace(/^\//, '')),
       issuer: u.searchParams.get('issuer'),
@@ -212,7 +160,6 @@ async function qrParams(page, label = 'QR') {
   qrFailures += 1;
   const tag = String(qrFailures);
   fs.mkdirSync(OUT, { recursive: true });
-  const svgText = decodeDataUrl(src);
   fs.writeFileSync(path.join(OUT, `qr-undecoded-${tag}.svg`), svgText);
   const matrix = svgMatrix(svgText);
   const diag = {
@@ -226,6 +173,9 @@ async function qrParams(page, label = 'QR') {
     const mz = await decodeWith('zxing', rgba.data, rgba.width, rgba.height);
     diag.matrix = { jsqrDecodes: mj !== null, zxingDecodes: mz !== null, decodersAgree: mj !== null && mj === mz, uri: uriShape(mj ?? mz ?? '', shown) };
   }
+  diag.fingerprint = fingerprint;
+  diag.structure = structure;
+  QR_LOG.push({ label, outcome: 'not decoded', fingerprint, grid: grid?.n ?? null, structure });
   for (const r of decoded) {
     if (r.error) { diag.renders.push({ scale: r.scale, error: r.error }); continue; }
     const entry = { scale: r.scale, pixels: [r.png.width, r.png.height], jsqrDecodes: r.jsqrText !== null, zxingDecodes: r.zxingText !== null, decodersAgree: r.agreed };
@@ -248,7 +198,8 @@ async function qrParams(page, label = 'QR') {
   fs.writeFileSync(path.join(OUT, `qr-diagnostics-${tag}.json`), JSON.stringify(diag, null, 2));
   const per = diag.renders.map((r) => (r.error ? `${r.scale}x error` : `${r.scale}x ${r.decodersAgree ? 'decodes' : r.jsqrDecodes || r.zxingDecodes ? 'decoders disagree' : 'no decode'}${r.moduleMismatches !== undefined ? `, module mismatches ${r.moduleMismatches}/${r.modules}` : ''}`)).join('; ');
   const m = diag.matrix ? (diag.matrix.decodersAgree ? 'decodes in both engines' : 'does not decode in both engines') : 'not parsed';
-  throw new Error(`the QR image does not decode (${per}); the SVG's own module grid ${m} (see qr-diagnostics-${tag}.json)`);
+  const st = structure ? `format ${structure.formatValid ? 'valid' : 'INVALID'}, copies ${structure.formatCopiesAgree ? 'agree' : 'differ'}, version info ${structure.versionInfoValid === 'not required' ? 'not required' : structure.versionInfoValid ? 'valid' : 'INVALID'}` : 'structure not read';
+  throw new Error(`the QR image does not decode (${per}); the SVG's own module grid ${m}; ${st}; svg ${fingerprint} (see qr-diagnostics-${tag}.json)`);
 }
 
 // ---- sign-in (one context per role per app) ---------------------------------------------------------
@@ -801,6 +752,7 @@ const doc = {
     failing: checks.filter((c) => !c.passed).map((c) => `${c.route} ${c.viewport}`),
   },
   enrolments: ENROLMENTS,
+  qr: QR_LOG,
   checks,
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
