@@ -68,6 +68,7 @@ final class ServicesController
         self::send('settings/index', 'Customer Service & Settings — FMB', $user, [
             'profile' => $fresh,
             'notice' => self::notice(),
+            'noticeForm' => Http::query('form'),
         ]);
     }
 
@@ -77,9 +78,9 @@ final class ServicesController
         Guard::requireCsrf();
         try {
             Settings::updateProfile($user, (string) Http::post('firstName'), (string) Http::post('lastName'), (string) Http::post('phone'));
-            Http::redirect('/settings?notice=profile-saved');
+            Http::redirect('/settings?notice=profile-saved&form=profile');
         } catch (PaymentException $e) {
-            Http::redirect('/settings?error=' . rawurlencode($e->codeName));
+            Http::redirect('/settings?error=' . rawurlencode($e->codeName) . '&form=profile');
         }
     }
 
@@ -95,9 +96,9 @@ final class ServicesController
                 (string) Http::post('totpCode'),
                 time()
             );
-            Http::redirect('/settings?notice=passcode-changed');
+            Http::redirect('/settings?notice=passcode-changed&form=passcode');
         } catch (PaymentException $e) {
-            Http::redirect('/settings?error=' . rawurlencode($e->codeName));
+            Http::redirect('/settings?error=' . rawurlencode($e->codeName) . '&form=passcode');
         }
     }
 
@@ -107,9 +108,9 @@ final class ServicesController
         Guard::requireCsrf();
         try {
             $name = Settings::claimUsername((int) $user['id'], (string) Http::post('username'));
-            Http::redirect('/settings?notice=username-set&name=' . rawurlencode($name));
+            Http::redirect('/settings?notice=username-set&form=username&name=' . rawurlencode($name));
         } catch (PaymentException $e) {
-            Http::redirect('/settings?error=' . rawurlencode($e->codeName));
+            Http::redirect('/settings?error=' . rawurlencode($e->codeName) . '&form=username');
         }
     }
 
@@ -150,8 +151,8 @@ final class ServicesController
         if ($notice !== null) {
             return match ($notice) {
                 'card-limit' => ['text' => 'Your daily limit has been updated.', 'error' => false],
-                'profile-saved' => ['text' => 'Profile saved.', 'error' => false],
-                'passcode-changed' => ['text' => 'Your passcode was changed.', 'error' => false],
+                'profile-saved' => ['text' => 'Your profile has been updated.', 'error' => false],
+                'passcode-changed' => ['text' => 'Your passcode has been changed.', 'error' => false],
                 'username-set' => ['text' => 'Your Username / User ID is now ' . (Http::query('name') ?? '') . '. You can sign in with it or your email.', 'error' => false],
                 default => null,
             };

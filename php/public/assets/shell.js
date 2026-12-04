@@ -61,7 +61,8 @@
         var reveal = field.type === 'password';
         field.type = reveal ? 'text' : 'password';
         passwordToggle.textContent = reveal ? 'Hide' : 'Show';
-        passwordToggle.setAttribute('aria-label', (reveal ? 'Hide' : 'Show') + ' password');
+        var noun = passwordToggle.getAttribute('data-password-noun') || 'password';
+        passwordToggle.setAttribute('aria-label', (reveal ? 'Hide' : 'Show') + ' ' + noun);
       }
       return;
     }

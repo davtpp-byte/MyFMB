@@ -148,18 +148,12 @@
     {
       "path": "/mobile-deposit",
       "auth": "customer",
-      "title": "Mobile Deposit — FMB",
-      "limitations": [
-        "submitting this form does not deposit a check"
-      ]
+      "title": "Mobile Deposit — FMB"
     },
     {
       "path": "/linked-accounts",
       "auth": "customer",
-      "title": "Linked Accounts — FMB",
-      "limitations": [
-        "no real deposit is sent to your bank"
-      ]
+      "title": "Linked Accounts — FMB"
     },
     {
       "path": "/products",

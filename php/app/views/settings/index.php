@@ -1,64 +1,121 @@
 <?php
-/** @var array $profile @var array|null $notice @var string $csrf */
-?>
-<h1 class="text-2xl font-bold text-bank-navy">Settings</h1>
-<p class="mb-5 text-sm text-gray-700">Keep your contact details current, and change your passcode.</p>
+/**
+ * Original: src/app/(app)/settings/page.tsx and src/components/SettingsForms.tsx (ProfileForm, PasswordForm, UsernameForm).
+ *
+ * Each form posts to its own action. The result (error or success) is shown inside the form that was submitted,
+ * as in the original, using the `form` query parameter set by the controller.
+ *
+ * @var array $profile @var ?array $notice @var ?string $noticeForm @var string $csrf
+ */
+use Fmb\Icons;
+use Fmb\Ui;
 
-<?php if (!empty($notice)): ?>
-  <div role="<?= $notice['error'] ? 'alert' : 'status' ?>" class="mb-4 rounded border px-4 py-3 text-sm <?= $notice['error'] ? 'border-bank-red bg-red-50 text-bank-redDark' : 'border-teal-600 bg-teal-50 text-teal-900' ?>"><?= e($notice['text']) ?></div>
-<?php endif; ?>
+$noticeFor = static function (string $form, string $errorTitle) use ($notice, $noticeForm): string {
+    if ($notice === null || $noticeForm !== $form) {
+        return '';
+    }
+    return $notice['error']
+        ? '<div role="alert">' . Ui::alert('error', $errorTitle, e($notice['text'])) . '</div>'
+        : '<div role="status">' . Ui::alert('success', 'Success', e($notice['text'])) . '</div>';
+};
 
-<section aria-labelledby="profile-heading" class="mb-8">
-  <h2 id="profile-heading" class="mb-2 text-xl font-bold text-bank-navy">Profile</h2>
-  <form method="post" action="<?= e(url('/settings/profile')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:grid-cols-2" data-profile-form>
-    <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-    <label class="block text-sm font-semibold">First name
-      <input name="firstName" maxlength="100" value="<?= e($profile['first_name']) ?>" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-    </label>
-    <label class="block text-sm font-semibold">Last name
-      <input name="lastName" maxlength="100" value="<?= e($profile['last_name']) ?>" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-    </label>
-    <label class="block text-sm font-semibold">Phone (optional)
-      <input name="phone" inputmode="tel" maxlength="32" value="<?= e((string) $profile['phone']) ?>" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-    </label>
-    <p class="text-sm text-gray-600 sm:col-span-2">Email: <?= e($profile['email']) ?></p>
-    <div><button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Save profile</button></div>
-  </form>
-</section>
+$firstName = (string) ($profile['first_name'] ?? '');
+$lastName = (string) ($profile['last_name'] ?? '');
+$phone = (string) ($profile['phone'] ?? '');
+$email = (string) ($profile['email'] ?? '');
+$username = $profile['username'] ?? null;
+$mfaEnabled = (int) ($profile['mfa_enabled'] ?? 0) === 1;
 
-<section aria-labelledby="username-heading" class="mb-8">
-  <h2 id="username-heading" class="mb-2 text-xl font-bold text-bank-navy">Username / User ID</h2>
-  <?php if (!empty($profile['username'])): ?>
-    <p class="rounded bg-white p-4 text-sm shadow-panel">Your Username / User ID is <span class="font-mono font-semibold" data-username><?= e($profile['username']) ?></span>. You can sign in with it or your email.</p>
-  <?php else: ?>
-    <form method="post" action="<?= e(url('/settings/username')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-username-form>
-      <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-      <label class="block text-sm font-semibold">Choose a Username / User ID
-        <input name="username" required minlength="3" maxlength="32" autocomplete="off" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      </label>
-      <p class="text-xs text-gray-600">3–32 characters: letters, numbers, periods, underscores and hyphens. You can sign in with it or your email. You can set this once.</p>
-      <div><button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Save Username / User ID</button></div>
-    </form>
-  <?php endif; ?>
-</section>
+// ProfileForm
+$profileForm = '<form method="POST" action="' . e(url('/settings/profile')) . '" class="space-y-4" data-profile-form>'
+    . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+    . $noticeFor('profile', 'Error')
+    . '<div class="grid gap-4 sm:grid-cols-2">'
+    . Ui::input('firstName', 'First name', ['value' => $firstName, 'maxlength' => 100, 'required' => true])
+    . Ui::input('lastName', 'Last name', ['value' => $lastName, 'maxlength' => 100, 'required' => true])
+    . '</div>'
+    . Ui::input('phone', 'Phone (optional)', ['value' => $phone, 'placeholder' => '+1 (555) 000-0000', 'inputmode' => 'tel', 'maxlength' => 32])
+    . Ui::input('email', 'Email address', ['value' => $email, 'disabled' => true, 'hint' => 'Contact customer service to change your sign-in email.'])
+    . Ui::button('Save changes', 'navy', 'md')
+    . '</form>';
 
-<section aria-labelledby="passcode-heading" class="mb-8">
-  <h2 id="passcode-heading" class="mb-2 text-xl font-bold text-bank-navy">Change passcode</h2>
-  <?php if ((int) $profile['mfa_enabled'] !== 1): ?>
-    <p class="rounded bg-white p-4 text-sm shadow-panel">Set up Google Authenticator before you can change your passcode. Sign out and sign in again to enrol.</p>
-  <?php else: ?>
-    <form method="post" action="<?= e(url('/settings/passcode')) ?>" class="grid gap-3 rounded bg-white p-4 shadow-panel sm:max-w-md" data-passcode-form>
-      <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-      <label class="block text-sm font-semibold">Current passcode
-        <input type="password" name="currentPassword" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      </label>
-      <label class="block text-sm font-semibold">New passcode (at least 8 characters)
-        <input type="password" name="newPassword" required minlength="8" autocomplete="new-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      </label>
-      <label class="block text-sm font-semibold">Current code from Google Authenticator
-        <input name="totpCode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2">
-      </label>
-      <div><button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Change passcode</button></div>
-    </form>
-  <?php endif; ?>
-</section>
+// PasswordForm (passcode change, confirmed with the authenticator code)
+$passwordForm = '<form method="POST" action="' . e(url('/settings/passcode')) . '" class="space-y-4" data-passcode-form>'
+    . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+    . $noticeFor('passcode', 'Error')
+    . Ui::passwordInput('currentPassword', 'Current passcode', 'current password', ['autocomplete' => 'current-password', 'required' => true])
+    . Ui::passwordInput('newPassword', 'New passcode', 'new password', ['autocomplete' => 'new-password', 'placeholder' => 'At least 8 characters', 'required' => true])
+    . Ui::input('totpCode', 'Authenticator code', [
+        'inputmode' => 'numeric', 'autocomplete' => 'one-time-code', 'pattern' => '[0-9 ]{6,7}', 'maxlength' => 7,
+        'placeholder' => '6-digit code', 'hint' => "Enter the current code from Google Authenticator to confirm it's you.", 'required' => true,
+    ])
+    . Ui::button('Update passcode', 'navy', 'md')
+    . '</form>';
+
+// UsernameForm: read-only once set; a customer without one chooses it here (once).
+if (!empty($username)) {
+    $usernameBlock = '<div class="space-y-2">' . $noticeFor('username', 'Username / User ID')
+        . Ui::input('username_display', 'Username / User ID', [
+            'value' => (string) $username, 'readonly' => true, 'hint' => 'Your sign-in username. Email sign-in keeps working.',
+            'data-testid' => 'username-current',
+        ]) . '</div>';
+} else {
+    $usernameBlock = '<form method="POST" action="' . e(url('/settings/username')) . '" class="space-y-3" data-username-form data-testid="username-form">'
+        . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+        . '<p class="text-[11.5px] leading-relaxed text-gray-600">You do not have a Username / User ID yet. You can keep signing in with your email; choose a username to sign in with it as well. You can only set it once here.</p>'
+        . $noticeFor('username', 'Username / User ID')
+        . Ui::input('username', 'Choose a Username / User ID', [
+            'autocomplete' => 'username', 'autocapitalize' => 'none', 'autocorrect' => 'off', 'spellcheck' => 'false',
+            'minlength' => 3, 'maxlength' => 32, 'hint' => '3-32 characters: letters, numbers, periods, underscores, hyphens. Not case-sensitive; no @.', 'required' => true,
+        ])
+        . Ui::button('Save username', 'navy', 'md')
+        . '</form>';
+}
+
+// Two-step verification status (Badge: green Enabled / amber Not set up).
+$mfaText = $mfaEnabled
+    ? 'A six-digit code is required every time you sign in and whenever you change your passcode. Lost your phone? Contact customer service to have your authenticator reset.'
+    : 'You will be asked to set up Authenticator code the next time you sign in.';
+$mfaPanel = '<div class="flex items-start gap-3">' . Icons::svg('Smartphone', 'mt-0.5 h-4 w-4 shrink-0 text-bank-navy')
+    . '<div class="min-w-0 flex-1"><p class="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-gray-900">Two-step verification '
+    . ($mfaEnabled ? Ui::badge('green', 'Enabled') : Ui::badge('amber', 'Not set up'))
+    . '</p><p class="mt-1 text-[11px] leading-relaxed text-gray-600">' . e($mfaText) . '</p></div></div>';
+
+// Quick links (original QUICK_LINKS, same order and copy).
+$quickLinks = [
+    ['/statements', 'Statements & documents', 'View and print your monthly statements.', 'FileText'],
+    ['/cards', 'Card services', 'Freeze a card or change its daily limit.', 'CreditCard'],
+    ['/linked-accounts', 'Linked accounts', 'Manage external accounts used for transfers.', 'Landmark'],
+    ['/help', 'Help & support', 'Contact customer service or get security guidance.', 'LifeBuoy'],
+];
+$linksHtml = '';
+foreach ($quickLinks as [$href, $label, $body, $icon]) {
+    $linksHtml .= '<a href="' . e(url($href)) . '" class="flex items-start gap-3 px-5 py-3 hover:bg-gray-50">'
+        . Icons::svg($icon, 'mt-0.5 h-4 w-4 shrink-0 text-bank-navy')
+        . '<span><span class="block text-[12px] font-semibold text-gray-900">' . e($label) . '</span>'
+        . '<span class="mt-0.5 block text-[11px] text-gray-600">' . e($body) . '</span></span></a>';
+}
+
+$externalPanel = '<div class="flex items-start gap-3">' . Icons::svg('Landmark', 'mt-0.5 h-4 w-4 shrink-0 text-bank-navy')
+    . '<div><p class="text-[12px] font-semibold text-gray-900">Connect an external bank account</p>'
+    . '<p class="mt-1 text-[11px] text-gray-600">View connected accounts and manage transfer destinations.</p>'
+    . '<a href="' . e(url('/linked-accounts')) . '" class="mt-2 inline-block text-[11px] font-semibold text-bank-link underline underline-offset-2">Manage linked accounts &gt;</a>'
+    . '</div></div>';
+
+$securityBox = '<div class="border-l-4 border-bank-red bg-gray-50 p-4">'
+    . '<h3 class="flex items-center gap-2 text-[12.5px] font-bold text-bank-navy">' . Icons::svg('ShieldCheck', 'h-4 w-4 text-bank-red') . ' Security Center</h3>'
+    . '<p class="mt-1.5 text-[11.5px] leading-relaxed text-gray-600">We monitor accounts for suspicious activity. Visit Help &amp; Support for security guidance and help with your account.</p>'
+    . '<a href="' . e(url('/help')) . '" class="mt-2 inline-block text-[11px] font-semibold text-bank-link underline underline-offset-2">Help &amp; support &gt;</a>'
+    . '</div>';
+
+$left = Ui::panel('Profile information', $profileForm);
+$right = '<div class="space-y-5">'
+    . Ui::panel('Sign-in & passcode', '<div class="space-y-6">' . $usernameBlock . $passwordForm . '</div>')
+    . Ui::panel('Two-step verification', $mfaPanel)
+    . Ui::panel('Quick links', $linksHtml, '', 'divide-y divide-gray-100 p-0')
+    . Ui::panel('External accounts', $externalPanel)
+    . $securityBox
+    . '</div>';
+
+echo Ui::pageHeader('Customer Service & Settings', 'Manage your profile, sign-in credentials, and account preferences.')
+    . '<div class="grid gap-6 lg:grid-cols-2">' . $left . $right . '</div>';

@@ -200,10 +200,10 @@ These are intentional, documented differences. None is hidden.
 - **Backfill batching.** The port does not batch by 400 rows. One customer is about 1,784 events, measured at about
   133 ms and about 4 MB of PHP memory, and is written in one transaction, which is well inside the expected limits.
 - **Mobile deposit does not deposit a check.** The original form asks for front and back check images in the browser.
-  The port records only the amount and check number, labels the form Simulated, and says so on the page. Balances change
+  The port records only the amount and check number. The page carries no extra "Simulated" banner, because the original has none. Balances change
   only after an administrator approves the deposit.
 - **Linked accounts are manual entry only.** The original's Plaid linking is not ported. The PHP schema has no `linked_banks`
-  table, and the Plaid controls are hidden. The original enables Plaid only when `PLAID_CLIENT_ID`, `PLAID_SECRET`
+  table, and the Plaid controls are hidden. The original's withdrawal form is on the transfer page's Withdraw tab, so the port has no separate withdraw form on this page. The original enables Plaid only when `PLAID_CLIENT_ID`, `PLAID_SECRET`
   and `PLAID_ENV=sandbox` are set. This is an accepted scope reduction for a fresh installation. No Plaid parity is claimed.
 - **Telegram gating differs from the original.** The original runs mock mode only when `LOCAL_WORKFLOW_TEST_MODE=true`, the
   SQLite provider, and no `NETLIFY` variable. The PHP port does not copy those restrictions. It uses `TELEGRAM_MODE` (`off`,

@@ -57,6 +57,22 @@ final class Ui
         if (isset($o['min'])) {
             $attrs .= ' min="' . e((string) $o['min']) . '"';
         }
+        foreach (['autocapitalize', 'autocorrect', 'spellcheck', 'minlength'] as $attr) {
+            if (isset($o[$attr])) {
+                $attrs .= ' ' . $attr . '=\"' . e((string) $o[$attr]) . '\"';
+            }
+        }
+        foreach (['readonly', 'disabled'] as $flag) {
+            if (!empty($o[$flag])) {
+                $attrs .= ' ' . $flag;
+            }
+        }
+        if (isset($o['data-testid'])) {
+            $attrs .= ' data-testid=\"' . e((string) $o['data-testid']) . '\"';
+        }
+        if (isset($o['autocomplete'])) {
+            $attrs .= ' autocomplete="' . e((string) $o['autocomplete']) . '"';
+        }
         if (isset($o['max'])) {
             $attrs .= ' max="' . e((string) $o['max']) . '"';
         }
@@ -120,6 +136,43 @@ final class Ui
         ];
         $head = $title !== null && $title !== '' ? '<p class="mb-0.5 font-bold">' . e($title) . '</p>' : '';
         return '<div class="flex items-start gap-2.5 border-l-4 border-y border-r px-4 py-2.5 text-[13px] ' . $tones[$tone] . '"><div>' . $head . $bodyHtml . '</div></div>';
+    }
+
+    /**
+     * Mirrors PasswordInput (src/components/ui.tsx): the input with a Show / Hide toggle. php/public/assets/shell.js
+     * flips the type when the toggle is pressed; $toggleLabel names the field in the button's aria-label.
+     */
+    public static function passwordInput(string $name, string $label, string $toggleLabel, array $o = []): string
+    {
+        $id = self::idFor($label);
+        $attrs = '';
+        foreach (['autocomplete' => 'autocomplete', 'placeholder' => 'placeholder'] as $key => $attr) {
+            if (isset($o[$key])) {
+                $attrs .= ' ' . $attr . '="' . e((string) $o[$key]) . '"';
+            }
+        }
+        if (!empty($o['required'])) {
+            $attrs .= ' required';
+        }
+        return '<div class="w-full"><label for="' . e($id) . '" class="mb-1 block text-[12px] font-bold text-gray-700">' . e($label) . '</label>'
+            . '<div class="relative"><input id="' . e($id) . '" name="' . e($name) . '" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-controls="' . e($id) . '"' . $attrs
+            . ' class="h-10 w-full rounded border border-gray-400 bg-white px-3 pr-16 text-[16px] text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-bank-blue focus:ring-2 focus:ring-blue-100 sm:text-[14px]">'
+            . '<div class="absolute inset-y-0 right-1 flex items-center"><button type="button" data-password-toggle="' . e($id) . '" data-password-noun="' . e($toggleLabel) . '" aria-label="Show ' . e($toggleLabel) . '" aria-controls="' . e($id) . '"'
+            . ' data-testid="password-toggle-' . e($id) . '" class="h-8 rounded px-2 text-[12px] font-semibold text-bank-link underline underline-offset-2 hover:text-bank-blueDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bank-blue focus-visible:ring-offset-1">Show</button></div>'
+            . '</div></div>';
+    }
+
+    /** Mirrors Badge (src/components/ui.tsx). $tone: gray|green|amber|red|navy. $labelHtml is escaped by the caller. */
+    public static function badge(string $tone, string $label): string
+    {
+        $tones = [
+            'gray' => 'bg-gray-200 text-gray-700',
+            'green' => 'bg-emerald-100 text-emerald-800',
+            'amber' => 'bg-amber-100 text-amber-800',
+            'red' => 'bg-red-100 text-bank-red',
+            'navy' => 'bg-bank-sand text-bank-navy',
+        ];
+        return '<span class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ' . $tones[$tone] . '">' . e($label) . '</span>';
     }
 
     /** Mirrors ReviewSummary (src/components/MoneyForms.tsx). $bodyHtml holds ReviewLine rows. */

@@ -679,10 +679,10 @@ try {
   let externalId = null;
   let amounts = [];
 
-  await step('linked accounts are labelled simulated and show no Plaid controls', async () => {
+  await step('linked accounts shows no Plaid controls and no withdrawal form', async () => {
     await go('/linked-accounts');
-    expect(await page.$('[data-simulated-verification]'), 'simulated verification banner');
     expect(!/plaid/i.test(await bodyText()), 'no Plaid control or text may appear');
+    expect(!(await page.$('form[data-withdraw-form]')), 'withdrawals are made from the transfer page, as in the original');
   });
 
   await step('customer saves an external account and it waits for administrator review', async () => {
@@ -730,10 +730,11 @@ try {
   });
 
   await step('withdrawal to the verified account waits for approval and posts only after it', async () => {
-    await go('/linked-accounts');
-    expect(await page.$('form[data-withdraw-form]'), 'withdraw form shown once verified');
-    await page.type('form[data-withdraw-form] input[name=amount]', '33.33');
-    await submitAndWait('form[data-withdraw-form] button');
+    await go('/transfer?tab=withdraw');
+    await page.select('form select[name=externalAccountId]', await page.$eval('form select[name=externalAccountId] option:not([value=""])', (el) => el.value));
+    await page.type('form input[name=amount]', '33.33');
+    await submitAndWait('form button:not([name])');
+    await submitAndWait('form button[name=step][value=submit]');
     expect((await notice()) === 'Withdrawal submitted for approval. It posts only after an administrator approves it.', `withdraw, got "${await notice()}"`);
     page = adminPage;
     await go('/admin');
