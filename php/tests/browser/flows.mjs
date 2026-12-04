@@ -163,6 +163,17 @@ async function attachCheckImages(p) {
   fs.writeFileSync(file, CHECK_PNG);
   for (const input of await p.$$('input[data-check-input]')) await input.uploadFile(file);
 }
+// Enters a check, attaches both images, reviews on the page (client-side, no request) and submits.
+async function submitMobileDeposit(amount, chk) {
+  await go('/mobile-deposit');
+  await page.type('form[data-deposit-form] input[name=amount]', amount);
+  await page.type('form[data-deposit-form] input[name=checkNumber]', chk);
+  await attachCheckImages(page);
+  await assertFormValid(page, 'form[data-deposit-form]');
+  await page.click('form[data-deposit-form] button[name=step][value=review]');
+  await page.waitForSelector('button[name=step][value=submit]', { visible: true });
+  await submitAndWait('button[name=step][value=submit]');
+}
 async function go(p) {
   await page.goto(BASE + p, { waitUntil: 'load' });
   // Original review cards are closed disclosures; open them so their controls are clickable.
@@ -875,11 +886,8 @@ try {
   await step('three mobile deposits wait for review; the cron command queues their simulated notifications', async () => {
     page = includeCtx;
     for (const d of Object.values(deposits)) {
-      await go('/mobile-deposit');
-      await page.type('form[data-deposit-form] input[name=amount]', d.amount);
-      await page.type('form[data-deposit-form] input[name=checkNumber]', d.chk);
-      await submitAndWait('form[data-deposit-form] button');
-      expect((await bodyText()).includes('Your mobile deposit request is pending'), `deposit ${d.chk}, got "${await notice()}"`);
+      await submitMobileDeposit(d.amount, d.chk);
+      expect((await bodyText()).includes('Your mobile deposit request is pending'), `deposit ${d.chk}: pending notice not shown`);
     }
     const workerOut = runWorker();
     for (const d of Object.values(deposits)) {
