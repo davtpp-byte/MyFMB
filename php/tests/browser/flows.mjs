@@ -741,7 +741,8 @@ try {
     await go('/transfer?tab=withdraw');
     await page.select('form select[name=externalAccountId]', await page.$eval('form select[name=externalAccountId] option:not([value=""])', (el) => el.value));
     await page.type('form input[name=amount]', '33.33');
-    await submitAndWait('form button:not([name])');
+    // Scoped to the withdrawal form: the first form on the page is the header's sign-out form.
+    await submitAndWait('form:has(select[name=externalAccountId]) button:not([name])');
     await submitAndWait('form button[name=step][value=submit]');
     expect((await bodyText()).includes('Your external transfer request is pending.'), `withdraw, got "${await notice()}"`);
     page = adminPage;
