@@ -102,6 +102,16 @@ function writeSecret(name, data) {
   fs.writeFileSync(path.join(SECRET_DIR, name), data);
 }
 const sha16 = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
+/** Attaches a module grid to a result without making it part of the JSON output. */
+const hiddenGrid = (obj, grid) => Object.defineProperty(obj, '_dark', { value: grid ? grid.dark : null, enumerable: false });
+/** Number of QR modules that differ between two grids of the same size (a count only). */
+function moduleDiff(a, b) {
+  if (!a || !b) return null;
+  if (a.length !== b.length) return 'size differs';
+  let d = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d += 1;
+  return d;
+}
 
 /**
  * Compares the page with fresh GETs of the same URL, three times. Safe for the setup page: while a pending secret is
@@ -117,11 +127,12 @@ async function freshCompare(page, seq, domSrc, domShown) {
     const key = html.match(/data-testid="?totp-secret"?[^>]*>([^<]*)</);
     const src = img ? img[1].replace(/&amp;/g, '&') : '';
     const shown = key ? key[1].replace(/\s+/g, '') : '';
-    const sample = { i, htmlBytes: html.length, keyPresent: shown !== '', keyMatchesDom: shown !== '' && shown === domShown, imageMatchesDom: src !== '' && src === domSrc, srcSha: sha16(src), keySha: sha16(shown) };
+    const sample = { i, htmlBytes: html.length, keyPresent: shown !== '', keyMatchesDom: shown !== '' && shown === domShown, imageMatchesDom: src !== '' && src === domSrc, srcSha: sha16(src), srcLength: src.length, keySha: sha16(shown) };
     if (src) {
       const svgText = decodeDataUrl(src);
       writeSecret(`qr-${seq}-fresh${i}.svg`, svgText);
       const grid = svgMatrix(svgText);
+      hiddenGrid(sample, grid);
       if (grid) {
         const rgba = matrixRgba(grid);
         const jsqrText = await decodeWith('jsqr', rgba.data, rgba.width, rgba.height);
@@ -155,13 +166,12 @@ function recordSetupDocs(page) {
         const key = html.match(/data-testid="?totp-secret"?[^>]*>([^<]*)</);
         const src = img ? img[1].replace(/&amp;/g, '&') : '';
         const shown = key ? key[1].replace(/\s+/g, '') : '';
-        const out = { srcSha: sha16(src), keySha: sha16(shown), decodes: null };
-        if (src) {
-          const grid = svgMatrix(decodeDataUrl(src));
-          if (grid) {
-            const rgba = matrixRgba(grid);
-            out.decodes = { jsqr: (await decodeWith('jsqr', rgba.data, rgba.width, rgba.height)) !== null, zxing: (await decodeWith('zxing', rgba.data, rgba.width, rgba.height)) !== null };
-          }
+        const out = { srcSha: sha16(src), srcLength: src.length, keySha: sha16(shown), decodes: null };
+        const grid = src ? svgMatrix(decodeDataUrl(src)) : null;
+        hiddenGrid(out, grid);
+        if (grid) {
+          const rgba = matrixRgba(grid);
+          out.decodes = { jsqr: (await decodeWith('jsqr', rgba.data, rgba.width, rgba.height)) !== null, zxing: (await decodeWith('zxing', rgba.data, rgba.width, rgba.height)) !== null };
         }
         return out;
       })().catch((error) => ({ error: String(error.message ?? error).slice(0, 120) })));
@@ -243,7 +253,12 @@ async function qrParams(page, label = 'QR', opts = {}) {
   const structure = grid ? qrStructure(grid) : null;
   writeSecret(`qr-${seq}.svg`, svgText);
   for (const r of decoded) if (r.png) writeSecret(`qr-${seq}-${r.scale}x.png`, PNG.sync.write(r.png));
-  if (opts.fresh) readState.fresh = await freshCompare(page, seq, src, shown);
+  if (opts.fresh) {
+    readState.fresh = await freshCompare(page, seq, src, shown);
+    const reference = readState.fresh.samples.find((x) => x.grid?.jsqrDecodes)?._dark ?? null;
+    for (const d of readState.documents) d.moduleDiffFromFreshDecodable = moduleDiff(d._dark, reference);
+    if (reference) for (const d of readState.documents) d.lengthDiffFromFresh = d.srcLength - (readState.fresh.samples[0]?.srcLength ?? d.srcLength);
+  }
   if (winner) {
     const u = new URL(winner.jsqrText);
     if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
