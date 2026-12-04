@@ -23,15 +23,24 @@ final class AdminGuardsTest
         return $out;
     }
 
+    /**
+     * A signed-in actor must be enrolled in MFA: Guard::requireUser redirects anyone without it before the role and CSRF
+     * checks run, which would make a refusal test pass for the wrong reason. Each actor is therefore fully signed in.
+     */
     private static function admin(): int
     {
-        return Support::user('ADMIN');
+        return Support::user('ADMIN', 'APPROVED', true);
+    }
+
+    private static function customer(): int
+    {
+        return Support::user('CUSTOMER', 'APPROVED', true);
     }
 
     public function testCustomerCannotResetAnAuthenticator(): void
     {
         Support::reset();
-        $customer = Support::user('CUSTOMER', 'APPROVED', true);
+        $customer = self::customer();
         $target = Support::user('CUSTOMER', 'APPROVED', true);
         self::run(['actorId' => $customer, 'action' => 'resetAuthenticator', 'csrf' => 'use-session', 'post' => ['userId' => $target, 'confirm' => 'yes']]);
         Assert::same(1, (int) Db::one('SELECT mfa_enabled AS m FROM users WHERE id = ?', [$target])['m'], 'non-admin reset refused');
@@ -68,7 +77,7 @@ final class AdminGuardsTest
     public function testCustomerCannotEnrollACustomer(): void
     {
         Support::reset();
-        $customer = Support::user();
+        $customer = self::customer();
         self::run(['actorId' => $customer, 'action' => 'enrollCustomer', 'csrf' => 'use-session', 'post' => [
             'firstName' => 'Mallory', 'lastName' => 'Test', 'email' => 'mallory@example.test', 'username' => 'mallory',
             'phone' => '', 'password' => 'correct horse battery', 'historyChoice' => 'none',
@@ -102,7 +111,7 @@ final class AdminGuardsTest
         $owner = Support::user();
         $account = Support::account($owner, 5000);
         $txn = Support::pending($account, -1000, 'pay_owner_1', 'ACH');
-        $attacker = Support::user();
+        $attacker = self::customer();
         self::run(['actorId' => $attacker, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'owner entry kept');
     }
