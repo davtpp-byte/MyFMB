@@ -132,7 +132,8 @@ final class MoneyController
         }
         try {
             MobileDeposit::submit((int) $user['id'], $accountId, $amount, $checkNumber);
-            Http::redirect('/mobile-deposit?notice=deposit-submitted');
+            // Original mobileDepositAction: the deposit is pending and the customer lands on the dashboard toast.
+            Http::redirect('/dashboard?toast=mobile-deposit');
         } catch (PaymentException $e) {
             Http::redirect('/mobile-deposit?error=' . rawurlencode($e->codeName));
         }

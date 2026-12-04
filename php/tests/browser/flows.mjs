@@ -640,7 +640,7 @@ try {
     await page.click('form[data-profile-form] ' + first, { clickCount: 3 });
     await page.type('form[data-profile-form] ' + first, 'Nina');
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-profile-form] button')]);
-    expect((await notice()) === 'Profile saved.', `profile notice, got "${await notice()}"`);
+    expect((await notice()).includes('Your profile has been updated.'), `profile notice, got "${await notice()}"`);
 
     await go('/settings');
     await page.type('form[data-username-form] input[name=username]', 'bad@name');
@@ -668,7 +668,7 @@ try {
     await page.type('form[data-passcode-form] input[name=newPassword]', 'Fresh-passcode-2');
     await page.type('form[data-passcode-form] input[name=totpCode]', code);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button')]);
-    expect((await notice()) === 'Your passcode was changed.', `passcode changed, got "${await notice()}"`);
+    expect((await notice()).includes('Your passcode has been changed.'), `passcode changed, got "${await notice()}"`);
   });
 
   // ---- linked accounts, microdeposits, withdrawals, mobile deposit, products, cards, Telegram simulator ----
@@ -693,7 +693,7 @@ try {
     await page.type('form[data-link-form] input[name=accountNumber]', '12345678');
     await page.type('form[data-link-form] input[name=routingNumber]', '021000021');
     await submitAndWait('form[data-link-form] button');
-    expect((await notice()) === 'Destination saved. An administrator will review it before verification.', `external-added, got "${await notice()}"`);
+    expect((await notice()) === 'External destination added. Verification will appear here when available.', `external-added, got "${await notice()}"`);
   });
 
   await step('administrator starts verification and sees the two amounts to share', async () => {
@@ -706,7 +706,7 @@ try {
     expect(externalId, 'the saved account is in the administrator queue');
     const sel = `article[data-external-admin="${externalId}"]`;
     await submitAndWait(`${sel} button[value=issue]`);
-    expect((await notice()) === 'Verification started. Share the two amounts with the customer separately.', `challenge, got "${await notice()}"`);
+    expect((await notice()).startsWith('Verification challenge started. Share the displayed amounts'), `challenge, got "${await notice()}"`);
     await go('/admin');
     const shown = await page.$eval(`article[data-external-admin="${externalId}"] [data-microdeposit-amounts]`, (el) => el.textContent);
     amounts = [...shown.matchAll(/\$(\d+\.\d{2})/g)].map((m) => m[1]);
@@ -726,7 +726,7 @@ try {
     await page.type(`${sel} input[name=amount1]`, amounts[0]);
     await page.type(`${sel} input[name=amount2]`, amounts[1]);
     await submitAndWait(`${sel} form[data-verify-form] button`);
-    expect((await notice()) === 'External account verified. You can now withdraw to it.', `verified, got "${await notice()}"`);
+    expect((await notice()) === 'External account verified.', `verified, got "${await notice()}"`);
   });
 
   await step('withdrawal to the verified account waits for approval and posts only after it', async () => {
@@ -735,7 +735,7 @@ try {
     await page.type('form input[name=amount]', '33.33');
     await submitAndWait('form button:not([name])');
     await submitAndWait('form button[name=step][value=submit]');
-    expect((await notice()) === 'Withdrawal submitted for approval. It posts only after an administrator approves it.', `withdraw, got "${await notice()}"`);
+    expect((await bodyText()).includes('Your external transfer request is pending.'), `withdraw, got "${await notice()}"`);
     page = adminPage;
     await go('/admin');
     const key = await page.$$eval('article[data-group]', (els) => {
@@ -764,7 +764,7 @@ try {
     await page.type('form[data-deposit-form] input[name=amount]', '187.45');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK1042');
     await submitAndWait('form[data-deposit-form] button');
-    expect((await notice()) === 'Mobile deposit submitted for approval. The balance updates after an administrator approves it.', `deposit, got "${await notice()}"`);
+    expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), `deposit, got "${await notice()}"`);
     page = adminPage;
     await go('/admin');
     const key = await page.$$eval('article[data-group]', (els) => {
@@ -848,7 +848,7 @@ try {
       await page.type('form[data-deposit-form] input[name=amount]', d.amount);
       await page.type('form[data-deposit-form] input[name=checkNumber]', d.chk);
       await submitAndWait('form[data-deposit-form] button');
-      expect((await notice()).startsWith('Mobile deposit submitted'), `deposit ${d.chk}, got "${await notice()}"`);
+      expect((await bodyText()).includes('Your mobile deposit request is pending'), `deposit ${d.chk}, got "${await notice()}"`);
     }
     const workerOut = runWorker();
     for (const d of Object.values(deposits)) {

@@ -11,10 +11,10 @@ final class Notices
 {
     /** @var array<string,array{0:string,1:bool}> code => [text, isError] */
     private const TEXT = [
-        'external-added' => ['Destination saved. An administrator will review it before verification.', false],
-        'challenge-issued' => ['Verification started. Share the two amounts with the customer separately.', false],
+        'external-added' => ['External destination added. Verification will appear here when available.', false],
+        'challenge-issued' => ['Verification challenge started. Share the displayed amounts with the customer through a separate trusted channel.', false],
         'external-rejected' => ['Linked destination rejected.', false],
-        'external-verified' => ['External account verified. You can now withdraw to it.', false],
+        'external-verified' => ['External account verified.', false],
         'withdraw-submitted' => ['Withdrawal submitted for approval. It posts only after an administrator approves it.', false],
         'deposit-submitted' => ['Mobile deposit submitted for approval. The balance updates after an administrator approves it.', false],
         'product-submitted' => ['Application submitted. The product will appear on your accounts after it is approved.', false],
@@ -49,7 +49,7 @@ final class Notices
         'external-duplicate' => ['That external account is already saved.', true],
         'microdeposit-expired' => ['The verification amounts have expired. Ask an administrator for a new challenge.', true],
         'microdeposit-attempts' => ['Too many incorrect amounts. An administrator must start a new verification.', true],
-        'microdeposit-mismatch' => ['Those amounts didn\'t match. Check and try again. Five attempts are allowed in total.', true],
+        'microdeposit-mismatch' => ['Those amounts didn\'t match. Check and try again.', true],
         'microdeposit-format' => ['Enter both amounts in dollars and cents, from $0.01 to $0.99.', true],
         'withdraw-method' => ['Choose ACH or wire.', true],
         'destination' => ['Choose a verified external destination.', true],
