@@ -178,6 +178,12 @@ function reachedLocation(url, app) {
 }
 const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9$%]+/g, '');
 
+/**
+ * Opens a route and returns the notes about its network state. A route is ready when its document has loaded (the
+ * 'load' event), its required controls are present (checked by inspect), and the screenshot is taken then. Requests
+ * still open after that are recorded as notes, not failures: a server that never answers shows up as a missing
+ * control or text, and a request the page does not need (session touch, favicon, prefetch) must not decide readiness.
+ */
 async function openRoute(page, route, app, viewport) {
   await page.setViewport(VIEWPORTS[viewport]);
   // The MFA setup state exists only on the page the password step leaves open: revisiting it is not the same state
@@ -188,15 +194,20 @@ async function openRoute(page, route, app, viewport) {
     return;
   }
   const pending = trackPending(page);
+  const began = Date.now();
   await page.goto(targetFor(route, app), { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
-  try {
-    await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS });
-  } catch {
-    const waiting = [...pending.values()].slice(0, 6).map((v) => `${v.label} (waiting ${Math.round((Date.now() - v.since) / 1000)}s)`).join(' ; ') || 'nothing recorded';
-    throw new Error(`network did not settle within ${NET_IDLE_TIMEOUT_MS / 1000}s at ${page.url()} (page reached); still waiting for: ${waiting}`);
+  await page.waitForFunction(() => document.readyState === 'complete', { timeout: NAV_TIMEOUT_MS });
+  const idle = await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS }).then(() => true, () => false);
+  // Only requests started by this navigation count; entries left from earlier routes are reported as stale.
+  const open = [...pending.values()].filter((v) => v.since >= began);
+  const notes = [];
+  if (!idle) {
+    const waiting = open.slice(0, 6).map((v) => `${v.label} (open ${Math.round((Date.now() - v.since) / 1000)}s)`).join(' ; ') || 'none started by this navigation';
+    notes.push(`${app} ${viewport}: loaded at ${page.url()}; network still busy after ${NET_IDLE_TIMEOUT_MS / 1000}s: ${waiting}`);
   }
   await page.evaluate(() => document.fonts.ready);
   await new Promise((r) => setTimeout(r, 250));
+  return notes;
 }
 
 /** Requests started on this page and not yet finished, so a page that never settles names what it is waiting for. */
@@ -346,7 +357,7 @@ try {
     const route = spec.discover ? await discover(spec, sessions) : spec;
     for (const viewport of Object.keys(VIEWPORTS)) {
       const slug = `${route.path.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'home'}${route.path.includes('?') ? '' : ''}-${viewport}`;
-      const row = { route: route.path, auth: route.auth, title: route.title, viewport, slug, errors: [] };
+      const row = { route: route.path, auth: route.auth, title: route.title, viewport, slug, errors: [], notes: [] };
       results.push(row);
       const shots = {};
       const facts = {};
@@ -378,7 +389,7 @@ try {
           }
           await keepAlive(page);
           const began = Date.now();
-          await openRoute(page, appRouteSpec, app, viewport);
+          row.notes.push(...(await openRoute(page, appRouteSpec, app, viewport)));
           console.log(`[${clock()}]   ${app} ${route.path} ${viewport} loaded in ${Date.now() - began} ms`);
           const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
