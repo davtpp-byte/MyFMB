@@ -47,9 +47,23 @@ final class AdminSecurityTest
         return (int) Db::one('SELECT mfa_enabled AS m FROM users WHERE id = ?', [$userId])['m'];
     }
 
+    /**
+     * The customer-matches section only. The Customers view's picker lists every approved customer on the page, so a
+     * whole-page check would pass for the wrong reason.
+     */
     private static function search(int $actorId, string $query): string
     {
-        return self::run(['actorId' => $actorId, 'action' => 'queue', 'get' => ['view' => 'customers', 'q' => $query]]);
+        return self::matchesSection(self::run(['actorId' => $actorId, 'action' => 'queue', 'get' => ['view' => 'customers', 'q' => $query]]));
+    }
+
+    private static function matchesSection(string $html): string
+    {
+        $start = strpos($html, 'aria-label="Customer matches"');
+        if ($start === false) {
+            return '';
+        }
+        $end = strpos($html, '</section>', $start);
+        return substr($html, $start, $end === false ? strlen($html) - $start : $end - $start);
     }
 
     public function testSearchMatchesApprovedCustomersByNameEmailAndUsernameIgnoringCase(): void
@@ -109,7 +123,7 @@ final class AdminSecurityTest
         self::person('Zelda', 'Searchable', 'zelda.guard@example.test', 'zeldaguard');
         $customer = Support::user('CUSTOMER', 'APPROVED', true);
 
-        $out = self::search($customer, 'zelda');
+        $out = self::run(['actorId' => $customer, 'action' => 'queue', 'get' => ['view' => 'customers', 'q' => 'zelda']]);
         Assert::false(str_contains($out, 'zelda.guard@example.test'), 'a customer cannot search other customers');
         Assert::false(str_contains($out, 'Customers &amp; security'), 'a customer does not receive the admin page');
     }
@@ -139,6 +153,7 @@ final class AdminSecurityTest
         Db::run('UPDATE users SET access_locked = 0, lock_reason = NULL WHERE id = ?', [$admin]);
         self::run(['actorId' => $admin, 'action' => 'resetAuthenticator', 'csrf' => 'use-session', 'post' => ['userId' => $target, 'confirm' => 'yes']]);
         Assert::same(0, self::mfa($target), 'control: the unlocked administrator resets the authenticator');
+        Assert::true(str_contains(self::search($admin, 'zelda'), 'zelda.locked@example.test'), 'control: the unlocked administrator finds the customer');
     }
 
     public function testResetRefusesInvalidAndIneligibleTargetsWithoutChangingOthers(): void
