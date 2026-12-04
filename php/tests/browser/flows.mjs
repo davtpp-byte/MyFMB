@@ -150,6 +150,14 @@ async function notice() {
   }
   return page.$eval('[role=status], [role=alert]', (el) => el.textContent.trim());
 }
+// The original requires a front and back check image before review. The server never receives the images
+// (the file inputs have no name), so a one-pixel PNG is enough to satisfy the browser's required check.
+const CHECK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+async function attachCheckImages(p) {
+  const file = path.join(out, 'check-test.png');
+  fs.writeFileSync(file, CHECK_PNG);
+  for (const input of await p.$$('input[data-check-input]')) await input.uploadFile(file);
+}
 async function go(p) {
   await page.goto(BASE + p, { waitUntil: 'load' });
   // Original review cards are closed disclosures; open them so their controls are clickable.
@@ -765,7 +773,8 @@ try {
     expect(!(await page.$('[data-simulated-deposit]')), 'no migration-added simulated banner');
     await page.type('form[data-deposit-form] input[name=amount]', '5000.01');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK5001');
-    await submitAndWait('form[data-deposit-form] button');
+    await attachCheckImages(page);
+    await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
     expect((await notice()) === 'Enter an amount greater than $0 and up to $5,000.', `cap, got "${await notice()}"`);
   });
 
@@ -773,8 +782,10 @@ try {
     await go('/mobile-deposit');
     await page.type('form[data-deposit-form] input[name=amount]', '187.45');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK1042');
-    await submitAndWait('form[data-deposit-form] button');
-    expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), `deposit, got "${await notice()}"`);
+    await attachCheckImages(page);
+    await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
+    await submitAndWait('button[name=step][value=submit]');
+    expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), 'mobile deposit toast shown on the dashboard');
     page = adminPage;
     await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
