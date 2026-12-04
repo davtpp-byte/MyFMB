@@ -22,7 +22,8 @@ Db::setConnection(Db::open((string) getenv('FMB_TEST_DSN'), (string) getenv('FMB
 
 Session::start((int) $spec['actorId']);
 $session = Session::current();
-$post = (array) $spec['post'];
+// A real request carries strings only: Http::post() returns null for anything else, so the values are cast here.
+$post = array_map(static fn ($v): string => (string) $v, (array) $spec['post']);
 $post['_csrf'] = $spec['csrf'] === 'bogus' ? 'not-the-token' : $session['csrf_token'];
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_SERVER['REQUEST_URI'] = '/admin/' . $spec['action'];
