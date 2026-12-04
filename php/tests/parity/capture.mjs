@@ -79,10 +79,19 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
  * whose secret equals the displayed setup key. Returns the URI's parameters (the secret is returned for the code).
  */
 async function qrParams(page) {
-  const dataUrl = await page.$eval("img[alt='Authenticator setup QR code']", (img) => img.src);
-  if (!dataUrl.startsWith('data:image/png;base64,')) throw new Error('the QR image is not a PNG data URL');
-  const png = PNG.sync.read(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'));
-  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
+  const pixels = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
+    if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return { w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) };
+  });
+  const decoded = jsQR(Uint8ClampedArray.from(pixels.data), pixels.w, pixels.h);
   if (!decoded) throw new Error('the QR image does not decode');
   const u = new URL(decoded.data);
   if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
@@ -127,8 +136,15 @@ async function signIn(browser, base, creds, label) {
   await page.waitForSelector('[data-testid=totp-secret]', { timeout: 30000 });
   // The code comes from the secret the QR code encodes (qrParams checks it equals the displayed key). Sign-in reaching
   // the dashboard therefore proves that the QR code enrols the same key the account now uses.
-  const qr = await qrParams(page);
-  await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(qr.secret), Date.now() / 1000));
+  // A QR that fails its own check is reported on the MFA route; sign-in falls back to the displayed key so that one
+  // finding does not block every authenticated route.
+  let secret;
+  try {
+    secret = (await qrParams(page)).secret;
+  } catch {
+    secret = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
+  }
+  await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
   await submitFormOf(page, 'input[name=totpCode], input[name=code]');
   await page.waitForFunction(() => !/\/(login|mfa\/)/.test(location.pathname), { timeout: 45000 });
   const at = new URL(page.url()).pathname;
