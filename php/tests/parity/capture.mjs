@@ -80,26 +80,33 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
  */
 async function qrParams(page) {
   // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
-  const pixels = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
+  // It is drawn at several scales, each with a white border of about 5 modules: a vector image is re-rasterised at each
+  // size, and the border is the standard quiet zone for the decoder only (the rendered code has a 1-module zone).
+  // The first scale that decodes is used; a code that decodes at no scale is a failure.
+  const renders = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
     if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
-    // Drawn at 4x (a vector image is re-rasterised at that size, so module edges are not blurred at 220 px), then
-    // given a white border of about 5 modules. The rendered code has a 1-module quiet zone, which phones accept but
-    // jsQR does not reliably find; the padding is the standard quiet zone for the decoder only.
-    const scale = 4;
-    const iw = (img.naturalWidth || img.width) * scale, ih = (img.naturalHeight || img.height) * scale;
-    const pad = Math.round(iw * 0.12);
-    const w = iw + 2 * pad, h = ih + 2 * pad;
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, pad, pad, iw, ih);
-    return { w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) };
+    const out = [];
+    for (const scale of [4, 3, 6, 2]) {
+      const iw = (img.naturalWidth || img.width) * scale, ih = (img.naturalHeight || img.height) * scale;
+      const pad = Math.round(iw * 0.12);
+      const w = iw + 2 * pad, h = ih + 2 * pad;
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, pad, pad, iw, ih);
+      out.push({ scale, w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) });
+    }
+    return out;
   });
-  const decoded = jsQR(Uint8ClampedArray.from(pixels.data), pixels.w, pixels.h);
-  if (!decoded) throw new Error('the QR image does not decode');
+  let decoded = null;
+  for (const r of renders) {
+    decoded = jsQR(Uint8ClampedArray.from(r.data), r.w, r.h);
+    if (decoded) break;
+  }
+  if (!decoded) throw new Error(`the QR image does not decode at any of ${renders.map((r) => r.scale + 'x').join(', ')}`);
   const u = new URL(decoded.data);
   if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
   const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
