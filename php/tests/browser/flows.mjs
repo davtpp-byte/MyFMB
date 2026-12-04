@@ -744,7 +744,8 @@ try {
     // Scoped to the withdrawal form: the first form on the page is the header's sign-out form.
     await submitAndWait('form:has(select[name=externalAccountId]) button:not([name])');
     await submitAndWait('form button[name=step][value=submit]');
-    expect((await bodyText()).includes('Your external transfer request is pending.'), `withdraw, got "${await notice()}"`);
+    // The original Toast has no live-region role, so the check reads the page text.
+    expect((await bodyText()).includes('Your external transfer request is pending.'), 'withdraw toast shown on the dashboard');
     page = adminPage;
     await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
