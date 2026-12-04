@@ -27,7 +27,8 @@ $typeLabel = static fn (string $t): string => $t === 'SAVINGS' ? 'Savings' : 'Ch
 
 $noticeHtml = '';
 if (!empty($notice)) {
-    $noticeHtml = Ui::alert($notice['error'] ? 'error' : 'success', $notice['error'] ? 'Could not save destination' : null, e($notice['text']));
+    // Live region, as the original Alert in LinkedAccountsClient announces the result.
+    $noticeHtml = '<div role="' . ($notice['error'] ? 'alert' : 'status') . '">' . Ui::alert($notice['error'] ? 'error' : 'success', $notice['error'] ? 'Could not save destination' : null, e($notice['text'])) . '</div>';
 }
 
 // Add an external account (original ExternalDestinationForm).
