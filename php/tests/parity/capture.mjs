@@ -92,9 +92,13 @@ const ENROLMENTS = [];
 const QR_LOG = [];
 
 
+const qrReads = new WeakMap();
 async function qrParams(page, label = 'QR') {
   const src = await page.$eval(QR_SEL, (img) => img.src);
   const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
+  // Diagnostics only: a short hash of the displayed key (never the key), the page path, and how many QR reads this page has had.
+  const readOn = { path: new URL(page.url()).pathname, index: (qrReads.get(page) ?? 0) + 1, shownKey: crypto.createHash('sha256').update(shown).digest('hex').slice(0, 16) };
+  qrReads.set(page, readOn.index);
   const renders = await page.$eval(QR_SEL, async (img, scales) => {
     if (!img.complete) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
     // Some engines report no intrinsic size for an SVG; the drawn box is then the element's attribute size.
@@ -144,7 +148,7 @@ async function qrParams(page, label = 'QR') {
     if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
     const secret = u.searchParams.get('secret') ?? '';
     if (!secret || secret !== shown) throw new Error('the QR secret does not match the displayed setup key');
-    QR_LOG.push({ label, outcome: 'decoded', scale: winner.scale, fingerprint, grid: grid?.n ?? null, structure });
+    QR_LOG.push({ label, outcome: 'decoded', scale: winner.scale, fingerprint, grid: grid?.n ?? null, structure, ...readOn });
     return {
       label: decodeURIComponent(u.pathname.replace(/^\//, '')),
       issuer: u.searchParams.get('issuer'),
@@ -175,7 +179,7 @@ async function qrParams(page, label = 'QR') {
   }
   diag.fingerprint = fingerprint;
   diag.structure = structure;
-  QR_LOG.push({ label, outcome: 'not decoded', fingerprint, grid: grid?.n ?? null, structure });
+  QR_LOG.push({ label, outcome: 'not decoded', fingerprint, grid: grid?.n ?? null, structure, ...readOn });
   for (const r of decoded) {
     if (r.error) { diag.renders.push({ scale: r.scale, error: r.error }); continue; }
     const entry = { scale: r.scale, pixels: [r.png.width, r.png.height], jsqrDecodes: r.jsqrText !== null, zxingDecodes: r.zxingText !== null, decodersAgree: r.agreed };
@@ -199,7 +203,7 @@ async function qrParams(page, label = 'QR') {
   const per = diag.renders.map((r) => (r.error ? `${r.scale}x error` : `${r.scale}x ${r.decodersAgree ? 'decodes' : r.jsqrDecodes || r.zxingDecodes ? 'decoders disagree' : 'no decode'}${r.moduleMismatches !== undefined ? `, module mismatches ${r.moduleMismatches}/${r.modules}` : ''}`)).join('; ');
   const m = diag.matrix ? (diag.matrix.decodersAgree ? 'decodes in both engines' : 'does not decode in both engines') : 'not parsed';
   const st = structure ? `format ${structure.formatValid ? 'valid' : 'INVALID'}, copies ${structure.formatCopiesAgree ? 'agree' : 'differ'}, version info ${structure.versionInfoValid === 'not required' ? 'not required' : structure.versionInfoValid ? 'valid' : 'INVALID'}` : 'structure not read';
-  throw new Error(`the QR image does not decode (${per}); the SVG's own module grid ${m}; ${st}; svg ${fingerprint} (see qr-diagnostics-${tag}.json)`);
+  throw new Error(`the QR image does not decode (${per}); the SVG's own module grid ${m}; ${st}; svg ${fingerprint}; displayed key ${readOn.shownKey}, read ${readOn.index} on ${readOn.path} (see qr-diagnostics-${tag}.json)`);
 }
 
 // ---- sign-in (one context per role per app) ---------------------------------------------------------
@@ -365,6 +369,12 @@ async function readiness(page, route) {
     await new Promise((r) => setTimeout(r, 250));
   } while (Date.now() < deadline);
   return problems;
+}
+
+/** Controls that a viewport actually shows: a route may name a separate list for mobile (controlsMobile). */
+function forViewport(spec, viewport) {
+  if (!spec || viewport !== 'mobile' || !Array.isArray(spec.controlsMobile)) return spec;
+  return { ...spec, controls: spec.controlsMobile };
 }
 
 async function openRoute(page, route, app, viewport) {
@@ -553,7 +563,7 @@ try {
       for (const app of Object.keys(APPS)) {
         let page = null;
         let ctx = null;
-        const appRouteSpec = effectiveRoute(route, app);
+        const appRouteSpec = forViewport(effectiveRoute(route, app), viewport);
         if (!appRouteSpec) {
           row.errors.push(`${app}: no link matching ${route.discover.selector} on ${route.discover.from}`);
           continue;

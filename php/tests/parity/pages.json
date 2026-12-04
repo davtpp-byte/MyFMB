@@ -1,5 +1,5 @@
 {
-  "_comment": "Route contract for the visual-parity job. Every entry is checked on BOTH apps at desktop and mobile size. A failed check fails the job. title = exact document title from the original's metadata. controls = CSS selectors that must exist (a comma list means any one of them). requires = text that must appear, taken from the seeded fixture (php/tests/parity/fixture.json). forbidden = text that must not appear (generic error or fallback screens). auth = which signed-in context to use: none (a fresh signed-out context), customer, or admin. A path with a query (e.g. /transfer?tab=send) is requested and matched exactly. phpPath overrides the PHP path when the route differs (e.g. statements). contentAllow lists normalized text that may differ between the apps (documented exceptions only). activeTab = the exact label of the one button[aria-pressed=true] (the original's transfer tabs are client-side buttons; ?tab= only chooses the initial tab).",
+  "_comment": "Route contract for the visual-parity job. Every entry is checked on BOTH apps at desktop and mobile size. A failed check fails the job. title = exact document title from the original's metadata. controls = CSS selectors that must exist (a comma list means any one of them). controlsMobile = the controls shown at 390px, used instead of controls at mobile size. requires = text that must appear, taken from the seeded fixture (php/tests/parity/fixture.json). forbidden = text that must not appear (generic error or fallback screens). auth = which signed-in context to use: none (a fresh signed-out context), customer, or admin. A path with a query (e.g. /transfer?tab=send) is requested and matched exactly. phpPath overrides the PHP path when the route differs (e.g. statements). contentAllow lists normalized text that may differ between the apps (documented exceptions only). activeTab = the exact label of the one button[aria-pressed=true] (the original's transfer tabs are client-side buttons; ?tab= only chooses the initial tab).",
   "forbidden": [
     "Something went wrong",
     "Page not found",
@@ -49,6 +49,11 @@
         "$1,778.50",
         "$5,218.70",
         "$7,061.20"
+      ],
+      "controlsMobile": [
+        "a[href$='/products']",
+        "a[href*='/accounts/']",
+        "form[action$='/transactions'] input[name=q]"
       ]
     },
     {
@@ -226,8 +231,13 @@
       ],
       "_exception": "The setup key and the QR code are generated per enrollment (random, and different in each app), so their pixels and text cannot match. Both must be present (controls); their value is not compared (skip, mask).",
       "qrCheck": true,
-      "skip": ["[data-testid=totp-secret]"],
-      "mask": ["[data-testid=totp-secret]", "img[alt='Authenticator setup QR code']"]
+      "skip": [
+        "[data-testid=totp-secret]"
+      ],
+      "mask": [
+        "[data-testid=totp-secret]",
+        "img[alt='Authenticator setup QR code']"
+      ]
     },
     {
       "path": "/mfa/verify",
