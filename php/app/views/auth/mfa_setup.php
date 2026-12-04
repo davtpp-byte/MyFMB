@@ -3,8 +3,7 @@
  * Original: src/components/MfaForms.tsx (TotpSetupForm), rendered by src/app/(auth)/mfa/setup/page.tsx.
  * Variables: $secret (the pending setup key), $error (string|null), $csrf, $email (masked-free account email).
  *
- * Not yet ported: the QR image. The original renders a QR code of the provisioning URI on the server (qrcode package).
- * This PHP build has no QR encoder, so the QR panel is omitted; the manual setup key below is the same secret.
+ * The QR image is generated on this server (Fmb\Qr, php-qrcode) from the provisioning URI, as the original does.
  */
 $emailText = isset($email) ? (string) $email : '';
 ?>
@@ -20,6 +19,7 @@ $emailText = isset($email) ? (string) $email : '';
       <li>Enter the current six-digit code from the app to finish setup.</li>
     </ol>
     <div class="flex flex-col items-center gap-3 border border-gray-200 bg-gray-50 p-4">
+      <img src="<?= e($qrDataUrl) ?>" alt="Authenticator setup QR code" width="220" height="220" class="h-[220px] w-[220px] border border-gray-300 bg-white p-2">
       <div class="w-full text-center">
         <p class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Manual setup key</p>
         <code data-testid="totp-secret" class="mt-1 inline-block select-all break-all rounded border border-gray-300 bg-white px-3 py-2 font-mono text-[13px] font-bold tracking-[0.16em] text-bank-navy"><?= e($secret) ?></code>
@@ -31,9 +31,9 @@ $emailText = isset($email) ? (string) $email : '';
     <form method="post" action="<?= e(url('/mfa/setup')) ?>" class="space-y-4">
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
       <div class="w-full">
-        <label for="mfa-setup-code" class="mb-1 block text-[12px] font-bold text-gray-700">Six-digit authenticator code</label>
+        <label for="six-digit-authenticator-code" class="mb-1 block text-[12px] font-bold text-gray-700">Six-digit authenticator code</label>
         <div class="relative">
-          <input id="mfa-setup-code" name="code" type="text" value="" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="123456" autocomplete="one-time-code" required
+          <input id="six-digit-authenticator-code" name="code" type="text" value="" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="123456" autocomplete="one-time-code" required
                  class="h-10 w-full rounded border bg-white px-3 text-[16px] text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 sm:text-[14px] border-gray-400 focus:border-bank-blue focus:ring-blue-100">
         </div>
       </div>

@@ -11,7 +11,7 @@ final class Http
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: DENY');
         header('Referrer-Policy: strict-origin-when-cross-origin');
-        header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'");
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
         header('Cache-Control: no-store, private');
         if (Env::bool('FMB_COOKIE_SECURE', true)) {

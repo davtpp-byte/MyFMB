@@ -50,6 +50,7 @@ final class AuthController
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
+            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret)),
         ], 200);
     }
 
@@ -72,6 +73,7 @@ final class AuthController
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
+            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret)),
         ], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
     }
 

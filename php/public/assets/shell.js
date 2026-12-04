@@ -232,3 +232,149 @@
     });
     root.querySelector('[data-idle-signout]').addEventListener('click', expire);
   })();
+
+// Mobile deposit (original: src/components/MobileDepositForm.tsx). Check images are chosen and previewed in the
+// browser only; Review and Edit switch the form in place, keeping every value and preview. Submitting posts the
+// amount, check number, account and the two "selected" flags, as the original does. No image is uploaded.
+(function () {
+  var form = document.querySelector('[data-deposit-form]');
+  var edit = form ? form.querySelector('[data-deposit-edit]') : null;
+  if (!form || !edit) return;
+  var review = form.querySelector('[data-deposit-review]');
+  var errorBox = form.querySelector('[data-deposit-error]');
+  var errorText = form.querySelector('[data-deposit-error-text]');
+  var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+  var urls = { front: null, back: null };
+  var reviewing = false;
+
+  // Money helpers mirror src/lib/money.ts (formatCents, parseCents).
+  function parseCents(input) {
+    var text = String(input == null ? '' : input).replace(/[$,\s]/g, '');
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+    var value = Math.round(Number(text) * 100);
+    return isFinite(value) ? value : null;
+  }
+  function formatCents(cents) {
+    var value = (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return cents < 0 ? '-$' + value : '$' + value;
+  }
+
+  function setError(message) {
+    if (!errorBox) return;
+    errorBox.hidden = !message;
+    if (errorText) errorText.textContent = message || '';
+  }
+
+  function field(side) {
+    return form.querySelector('[data-check-field="' + side + '"]');
+  }
+
+  function showImage(side, file) {
+    var label = field(side);
+    if (!label) return;
+    if (urls[side]) URL.revokeObjectURL(urls[side]);
+    urls[side] = URL.createObjectURL(file);
+    label.querySelector('[data-check-empty]').hidden = true;
+    var preview = label.querySelector('[data-check-preview]');
+    preview.hidden = false;
+    var img = preview.querySelector('[data-check-img]');
+    img.src = urls[side];
+    img.alt = 'Selected image: ' + (side === 'front' ? 'Front of check' : 'Back of check');
+    preview.querySelector('[data-check-name]').textContent = file.name;
+    label.querySelector('[data-check-icon="camera"]').hidden = true;
+    label.querySelector('[data-check-icon="file"]').hidden = false;
+  }
+
+  function clearImage(side) {
+    var label = field(side);
+    if (urls[side]) URL.revokeObjectURL(urls[side]);
+    urls[side] = null;
+    if (!label) return;
+    label.querySelector('[data-check-empty]').hidden = false;
+    var preview = label.querySelector('[data-check-preview]');
+    preview.hidden = true;
+    preview.querySelector('[data-check-img]').removeAttribute('src');
+    preview.querySelector('[data-check-name]').textContent = '';
+    label.querySelector('[data-check-icon="camera"]').hidden = false;
+    label.querySelector('[data-check-icon="file"]').hidden = true;
+  }
+
+  // Original selectImage: wrong type or size clears that side with an error. The file input is reset too.
+  function selectImage(side, input) {
+    setError('');
+    var file = input.files && input.files[0];
+    if (!file) { clearImage(side); return; }
+    if (file.type.indexOf('image/') !== 0) {
+      input.value = '';
+      clearImage(side);
+      setError('Choose an image file for each side of the check.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      input.value = '';
+      clearImage(side);
+      setError('Each image must be smaller than 10 MB.');
+      return;
+    }
+    showImage(side, file);
+  }
+
+  form.querySelectorAll('[data-check-input]').forEach(function (input) {
+    input.addEventListener('change', function () { selectImage(input.getAttribute('data-check-input'), input); });
+  });
+
+  function setEditEnabled(enabled) {
+    edit.querySelectorAll('input, select, button').forEach(function (control) { control.disabled = !enabled; });
+    form.querySelectorAll('[data-review-hidden]').forEach(function (control) { control.disabled = enabled; });
+  }
+
+  function enterReview() {
+    var account = form.querySelector('[data-deposit-account]');
+    var amountInput = form.querySelector('input[name="amount"]');
+    var numberInput = form.querySelector('input[name="checkNumber"]');
+    var cents = parseCents(amountInput.value);
+    var name = account.selectedOptions[0] ? account.selectedOptions[0].getAttribute('data-name') : '';
+    review.querySelector('[data-review="account"]').textContent = name || 'Account';
+    review.querySelector('[data-review="amount"]').textContent = formatCents(cents === null ? 0 : cents);
+    review.querySelector('[data-review="number"]').textContent = numberInput.value;
+    form.querySelector('[data-review-hidden="accountId"]').value = account.value;
+    form.querySelector('[data-review-hidden="amount"]').value = amountInput.value;
+    form.querySelector('[data-review-hidden="checkNumber"]').value = numberInput.value;
+    form.querySelector('[data-review-hidden="frontSelected"]').value = urls.front ? 'yes' : '';
+    form.querySelector('[data-review-hidden="backSelected"]').value = urls.back ? 'yes' : '';
+    setEditEnabled(false);
+    edit.hidden = true;
+    review.hidden = false;
+    reviewing = true;
+  }
+
+  function exitReview() {
+    setEditEnabled(true);
+    review.hidden = true;
+    edit.hidden = false;
+    reviewing = false;
+  }
+
+  form.addEventListener('submit', function (event) {
+    var submitter = event.submitter;
+    var step = submitter && submitter.name === 'step' ? submitter.value : '';
+    if (step === 'review') {
+      event.preventDefault();
+      setError('');
+      if (!form.reportValidity()) return;
+      if (!urls.front || !urls.back) {
+        setError('Add images of both the front and back of the check.');
+        return;
+      }
+      enterReview();
+      return;
+    }
+    if (step === 'edit') {
+      event.preventDefault();
+      setError('');
+      exitReview();
+      return;
+    }
+    if (!reviewing) event.preventDefault();
+  });
+})();

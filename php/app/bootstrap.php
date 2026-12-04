@@ -18,6 +18,20 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+// Vendored, pinned third-party libraries (no Composer on the host). Each prefix maps to one source tree.
+// php-qrcode 6.0.1 (Apache-2.0 / MIT) and php-settings-container 3.3.0 (MIT). See php/app/lib/chillerlan/.
+spl_autoload_register(static function (string $class): void {
+    foreach (['chillerlan\\QRCode\\' => 'php-qrcode', 'chillerlan\\Settings\\' => 'php-settings-container'] as $prefix => $dir) {
+        if (str_starts_with($class, $prefix)) {
+            $file = __DIR__ . '/lib/chillerlan/' . $dir . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            if (is_file($file)) {
+                require $file;
+            }
+            return;
+        }
+    }
+});
+
 date_default_timezone_set('UTC');
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');

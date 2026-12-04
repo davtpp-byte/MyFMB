@@ -57,6 +57,12 @@ final class Ui
         if (isset($o['min'])) {
             $attrs .= ' min="' . e((string) $o['min']) . '"';
         }
+        if (isset($o['max'])) {
+            $attrs .= ' max="' . e((string) $o['max']) . '"';
+        }
+        if (isset($o['pattern'])) {
+            $attrs .= ' pattern="' . e((string) $o['pattern']) . '"';
+        }
         if (!empty($o['required'])) {
             $attrs .= ' required';
         }
