@@ -198,7 +198,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 
 <?php if ($showPayments): ?>
-<h2 id="payments" class="mb-1 text-xl font-bold text-bank-navy">Payment approvals</h2>
+<h2 id="payments" class="mb-1 text-xl font-bold text-bank-navy">Transactions needing review</h2>
 <p class="mb-4 text-sm text-gray-700">
   <?php if ($isRealLife): ?>
     <strong>Real-life mode:</strong> approved customer payments are scheduled for the posting day you choose. Balances do not change until that day.
@@ -284,7 +284,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 <?php if ($showEnrollments): ?>
 <section id="enrollments" aria-labelledby="enrollments-heading" class="mt-10">
-  <h2 id="enrollments-heading" class="mb-1 text-xl font-bold text-bank-navy">Enrollments awaiting review</h2>
+  <h2 id="enrollments-heading" class="mb-1 text-xl font-bold text-bank-navy">Enrollment applications · <?= count($enrollments ?? []) ?></h2>
   <p class="mb-4 text-sm text-gray-700">Approving an enrollment requires a history choice. <strong>Include standard history</strong> adds fictional 2023–2026 activity to the customer's accounts so they have something to look at. <strong>No history</strong> leaves the accounts empty. Rejecting marks any pending activity as declined.</p>
   <?php if (($enrollments ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">No enrollments are waiting.</p>
@@ -313,7 +313,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 <?php if ($showExternal): ?>
 <section id="linked" aria-labelledby="linked-heading" class="mt-10">
-  <h2 id="linked-heading" class="mb-1 text-xl font-bold text-bank-navy">Linked accounts awaiting verification</h2>
+  <h2 id="linked-heading" class="mb-1 text-xl font-bold text-bank-navy">External-account review and verification</h2>
   <p class="mb-4 text-sm text-gray-700">Start verification to create two simulated microdeposit amounts for the customer. While verification is in progress, the two amounts are shown here so you can share them with the customer. They are never written to the audit log or Telegram, and the challenge expires after 7 days. Five incorrect attempts lock the challenge.</p>
   <?php if (($externals ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">No linked accounts are waiting.</p>
@@ -341,7 +341,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 <?php if ($showProducts): ?>
 <section id="products" aria-labelledby="products-heading" class="mt-10">
-  <h2 id="products-heading" class="mb-1 text-xl font-bold text-bank-navy">Product applications awaiting review</h2>
+  <h2 id="products-heading" class="mb-1 text-xl font-bold text-bank-navy">Account and card applications · <?= count($productApps ?? []) ?></h2>
   <p class="mb-4 text-sm text-gray-700">Approving creates the account (and, for card products, the card) on the customer's accounts. Choose whether to add the standard generated history first; the history is simulated and labelled as such.</p>
   <?php if (($productApps ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">No product applications are waiting.</p>
@@ -376,7 +376,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 <?php if ($view === 'bulk'): ?>
 <section id="credit" aria-labelledby="credit-heading" class="mt-10">
-  <h2 id="credit-heading" class="mb-1 text-xl font-bold text-bank-navy">Record a payment to a customer</h2>
+  <h2 id="credit-heading" class="mb-1 text-xl font-bold text-bank-navy">Send a payment to customer(s)</h2>
   <p class="mb-4 text-sm text-gray-700">Record a confirmed incoming payment. It is added to the approval queue above and posts only after an administrator approves it. Bulk credits add the same amount to every approved customer's checking account.</p>
   <?php if (($creditAccounts ?? []) === []): ?>
     <p class="rounded bg-white p-4 text-sm shadow-panel">There are no active customer accounts to credit.</p>

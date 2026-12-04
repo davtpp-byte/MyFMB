@@ -235,8 +235,8 @@ try {
 
   await step('approvals page lists enrollments and customers', async () => {
     await go('/admin?view=approvals');
-    await expectText('Enrollments awaiting review');
-    await expectText('Customers and history');
+    await expectText('Enrollment applications');
+    await expectText('Approvals');
     expect(await page.$(`article[data-enrollment="${ids.include}"]`), 'include enrollment listed');
     await page.screenshot({ path: path.join(out, 'admin-approvals.png'), fullPage: true });
   });
@@ -246,7 +246,7 @@ try {
     await page.waitForNavigation({ waitUntil: 'load' });
     expect((await notice()).includes('Choose whether to include standard history'), 'refusal notice');
     await go('/admin?view=approvals');
-    await expectText('Enrollments awaiting review');
+    await expectText('Enrollment applications');
   });
 
   await step('approve with "Include standard history" creates fictional history', async () => {
