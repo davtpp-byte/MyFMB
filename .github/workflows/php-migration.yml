@@ -27,6 +27,8 @@ jobs:
       - name: Lint every PHP file
         run: |
           find php -name '*.php' -print0 | xargs -0 -n1 php -l | grep -v 'No syntax errors' && exit 1 || true
+      - name: Static import check (unresolved class references fail the build)
+        run: python3 php/tests/static-imports.py
       - name: Unit tests (golden parity tests must run and pass)
         run: bash php/tests/require-tests.sh
 

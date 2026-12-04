@@ -7,6 +7,7 @@ use Fmb\Auth;
 use Fmb\Db;
 use Fmb\Guard;
 use Fmb\Http;
+use Fmb\Qr;
 use Fmb\Session;
 use Fmb\Totp;
 use Fmb\View;
