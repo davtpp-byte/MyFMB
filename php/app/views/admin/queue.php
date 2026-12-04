@@ -17,6 +17,7 @@ $sections = [
     ['id' => 'approvals', 'label' => 'Approvals'],
     ['id' => 'customers', 'label' => 'Customers'],
     ['id' => 'scheduled', 'label' => 'Scheduled payments'],
+    ['id' => 'enroll', 'label' => 'Enroll customer'],
     ['id' => 'bulk', 'label' => 'Bulk payments'],
     ['id' => 'telegram', 'label' => 'Telegram & worker'],
 ];
@@ -99,6 +100,13 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
     <p class="mt-0.5 text-[11.5px] text-gray-500">Lock access, pause generated history and reset authenticators.</p>
   </div>
   <section aria-label="Customer selection" class="relative rounded border border-gray-300 bg-white p-4 shadow-panel">
+    <form method="get" action="<?= e(url('/admin')) ?>" class="mb-4 flex flex-wrap items-end gap-2">
+      <input type="hidden" name="view" value="customers">
+      <label class="min-w-[220px] flex-1 text-sm font-bold text-bank-navy">Search customers
+        <input type="search" name="q" value="<?= e($searchQuery) ?>" maxlength="120" placeholder="Name, email or username" class="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-sm font-normal">
+      </label>
+      <button class="rounded bg-bank-blue px-4 py-2 text-sm font-semibold text-white hover:bg-bank-blueDark">Search</button>
+    </form>
     <form method="get" action="<?= e(url('/admin')) ?>">
       <input type="hidden" name="view" value="customers">
       <label for="customer-search" class="block text-sm font-bold text-bank-navy">Find a customer</label>
@@ -118,6 +126,20 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
     </form>
   </section>
 
+  <?php if ($searchQuery !== ''): ?>
+    <section aria-label="Customer matches" class="mt-3 rounded border border-gray-300 bg-white shadow-panel">
+      <?php if ($customerMatches === []): ?>
+        <p class="px-4 py-4 text-sm text-gray-500">No approved customers match "<?= e($searchQuery) ?>".</p>
+      <?php else: ?>
+        <ul class="divide-y divide-gray-200">
+          <?php foreach (array_slice($customerMatches, 0, 30) as $cm): ?>
+            <li><a href="<?= e(url('/admin?view=customers&customer=' . (int) $cm['id'])) ?>" class="block px-4 py-3 text-sm hover:bg-bank-sand"><strong><?= e($cm['first_name'] . ' ' . $cm['last_name']) ?></strong> · <?= e($cm['email']) ?><?php if (!empty($cm['username'])): ?> · <?= e($cm['username']) ?><?php endif; ?></a></li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if (count($customerMatches) > 30): ?><p class="px-4 py-2 text-xs text-gray-500">Showing the first 30 matches. Refine the search to narrow the list.</p><?php endif; ?>
+      <?php endif; ?>
+    </section>
+  <?php endif; ?>
   <?php if ($customerId > 0 && $selectedAccounts !== []): ?>
     <?php
       $accountCards = '';
@@ -165,6 +187,84 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
     }
   ?>
   <?= \Fmb\Ui::panel('Customer access & generated history' . ($customerId > 0 ? ' · ' . count($selectedCustomers) : ''), $accessBody, '', 'p-0') ?>
+
+  <div class="mt-6 border-b border-gray-300 pb-2 pt-3">
+    <h2 class="text-[18px] font-bold text-bank-navy">Authenticator management · <?= count($authenticatorUsers) ?></h2>
+  </div>
+  <div class="rounded border border-gray-300 bg-white shadow-panel">
+    <?php if ($authenticatorUsers === []): ?>
+      <div class="px-5 py-6 text-center text-[11px] text-gray-500">No enrolled authenticators need management.</div>
+    <?php else: ?>
+      <?php foreach ($authenticatorUsers as $au): ?>
+        <article class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-5">
+          <div>
+            <p class="text-[12px] font-bold text-gray-900"><?= e($au['first_name'] . ' ' . $au['last_name']) ?> · <?= e($au['email']) ?></p>
+            <p class="mt-0.5 text-[10px] text-gray-500"><?= $au['role'] === 'ADMIN' ? 'Administrator' : 'Customer' ?> · one authenticator enrolled</p>
+          </div>
+          <form method="post" action="<?= e(url('/admin/authenticator/reset')) ?>" class="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+            <input type="hidden" name="userId" value="<?= (int) $au['id'] ?>">
+            <label class="flex items-center gap-1.5 text-[9.5px] text-gray-600">
+              <input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> Reset after verifying request
+            </label>
+            <button class="h-8 rounded border border-gray-400 bg-white px-3 text-[12px] font-semibold text-bank-navy hover:bg-gray-50">Reset authenticator</button>
+          </form>
+        </article>
+      <?php endforeach; ?>
+    <?php endif; ?>
+    <div class="border-t border-gray-200 bg-gray-50 px-4 py-2.5 text-[10px] leading-relaxed text-gray-600">There is no email or SMS recovery code. After a reset, the user must enroll a new authenticator at next sign-in.</div>
+  </div>
+
+  <?php if ($customerId > 0): ?>
+    <div class="mt-6 border-b border-gray-300 pb-2 pt-3">
+      <h2 class="text-[18px] font-bold text-bank-navy">Account activity</h2>
+      <p class="mt-0.5 text-[11.5px] text-gray-500">Review and remove entries from a customer account.</p>
+    </div>
+    <div class="rounded border border-gray-300 bg-white shadow-panel">
+      <div class="border-b border-gray-100 px-4 py-3 sm:px-5">
+        <p class="text-[11px] leading-relaxed text-gray-600">Remove a posted or pending entry from any customer account. Posted balances are rebuilt from what remains. Linked internal transfers and Quick Pay pairs are removed together.</p>
+        <form method="get" action="<?= e(url('/admin')) ?>" class="mt-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="view" value="customers">
+          <input type="hidden" name="customer" value="<?= (int) $customerId ?>">
+          <label class="min-w-[260px] flex-1 text-xs font-bold text-bank-navy">Customer account
+            <select name="account" required class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal">
+              <option value="" disabled <?= $selectedAccountId > 0 ? '' : 'selected' ?>>Select an account</option>
+              <?php foreach ($selectedAccounts as $sa): ?>
+                <option value="<?= (int) $sa['id'] ?>" <?= (int) $sa['id'] === $selectedAccountId ? 'selected' : '' ?>><?= e($sa['name']) ?> · <?= e(\Fmb\Overview::accountTypeLabel((string) $sa['type'])) ?> · <?= e(substr((string) $sa['account_number'], -4)) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <button class="rounded bg-bank-navy px-4 py-2 text-sm font-semibold text-white hover:bg-bank-navyDark">View activity</button>
+        </form>
+      </div>
+      <?php if ($selectedAccountId <= 0): ?>
+        <p class="px-5 py-6 text-center text-[11px] text-gray-500">Choose an account to review and delete activity.</p>
+      <?php elseif ($activityRows === []): ?>
+        <p class="px-5 py-6 text-center text-[11px] text-gray-500">No activity on this account.</p>
+      <?php else: ?>
+        <?php foreach ($activityRows as $row): ?>
+          <article class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
+            <div class="min-w-0">
+              <p class="text-[12px] font-semibold text-gray-900"><?= e(\Fmb\Ledger::description($row['description'])) ?></p>
+              <p class="mt-0.5 text-[10.5px] text-gray-500">
+                <?= e(\Fmb\Ledger::dateTime((string) $row['created_at'])) ?> · <?= e(str_replace('_', ' ', (string) $row['status'])) ?> · <?= e(\Fmb\Money::format((int) $row['amount'], true)) ?>
+                <?php if (!empty($row['counterparty'])): ?> · <?= e((string) \Fmb\Ledger::counterparty($row['counterparty'])) ?><?php endif; ?>
+              </p>
+            </div>
+            <form method="post" action="<?= e(url('/admin/activity/delete')) ?>" class="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+              <input type="hidden" name="transactionId" value="<?= (int) $row['id'] ?>">
+              <input type="hidden" name="accountId" value="<?= (int) $selectedAccountId ?>">
+              <label class="flex items-center gap-1.5 text-[9.5px] text-gray-600">
+                <input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> Delete this entry
+              </label>
+              <button class="h-8 rounded border border-gray-400 bg-white px-3 text-[12px] font-semibold text-bank-navy hover:bg-gray-50">Delete</button>
+            </form>
+          </article>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
 <?php endif; ?>
 
 <?php if ($view === 'scheduled'): ?>
@@ -173,15 +273,18 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
     <p class="mt-0.5 text-[11.5px] text-gray-500">Eastern Time · business days only. Balances change only after successful posting. Overdue entries are retried automatically by the worker.</p>
   </div>
   <?php if ($scheduledGroups === []): ?>
-    <?= \Fmb\Ui::panel('All clear', '<p class="text-sm text-gray-500">No payments are waiting to post.</p>') ?>
+    <?= \Fmb\Ui::panel('All clear', '<p class="text-sm text-gray-500">No payments are waiting to post.</p>', '', 'p-5') ?>
   <?php endif; ?>
   <?php foreach ($scheduledGroups as $g):
-      $when = $g['scheduled_for'] ? BusinessCalendar::formatEastern(new DateTimeImmutable((string) $g['scheduled_for'], new DateTimeZone('UTC'))) : 'not set';
-      $body = '<p class="text-sm">' . e(Money::format((int) $g['amount'], true)) . ' · ' . e($g['description']) . '</p>'
-            . '<p class="mt-1 text-xs text-gray-500">Processing · posts ' . e($when) . '</p>'
-            . (!empty($g['posting_error']) ? '<p class="mt-2 text-xs font-semibold text-bank-redDark">Posting needs attention. The worker will retry.</p>' : '');
+      $when = $g['scheduled_for'] ? BusinessCalendar::formatEastern(new DateTimeImmutable((string) $g['scheduled_for'], new DateTimeZone('UTC'))) : 'date unavailable';
+      $gMode = $g['approval_mode'] === 'REAL_LIFE' ? 'Real-life mode' : ($g['approval_mode'] === 'NORMAL' ? 'Normal mode' : '');
+      $gMethod = $methodLabel[(string) ($g['payment_method'] ?? '')] ?? (string) ($g['payment_method'] ?? '');
+      $body = '<div class="flex flex-wrap justify-between gap-3 text-sm"><strong>' . e(\Fmb\Money::format((int) $g['amount'], true)) . '</strong><span>' . e($gMethod) . ' · Processing</span></div>'
+            . '<p class="mt-2 text-xs text-gray-600">' . ($gMode !== '' ? e($gMode) . ' · ' : '') . 'Approved · Scheduled for ' . e($when) . '</p>'
+            . (!empty($g['schedule_reason']) ? '<p class="mt-1 text-xs text-gray-500">Reason: ' . e($g['schedule_reason']) . '</p>' : '')
+            . (!empty($g['posting_error']) ? '<p role="alert" class="mt-2 text-xs font-bold text-red-800">Posting delayed: ' . e($g['posting_error']) . '. The balance has not changed; automatic retry is pending.</p>' : '');
   ?>
-    <?= \Fmb\Ui::panel($g['customer_name'] . ' · ' . $g['customer_email'], $body, '', 'p-4') ?>
+    <?= \Fmb\Ui::panel($g['customer_name'] . ' · ' . (string) ($g['account_name'] ?? ''), $body, '', 'p-4') ?>
   <?php endforeach; ?>
 <?php endif; ?>
 
@@ -198,18 +301,20 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 
 <?php if ($showPayments): ?>
-<h2 id="payments" class="mb-1 text-xl font-bold text-bank-navy">Transactions needing review</h2>
-<p class="mb-4 text-sm text-gray-700">
-  <?php if ($isRealLife): ?>
-    <strong>Real-life mode:</strong> approved customer payments are scheduled for the posting day you choose. Balances do not change until that day.
-  <?php else: ?>
-    <strong>Normal mode:</strong> approving a customer payment posts it immediately.
-  <?php endif; ?>
-  Direct admin credits always post immediately when approved.
-</p>
+<div class="border-b border-gray-300 pb-2 pt-3" id="payments">
+  <h2 class="text-[18px] font-bold text-bank-navy">Transactions needing review</h2>
+  <p class="mt-0.5 text-[11.5px] text-gray-500">
+    <?php if ($isRealLife): ?>
+      <strong>Real-life mode:</strong> approved customer payments are scheduled for the posting day you choose. Balances do not change until that day.
+    <?php else: ?>
+      <strong>Normal mode:</strong> approving a customer payment posts it immediately.
+    <?php endif; ?>
+    Direct admin credits always post immediately when approved.
+  </p>
+</div>
 
-
-<form method="get" action="<?= e(url('/admin')) ?>" class="mb-5 flex flex-wrap items-end gap-2">
+<form method="get" action="<?= e(url('/admin')) ?>" class="mb-5 mt-4 flex flex-wrap items-end gap-2">
+  <input type="hidden" name="view" value="approvals">
   <label class="flex-1 min-w-[220px] text-sm font-semibold">Search customers
     <input type="search" name="q" value="<?= e($q) ?>" maxlength="120" placeholder="Name, email or username"
            class="mt-1 w-full rounded border border-bank-line px-3 py-2">
@@ -218,11 +323,10 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 </form>
 
 <?php if ($groups === []): ?>
-  <p class="rounded bg-white p-4 text-sm shadow-panel">Nothing is waiting for review.</p>
+  <?= \Fmb\Ui::panel(null, '<div class="px-5 py-10 text-center"><p class="text-[13px] font-bold text-gray-800">No transactions to review</p><p class="mt-1 text-[11px] text-gray-500">New balance-changing requests will appear here.</p></div>', '', 'p-0') ?>
 <?php endif; ?>
 
-<?php $pendingCount = count(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL')); ?>
-<?php if ($pendingCount > 0): ?>
+<?php if ($groups !== []): ?>
   <form id="bulk-review" method="post" action="<?= e(url('/admin/payments/bulk')) ?>" class="mb-4 rounded bg-white p-4 shadow-panel" data-bulk-review>
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
     <p class="mb-3 text-sm font-semibold">Select payments below, then act on all of them at once.</p>
@@ -240,44 +344,63 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
     </div>
   </form>
 <?php endif; ?>
+
 <?php foreach ($groups as $g):
-    $pending = $g['status'] === 'PENDING_APPROVAL';
     $method = (string) ($g['payment_method'] ?? '');
     $minDate = $earliest[$method] ?? null;
+    $rows = $g['rows'] ?? [];
+    $isAdminPayment = str_starts_with((string) $g['group_key'], 'ref:adminach_') || str_starts_with((string) $g['group_key'], 'ref:adminwire_');
+    $dateLabel = $isAdminPayment ? 'Activity date' : 'Submitted';
+    $credits = 0;
+    foreach ($rows as $r) { $credits += max(0, (int) $r['amount']); }
+    if ($credits === 0) { $credits = abs((int) $g['amount']); }
 ?>
-  <article class="mb-4 rounded bg-white p-4 shadow-panel" data-group="<?= e($g['group_key']) ?>">
-    <div class="flex flex-wrap items-start justify-between gap-2">
-      <div>
-        <h2 class="font-semibold"><?= e($g['customer_name']) ?> <span class="text-xs font-normal text-gray-500"><?= e($g['customer_email']) ?></span></h2>
-        <p class="text-sm"><?= e($g['description']) ?> · <?= e($methodLabel[$method] ?? ($method ?: 'Transfer')) ?></p>
-        <p class="text-xs text-gray-500">Status: <?= $pending ? 'Pending review' : 'Processing · posts ' . e(BusinessCalendar::formatEastern(new DateTimeImmutable((string) $g['scheduled_for'], new DateTimeZone('UTC')))) ?></p>
-      </div>
-      <div class="flex items-center gap-3">
-        <?php if ($pending): ?>
-          <label class="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="groups[]" value="<?= e($g['group_key']) ?>" form="bulk-review"> Select</label>
-        <?php endif; ?>
-        <p class="font-mono text-lg"><?= e(Money::format((int) $g['amount'], true)) ?></p>
-      </div>
-    </div>
+  <article class="mb-4 rounded bg-white px-4 py-4 shadow-panel sm:px-5" data-group="<?= e($g['group_key']) ?>">
+    <label class="mb-2 inline-flex items-center gap-1 text-sm"><input type="checkbox" name="groups[]" value="<?= e($g['group_key']) ?>" form="bulk-review"> Select</label>
+    <details>
+      <summary class="cursor-pointer text-xs font-bold text-bank-navy">Review <?= e($methodLabel[$method] ?? ($method ?: 'payment')) ?> · <?= count($rows) ?> entries · <?= e(\Fmb\Money::format($credits)) ?> total credits</summary>
+      <div class="mt-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="flex flex-wrap items-center gap-2 text-[13px] font-bold text-gray-900">
+              <?= e(\Fmb\Ledger::description($g['description'])) ?>
+              <?php if ($method !== ''): ?><span class="rounded-sm border border-gray-300 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-gray-600"><?= e($methodLabel[$method] ?? $method) ?></span><?php endif; ?>
+            </p>
+            <p class="mt-1 text-[10.5px] text-gray-500"><?= e($dateLabel) ?> <?= e(\Fmb\Ledger::dateTime((string) $g['created_at'])) ?> · <?= count($rows) === 1 ? '1 account entry' : count($rows) . ' linked account entries' ?></p>
+          </div>
+          <span class="shrink-0 border border-amber-300 bg-amber-50 px-2 py-1 text-[9.5px] font-bold uppercase text-amber-900">Needs review</span>
+        </div>
 
-    <?php if ($pending): ?>
-      <form method="post" action="<?= e(url('/admin/payments/review')) ?>" class="mt-3 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-        <input type="hidden" name="group" value="<?= e($g['group_key']) ?>">
-        <?php if ($isRealLife && $minDate !== null): ?>
-          <label class="text-sm">Posting day (ET)
-            <input type="date" name="posting_date" min="<?= e($minDate) ?>" class="mt-1 rounded border border-bank-line px-2 py-1">
-          </label>
-          <label class="text-sm">Reason for a later date
-            <input name="reason" maxlength="500" class="mt-1 rounded border border-bank-line px-2 py-1">
-          </label>
-        <?php endif; ?>
-        <button name="action" value="approve" class="rounded <?= $isRealLife ? 'bg-teal-700 hover:bg-teal-800' : 'bg-bank-blue hover:bg-bank-blueDark' ?> px-3 py-2 text-sm font-semibold text-white">
-          <?= $isRealLife ? 'Approve and schedule' : 'Approve and post now' ?>
-        </button>
-        <button name="action" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark">Decline</button>
-      </form>
-    <?php endif; ?>
+        <div class="mt-3 divide-y divide-gray-100 border border-gray-200 bg-gray-50">
+          <?php foreach ($rows as $r): ?>
+            <div class="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-[11px]">
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-800"><?= e($r['first_name'] . ' ' . $r['last_name']) ?> · <?= e($r['account_name']) ?></p>
+                <p class="mt-0.5 truncate text-gray-500"><?= e((string) \Fmb\Ledger::counterparty($r['counterparty']) ?: $r['customer_email']) ?></p>
+              </div>
+              <p class="shrink-0 font-bold tabular-nums <?= (int) $r['amount'] > 0 ? 'text-emerald-800' : 'text-gray-900' ?>"><?= e(\Fmb\Money::format((int) $r['amount'], true)) ?></p>
+            </div>
+          <?php endforeach; ?>
+        </div>
+
+        <form method="post" action="<?= e(url('/admin/payments/review')) ?>" class="mt-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+          <input type="hidden" name="group" value="<?= e($g['group_key']) ?>">
+          <?php if ($isRealLife && $minDate !== null): ?>
+            <label class="text-sm">Posting day (ET)
+              <input type="date" name="posting_date" min="<?= e($minDate) ?>" class="mt-1 rounded border border-bank-line px-2 py-1">
+            </label>
+            <label class="text-sm">Reason for a later date
+              <input name="reason" maxlength="500" class="mt-1 rounded border border-bank-line px-2 py-1">
+            </label>
+          <?php endif; ?>
+          <button name="action" value="approve" class="rounded <?= $isRealLife ? 'bg-teal-700 hover:bg-teal-800' : 'bg-bank-blue hover:bg-bank-blueDark' ?> px-3 py-2 text-sm font-semibold text-white">
+            <?= $isRealLife ? 'Approve and schedule' : 'Approve and post now' ?>
+          </button>
+          <button name="action" value="reject" class="rounded border border-bank-red px-3 py-2 text-sm font-semibold text-bank-redDark">Decline</button>
+        </form>
+      </div>
+    </details>
   </article>
 <?php endforeach; ?>
 
@@ -368,6 +491,39 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 </section>
 
 <?php endif; ?>
+<?php if ($view === 'enroll'): ?>
+  <div class="border-b border-gray-300 pb-2 pt-3">
+    <h2 class="text-[18px] font-bold text-bank-navy">Enroll new customer</h2>
+    <p class="mt-0.5 text-[11.5px] text-gray-500">Create a customer account directly.</p>
+  </div>
+  <section class="mt-4 rounded border border-gray-300 bg-white p-5 shadow-panel">
+    <p class="mb-4 text-[11px] leading-relaxed text-gray-600">Create a customer account directly. This is the only way to enroll now that public self-enrollment is disabled. The customer can sign in immediately with the Username / User ID and passcode you set.</p>
+    <form method="post" action="<?= e(url('/admin/customers/enroll')) ?>" class="space-y-3">
+      <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm font-semibold">First name<input name="firstName" required autocomplete="given-name" placeholder="First name" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+        <label class="block text-sm font-semibold">Last name<input name="lastName" required autocomplete="family-name" placeholder="Last name" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm font-semibold">Email address<input name="email" type="email" required autocomplete="email" placeholder="customer@example.com" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+        <label class="block text-sm font-semibold">Username / User ID<input name="username" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. sam.lee" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="block text-sm font-semibold">Phone (optional)<input name="phone" type="tel" autocomplete="tel" placeholder="(555) 555-0100" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+        <label class="block text-sm font-semibold">Temporary passcode<input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+      </div>
+      <label class="block text-sm font-semibold">Starting account history
+        <select name="historyChoice" required class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal">
+          <option value="" disabled selected>Choose an option</option>
+          <option value="include">Include generated history · Jan 2023–Oct 2026</option>
+          <option value="none">No generated history · keep at $0</option>
+        </select>
+      </label>
+      <button class="w-full rounded bg-bank-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-bank-navyDark">Enroll customer</button>
+    </form>
+  </section>
+<?php endif; ?>
+
 <?php if ($view === 'bulk'): ?>
   <div class="border-b border-gray-300 pb-2 pt-3">
     <h2 class="text-[18px] font-bold text-bank-navy">Payments</h2>

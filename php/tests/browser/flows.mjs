@@ -503,6 +503,7 @@ try {
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'admin starts in Normal mode');
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$60.00')) || null);
     expect(card.asElement(), 'bill payment is in the queue');
+    await card.asElement().$eval('details', (d) => { d.open = true; });
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await card.asElement().$('button[value=approve]')).click()]);
     expect((await notice()) === 'Approved and posted. Balances updated.', `normal approval notice, got "${await notice()}"`);
     page = includeCtx;
@@ -522,6 +523,7 @@ try {
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$5.00')) || null);
     const el = card.asElement();
     expect(el, 'scheduled bill is in the queue');
+    await el.$eval('details', (d) => { d.open = true; });
     const minDay = await (await el.$('input[name=posting_date]')).evaluate((i) => i.min);
     await (await el.$('input[name=posting_date]')).evaluate((i, v) => { i.value = v; }, minDay);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), (await el.$('button[value=approve]')).click()]);

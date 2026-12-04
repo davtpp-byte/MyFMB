@@ -26,7 +26,7 @@ use Fmb\View;
 final class AdminController
 {
     /** Original admin views (src/app/(app)/admin/page.tsx SECTIONS). Enroll and Telegram are handled elsewhere or not ported. */
-    private const VIEWS = ['overview', 'approvals', 'customers', 'scheduled', 'bulk'];
+    private const VIEWS = ['overview', 'approvals', 'customers', 'scheduled', 'bulk', 'enroll'];
     private const FILTERS = ['all', 'payments', 'enrollments', 'products', 'external'];
 
     public static function queue(): void
@@ -41,7 +41,9 @@ final class AdminController
                     MIN(t.id) AS first_id, MIN(t.description) AS description, MIN(t.payment_method) AS payment_method,
                     MIN(t.reference) AS reference, MIN(t.status) AS status, SUM(t.amount) AS amount, MIN(t.created_at) AS created_at,
                     MIN(u.id) AS user_id, MIN(CONCAT(u.first_name, ' ', u.last_name)) AS customer_name, MIN(u.email) AS customer_email,
-                    MIN(t.scheduled_for) AS scheduled_for, MIN(t.posting_error) AS posting_error
+                    MIN(t.scheduled_for) AS scheduled_for, MIN(t.posting_error) AS posting_error,
+                    MIN(t.approval_mode) AS approval_mode, MIN(t.schedule_reason) AS schedule_reason, MIN(a.name) AS account_name,
+                    MIN(a.id) AS account_id
              FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN users u ON u.id = a.user_id
              WHERE t.status IN ('PENDING_APPROVAL', 'PROCESSING')
                AND (? = '' OR u.email LIKE ? OR CONCAT(u.first_name, ' ', u.last_name) LIKE ? OR u.username_normalized LIKE ?)
@@ -100,7 +102,49 @@ final class AdminController
             $filter = 'all';
         }
 
+        // Original: each pending group lists its account entries (rows) under the group.
+        $pendingRows = Db::all(
+            "SELECT t.id, t.reference, t.description, t.counterparty, t.amount, t.status, a.name AS account_name, u.email AS customer_email,
+                    u.first_name, u.last_name
+             FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN users u ON u.id = a.user_id
+             WHERE t.status = 'PENDING_APPROVAL' ORDER BY t.created_at ASC, t.id ASC LIMIT 500"
+        );
+        $rowsByKey = [];
+        foreach ($pendingRows as $row) {
+            $rowsByKey[$row['reference'] !== null ? 'ref:' . $row['reference'] : 'id:' . $row['id']][] = $row;
+        }
+        $groups = array_map(static function (array $g) use ($rowsByKey): array {
+            $g['rows'] = $rowsByKey[$g['group_key']] ?? [];
+            return $g;
+        }, $groups);
         $pendingGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL'));
+
+        // Original Customers picker: search by name, Username / User ID or email; first 30 matches.
+        $customerMatches = [];
+        $searchQuery = trim((string) (Http::query('q') ?? ''));
+        if ($view === 'customers' && $searchQuery !== '') {
+            $needle = '%' . addcslashes($searchQuery, '\\%_') . '%';
+            $customerMatches = Db::all(
+                "SELECT id, email, username, first_name, last_name FROM users
+                 WHERE role = 'CUSTOMER' AND enrollment_status = 'APPROVED'
+                   AND (email LIKE ? OR username_normalized LIKE ? OR CONCAT(first_name, ' ', last_name) LIKE ?)
+                 ORDER BY last_name, first_name, id LIMIT 31",
+                [$needle, strtolower($needle), $needle]
+            );
+        }
+        // Original Delete account activity: the selected account's entries, newest first (75 rows).
+        $selectedAccountId = (int) (Http::query('account') ?? 0);
+        $activityRows = $customerId > 0 && $selectedAccountId > 0 ? Db::all(
+            "SELECT t.id, t.description, t.counterparty, t.status, t.amount, t.created_at
+             FROM transactions t JOIN accounts a ON a.id = t.account_id
+             WHERE t.account_id = ? AND a.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 75",
+            [$selectedAccountId, $customerId]
+        ) : [];
+        // Original Authenticator management: every approved customer or admin with an enrolled authenticator.
+        $authenticatorUsers = Db::all(
+            "SELECT id, email, first_name, last_name, role FROM users
+             WHERE enrollment_status = 'APPROVED' AND mfa_enabled = 1 ORDER BY last_name, first_name, id LIMIT 200"
+        );
         $scheduledGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PROCESSING'));
         $postingErrors = count(array_filter($scheduledGroups, static fn ($g) => !empty($g['posting_error'])));
         $pendingTotal = count($pendingGroups) + count($enrollments) + count($productApps) + count($externals);
@@ -124,6 +168,11 @@ final class AdminController
             'q' => $q,
             'view' => $view,
             'customerId' => $customerId,
+            'customerMatches' => $customerMatches,
+            'searchQuery' => $searchQuery,
+            'activityRows' => $activityRows,
+            'selectedAccountId' => $selectedAccountId,
+            'authenticatorUsers' => $authenticatorUsers,
             'selectedCustomers' => $selectedCustomers,
             'selectedAccounts' => $selectedAccounts,
             'filter' => $filter,
@@ -140,6 +189,65 @@ final class AdminController
             'adminEmail' => (string) $admin['email'],
             'csrf' => Csrf::token(),
         ], ['user' => $admin, 'mode' => $mode, 'admin' => true]);
+    }
+
+    /** Original adminEnrollCustomerAction: creates an approved customer with the entered Username / User ID and passcode. */
+    public static function enrollCustomer(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $code = AdminOps::enrollCustomer((int) $admin['id'], [
+            'firstName' => (string) Http::post('firstName'),
+            'lastName' => (string) Http::post('lastName'),
+            'email' => (string) Http::post('email'),
+            'username' => (string) Http::post('username'),
+            'phone' => (string) Http::post('phone'),
+            'password' => (string) Http::post('password'),
+            'historyChoice' => (string) Http::post('historyChoice'),
+        ], new DateTimeImmutable('now', new DateTimeZone('UTC')));
+        self::audit((int) $admin['id'], 'customer.enroll', 'code:' . $code, '');
+        Http::redirect('/admin?notice=' . $code);
+    }
+
+    /** Original adminResetAuthenticatorAction. */
+    public static function resetAuthenticator(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $userId = (int) Http::post('userId');
+        if ($userId <= 0 || (string) Http::post('confirm') !== 'yes') {
+            Http::redirect('/admin?view=customers&customer=' . max(0, $userId) . '&notice=authenticator-reset-confirm');
+        }
+        $code = AdminOps::resetAuthenticator($userId);
+        self::audit((int) $admin['id'], $code === 'authenticator-reset' ? 'authenticator.reset' : 'authenticator.reset_refused', 'user:' . $userId, '');
+        Http::redirect('/admin?view=customers&customer=' . $userId . '&notice=' . $code);
+    }
+
+    /** Original adminDeleteActivityAction: a second confirmation is required before any entry is removed. */
+    public static function deleteActivity(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $transactionId = (int) Http::post('transactionId');
+        $accountId = (int) Http::post('accountId');
+        if ($transactionId <= 0) {
+            Http::redirect('/admin?view=customers&notice=activity-unavailable');
+        }
+        if ((string) Http::post('confirm') !== 'yes') {
+            Http::redirect('/admin?view=customers&account=' . $accountId . '&notice=activity-confirm');
+        }
+        $code = AdminOps::deleteActivity($transactionId);
+        self::audit((int) $admin['id'], 'activity.delete', 'transaction:' . $transactionId, $code);
+        Http::redirect('/admin?view=customers&account=' . $accountId . '&notice=' . $code);
     }
 
     /** Original lockAdminUserAction: a reason of 8–280 characters and an explicit confirmation are required. */
@@ -386,6 +494,19 @@ final class AdminController
                 'lock-reason' => ['text' => 'Enter a reason between 8 and 280 characters so the customer knows why access was locked.', 'error' => true],
                 'lock-confirm' => ['text' => "Confirm the lockout before restricting this customer's access.", 'error' => true],
                 'customer-unavailable' => ['text' => 'That customer is no longer available for this action.', 'error' => true],
+                'enroll-error' => ['text' => 'Check the name, email, username and passcode (8+ characters) and try again.', 'error' => true],
+                'enroll-invalid-username' => ['text' => 'Use 3–32 letters, numbers, periods, underscores or hyphens (no @). Case-insensitive.', 'error' => true],
+                'enroll-email-exists' => ['text' => 'An account with that email already exists.', 'error' => true],
+                'enroll-username-exists' => ['text' => 'That Username / User ID is already taken.', 'error' => true],
+                'enrollment-history-choice' => ['text' => 'Select whether to include the generated Jan 2023–Oct 2026 history before approving this enrollment.', 'error' => true],
+                'enrollment-history-error' => ['text' => 'Enrollment was approved, but the generated activity could not be provisioned. Review the new account before proceeding.', 'error' => true],
+                'authenticator-reset' => ['text' => 'The user must set up Google Authenticator again the next time they sign in.', 'error' => false],
+                'authenticator-reset-confirm' => ['text' => 'Confirm the user reset before changing authenticator access.', 'error' => true],
+                'authenticator-unavailable' => ['text' => 'That user may already have an active reset or no authenticator to reset.', 'error' => false],
+                'activity-deleted' => ['text' => 'The selected entry was removed and the account balance was rebuilt from remaining posted activity.', 'error' => false],
+                'activity-confirm' => ['text' => 'Confirm deletion before removing activity. This cannot be undone.', 'error' => true],
+                'activity-unavailable' => ['text' => 'That entry is no longer on the account.', 'error' => false],
+                'error' => ['text' => 'No balance change was made. Please review the item and try again.', 'error' => true],
                 'scheduled' => ['text' => 'Scheduled. Balances change only when the posting time arrives.', 'error' => false],
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
                 'credit-submitted' => ['text' => 'Payment submitted for approval. It posts only after an administrator approves it.', 'error' => false],

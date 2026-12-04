@@ -78,6 +78,9 @@ $router->add('POST', '/admin/payments/bulk', [AdminController::class, 'bulkRevie
 $router->add('POST', '/admin/customers/history', [AdminController::class, 'historyPause']);
 $router->add('POST', '/admin/customers/lock', [AdminController::class, 'lock']);
 $router->add('POST', '/admin/customers/unlock', [AdminController::class, 'unlock']);
+$router->add('POST', '/admin/customers/enroll', [AdminController::class, 'enrollCustomer']);
+$router->add('POST', '/admin/authenticator/reset', [AdminController::class, 'resetAuthenticator']);
+$router->add('POST', '/admin/activity/delete', [AdminController::class, 'deleteActivity']);
 $router->add('POST', '/admin/external', [AdminController::class, 'external']);
 $router->add('POST', '/admin/products', [AdminController::class, 'product']);
 $router->add('GET', '/admin/telegram', [TelegramController::class, 'outbox']);
