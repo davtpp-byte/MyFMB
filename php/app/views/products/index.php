@@ -71,7 +71,7 @@ $applyForm = static function (array $product, array $accounts, string $csrf) use
         ]);
     }
 
-    return '<form method="POST" action="' . e(url('/products/apply')) . '" class="mt-3 space-y-2.5">'
+    return '<form method="POST" action="' . e(url('/products/apply')) . '" class="mt-3 space-y-2.5" data-apply-form>'
         . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
         . '<input type="hidden" name="productCode" value="' . e($product['code']) . '">'
         . $fields
@@ -107,7 +107,7 @@ foreach ($categories as $category) {
             . '<p class="mt-1 text-[12px] leading-relaxed text-gray-600">' . e($product['description']) . '</p>'
             . (!empty($product['apy']) ? '<p class="mt-1 text-[11px] font-semibold text-bank-red">' . e(number_format((float) $product['apy'], 2, '.', '')) . '% APY</p>' : '')
             . (!empty($product['creditLimit']) ? '<p class="mt-1 text-[11px] text-gray-500">Credit line ' . e(Money::format((int) $product['creditLimit'])) . '</p>' : '');
-        $items .= '<article class="grid gap-4 px-5 py-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.8fr)]">'
+        $items .= '<article data-product="' . e($product['code']) . '" class="grid gap-4 px-5 py-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.8fr)]">'
             . '<div class="flex gap-3"><span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded border border-bank-sand bg-bank-sand text-bank-navy">' . $icon . '</span>'
             . '<div>' . $description . '</div></div>'
             . $applyForm($product, $accounts, (string) $csrf)
