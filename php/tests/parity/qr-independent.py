@@ -109,6 +109,8 @@ for seq in seqs:
             break
         with open(svg_path, 'rb') as fh:
             svg = fh.read()
+        if not svg.lstrip().startswith(b'<'):
+            continue  # the original app's QR is a PNG; its renders are decoded below
         for scale in (2, 4):
             try:
                 png = cairosvg.svg2png(bytestring=svg, scale=scale)

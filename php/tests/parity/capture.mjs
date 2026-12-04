@@ -137,6 +137,39 @@ async function freshCompare(page, seq, domSrc, domShown) {
   return { samples };
 }
 
+/**
+ * Records each /mfa/setup document the browser receives (the exact HTML the server sent): the image's source hash,
+ * the key's hash, and whether the image decodes in jsQR and ZXing. Installed before sign-in so the first document counts.
+ */
+const setupDocs = new WeakMap();
+function recordSetupDocs(page) {
+  const list = [];
+  setupDocs.set(page, list);
+  page.on('response', (res) => {
+    try {
+      const url = new URL(res.url());
+      if (res.status() !== 200 || !/\/mfa\/setup$/.test(url.pathname) || res.request().resourceType() !== 'document') return;
+      list.push((async () => {
+        const html = await res.text();
+        const img = html.match(/<img src="([^"]+)" alt="Authenticator setup QR code"/);
+        const key = html.match(/data-testid="?totp-secret"?[^>]*>([^<]*)</);
+        const src = img ? img[1].replace(/&amp;/g, '&') : '';
+        const shown = key ? key[1].replace(/\s+/g, '') : '';
+        const out = { srcSha: sha16(src), keySha: sha16(shown), decodes: null };
+        if (src) {
+          const grid = svgMatrix(decodeDataUrl(src));
+          if (grid) {
+            const rgba = matrixRgba(grid);
+            out.decodes = { jsqr: (await decodeWith('jsqr', rgba.data, rgba.width, rgba.height)) !== null, zxing: (await decodeWith('zxing', rgba.data, rgba.width, rgba.height)) !== null };
+          }
+        }
+        return out;
+      })().catch((error) => ({ error: String(error.message ?? error).slice(0, 120) })));
+    } catch { /* not a page response */ }
+  });
+  return list;
+}
+
 async function qrParams(page, label = 'QR', opts = {}) {
   const seq = ++qrSeq;
   // One browser evaluation: the displayed key, the image's src and currentSrc, its load state, and a marker that
@@ -158,6 +191,7 @@ async function qrParams(page, label = 'QR', opts = {}) {
     seq, doc: state.doc, imgCount: state.imgCount, navEntries: state.navEntries, readyState: state.readyState,
     complete: state.complete, naturalWidth: state.naturalWidth, currentSrcIsSrc: state.currentSrc === state.src,
     srcSha: sha16(src), shownSha: sha16(shown), path: new URL(page.url()).pathname, fresh: null,
+    documents: await Promise.all(setupDocs.get(page) ?? []),
   };
   writeSecret(`qr-${seq}-key.json`, JSON.stringify({ label, key: shown }));
   // Diagnostics only: a short hash of the displayed key (never the key), the page path, and the read's index on this page.
@@ -289,6 +323,7 @@ async function submitFormOf(page, selector) {
 async function signIn(browser, base, creds, label) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  recordSetupDocs(page);
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
   await page.goto(`${base}/login`, { waitUntil: 'networkidle0', timeout: 60000 });
@@ -323,6 +358,7 @@ async function signIn(browser, base, creds, label) {
 async function signInToMfa(browser, base, creds, label, expectedPath) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  recordSetupDocs(page);
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
   await page.goto(`${base}/login`, { waitUntil: 'networkidle0', timeout: 60000 });
