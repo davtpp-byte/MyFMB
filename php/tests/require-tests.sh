@@ -111,6 +111,9 @@ else
     'FmbTest\AdminGuardsTest::testCustomerCannotDeleteAnotherCustomersActivity'
     'FmbTest\AdminGuardsTest::testActivityDeletionNeedsCsrfAndConfirmation'
     'FmbTest\AdminGuardsTest::testAdminActivityDeletionWithCsrfAndConfirmationRemovesTheEntry'
+    'FmbTest\SessionEndpointsTest::testSignedInCustomerWithItsTokenIsKeptAlive'
+    'FmbTest\SessionEndpointsTest::testWrongTokenIsRefused'
+    'FmbTest\SessionEndpointsTest::testNoSessionIsRefused'
   )
 fi
 

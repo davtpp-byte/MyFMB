@@ -10,6 +10,7 @@ declare(strict_types=1);
 require __DIR__ . '/../../app/bootstrap.php';
 
 use Fmb\Controllers\AdminController;
+use Fmb\Controllers\AuthController;
 use Fmb\Db;
 use Fmb\Session;
 
@@ -20,11 +21,14 @@ register_shutdown_function(static function (): void {
 $spec = json_decode((string) ($argv[1] ?? ''), true, 512, JSON_THROW_ON_ERROR);
 Db::setConnection(Db::open((string) getenv('FMB_TEST_DSN'), (string) getenv('FMB_TEST_USER'), (string) getenv('FMB_TEST_PASSWORD')));
 
-Session::start((int) $spec['actorId']);
+// A child with session: false sends the request as a visitor whose session has ended.
+if (($spec['session'] ?? true) === true) {
+    Session::start((int) $spec['actorId']);
+}
 $session = Session::current();
 // A real request carries strings only: Http::post() returns null for anything else, so the values are cast here.
 $post = array_map(static fn ($v): string => (string) $v, (array) $spec['post']);
-$post['_csrf'] = $spec['csrf'] === 'bogus' ? 'not-the-token' : $session['csrf_token'];
+$post['_csrf'] = $spec['csrf'] === 'bogus' || $session === null ? 'not-the-token' : $session['csrf_token'];
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_SERVER['REQUEST_URI'] = '/admin/' . $spec['action'];
 $_POST = $post;
@@ -33,4 +37,5 @@ match ($spec['action']) {
     'resetAuthenticator' => AdminController::resetAuthenticator(),
     'enrollCustomer' => AdminController::enrollCustomer(),
     'deleteActivity' => AdminController::deleteActivity(),
+    'sessionTouch' => AuthController::sessionTouch(),
 };
