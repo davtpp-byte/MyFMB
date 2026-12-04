@@ -153,6 +153,11 @@ async function notice() {
 // The original requires a front and back check image before review. The server never receives the images
 // (the file inputs have no name), so a one-pixel PNG is enough to satisfy the browser's required check.
 const CHECK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+// Reports the first fields the browser would refuse to submit, so a blocked submit names its cause.
+async function assertFormValid(p, sel) {
+  const invalid = await p.$$eval(`${sel} :invalid`, (els) => els.map((el) => `${el.name || el.dataset.checkInput || el.tagName}: ${el.validationMessage}`));
+  if (invalid.length) throw new Error(`form not submittable: ${invalid.join(' | ')}`);
+}
 async function attachCheckImages(p) {
   const file = path.join(out, 'check-test.png');
   fs.writeFileSync(file, CHECK_PNG);
@@ -774,6 +779,7 @@ try {
     await page.type('form[data-deposit-form] input[name=amount]', '5000.01');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK5001');
     await attachCheckImages(page);
+    await assertFormValid(page, 'form[data-deposit-form]');
     await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
     expect((await notice()) === 'Enter an amount greater than $0 and up to $5,000.', `cap, got "${await notice()}"`);
   });
@@ -783,7 +789,9 @@ try {
     await page.type('form[data-deposit-form] input[name=amount]', '187.45');
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK1042');
     await attachCheckImages(page);
+    await assertFormValid(page, 'form[data-deposit-form]');
     await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
+    await assertFormValid(page, 'form[data-review-form], form:has(button[name=step][value=submit])');
     await submitAndWait('button[name=step][value=submit]');
     expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), 'mobile deposit toast shown on the dashboard');
     page = adminPage;
