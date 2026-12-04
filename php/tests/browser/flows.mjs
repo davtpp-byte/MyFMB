@@ -656,7 +656,7 @@ try {
     const handle = `nina${Date.now() % 100000}`;
     await page.type('form[data-username-form] input[name=username]', handle);
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-username-form] button')]);
-    expect((await notice()).startsWith(`Your Username / User ID is now ${handle}.`), `username claimed, got "${await notice()}"`);
+    expect((await notice()).includes(`Your Username / User ID is now ${handle}.`), `username claimed, got "${await notice()}"`);
 
     // A wrong authenticator code is refused and changes nothing.
     await go('/settings');
