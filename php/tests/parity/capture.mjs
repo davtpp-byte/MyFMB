@@ -78,15 +78,17 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
  * Reads the setup QR code the page shows: decodes the image itself and checks that it encodes a TOTP provisioning URI
  * whose secret equals the displayed setup key. Returns the URI's parameters (the secret is returned for the code).
  */
+let qrFailures = 0;
 async function qrParams(page) {
   // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
-  // It is drawn at several scales, each with a white border of about 5 modules: a vector image is re-rasterised at each
+  // It is drawn at 4x, 3x and 2x, each with a white border of about 5 modules: a vector image is re-rasterised at each
   // size, and the border is the standard quiet zone for the decoder only (the rendered code has a 1-module zone).
-  // The first scale that decodes is used; a code that decodes at no scale is a failure.
+  // Each render is returned as a small PNG; the first scale that decodes is used.
+  const src = await page.$eval("img[alt='Authenticator setup QR code']", (img) => img.src);
   const renders = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
     if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
     const out = [];
-    for (const scale of [4, 3, 6, 2]) {
+    for (const scale of [4, 3, 2]) {
       const iw = (img.naturalWidth || img.width) * scale, ih = (img.naturalHeight || img.height) * scale;
       const pad = Math.round(iw * 0.12);
       const w = iw + 2 * pad, h = ih + 2 * pad;
@@ -97,16 +99,26 @@ async function qrParams(page) {
       ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, pad, pad, iw, ih);
-      out.push({ scale, w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) });
+      out.push({ scale, png: canvas.toDataURL('image/png') });
     }
     return out;
   });
   let decoded = null;
   for (const r of renders) {
-    decoded = jsQR(Uint8ClampedArray.from(r.data), r.w, r.h);
+    const png = PNG.sync.read(Buffer.from(r.png.slice(r.png.indexOf(',') + 1), 'base64'));
+    decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
     if (decoded) break;
   }
-  if (!decoded) throw new Error(`the QR image does not decode at any of ${renders.map((r) => r.scale + 'x').join(', ')}`);
+  if (!decoded) {
+    // Keep the rendered image for inspection (artifact), and name the scales and the URI-free size of the image.
+    qrFailures += 1;
+    const comma = src.indexOf(',');
+    const text = src.slice(0, comma).includes('base64') ? Buffer.from(src.slice(comma + 1), 'base64').toString('utf8') : decodeURIComponent(src.slice(comma + 1));
+    fs.mkdirSync(OUT, { recursive: true });
+    const file = path.join(OUT, `qr-undecoded-${qrFailures}.svg`);
+    fs.writeFileSync(file, text);
+    throw new Error(`the QR image does not decode at ${renders.map((r) => r.scale + 'x').join(', ')} (image saved as ${path.basename(file)})`);
+  }
   const u = new URL(decoded.data);
   if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
   const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
