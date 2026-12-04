@@ -268,7 +268,6 @@ try {
     await go(`/admin?view=customers&customer=${ids.none}`);
     const row = await page.$eval(`article[data-customer="${ids.none}"]`, (el) => [el.dataset.accountCount, el.dataset.historyRows]);
     expect(Number(row[0]) === 0 && Number(row[1]) === 0, `no accounts or rows expected, row=${row}`);
-    expect(Number(row[1]) === 0 && Number(row[2]) === 0, `no accounts or rows expected, row=${row}`);
   });
 
   await step('reject marks the enrollment rejected', async () => {

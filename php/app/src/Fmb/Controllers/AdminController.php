@@ -88,7 +88,7 @@ final class AdminController
         // Original: the customer panels show only the selected customer (?customer=).
         $customerId = (int) (Http::query('customer') ?? 0);
         $selectedAccounts = $customerId > 0 ? Db::all(
-            'SELECT id, name, account_number, status, balance FROM accounts WHERE user_id = ? ORDER BY id',
+            'SELECT id, name, type, account_number, status, balance FROM accounts WHERE user_id = ? ORDER BY id',
             [$customerId]
         ) : [];
         $selectedCustomers = array_values(array_filter($customers, static fn ($c) => (int) $c['id'] === $customerId));
