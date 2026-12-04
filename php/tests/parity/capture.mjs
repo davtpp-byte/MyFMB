@@ -26,6 +26,8 @@ import jsQR from 'jsqr';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readBarcodes, setZXingModuleOverrides } from 'zxing-wasm/reader';
 
 const ORIGINAL = required('ORIGINAL_URL');
 const PHP = required('PHP_URL');
@@ -78,60 +80,175 @@ if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Erro
  * Reads the setup QR code the page shows: decodes the image itself and checks that it encodes a TOTP provisioning URI
  * whose secret equals the displayed setup key. Returns the URI's parameters (the secret is returned for the code).
  */
+// ---- QR decoding ------------------------------------------------------------------------------------------
+// Two decoders that share no code: jsQR (JavaScript) and ZXing (C++ compiled to WebAssembly). A render counts as
+// decoded only when both return the same text. The check reads the QR as it is displayed in the page.
+const ZXING_WASM = fileURLToPath(new URL('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', import.meta.url));
+setZXingModuleOverrides({ wasmBinary: fs.readFileSync(ZXING_WASM) });
+const QR_SEL = "img[alt='Authenticator setup QR code']";
+const QR_SCALES = [4, 3, 2];
 let qrFailures = 0;
-async function qrParams(page) {
-  // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
-  // It is drawn at 4x, 3x and 2x, each with a white border of about 5 modules: a vector image is re-rasterised at each
-  // size, and the border is the standard quiet zone for the decoder only (the rendered code has a 1-module zone).
-  // Each render is returned as a small PNG; the first scale that decodes is used.
-  const src = await page.$eval("img[alt='Authenticator setup QR code']", (img) => img.src);
-  const renders = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
-    if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
-    const out = [];
-    for (const scale of [4, 3, 2]) {
-      const iw = (img.naturalWidth || img.width) * scale, ih = (img.naturalHeight || img.height) * scale;
-      const pad = Math.round(iw * 0.12);
-      const w = iw + 2 * pad, h = ih + 2 * pad;
-      const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, w, h);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, pad, pad, iw, ih);
-      out.push({ scale, png: canvas.toDataURL('image/png') });
+/** How each authenticated sign-in enrolled: 'qr' (the decoded secret) or 'manual-key-fallback'. Written to the results. */
+const ENROLMENTS = [];
+
+async function decodeWith(engine, rgba, width, height) {
+  if (engine === 'jsqr') return jsQR(new Uint8ClampedArray(rgba), width, height)?.data ?? null;
+  const found = await readBarcodes({ data: new Uint8ClampedArray(rgba), width, height }, { formats: ['QRCode'], tryHarder: true });
+  return found.length ? found[0].text : null;
+}
+
+/** The dark modules of a chillerlan-style SVG: one path per colour; the dark paths carry the class token "dark". */
+function svgMatrix(svg) {
+  const vb = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+  if (!vb || vb[1] !== vb[2]) return null;
+  const n = Number(vb[1]);
+  const dark = new Uint8Array(n * n);
+  const pathRe = /<path class="([^"]*)"[^>]*? d="([^"]*)"/g;
+  let p;
+  while ((p = pathRe.exec(svg))) {
+    if (!p[1].split(/\s+/).includes('dark')) continue;
+    const modRe = /M(-?\d+) (-?\d+) h1 v1 h-1Z/g;
+    let m;
+    while ((m = modRe.exec(p[2]))) dark[Number(m[2]) * n + Number(m[1])] = 1;
+  }
+  return { n, dark };
+}
+
+/** The module grid drawn as an RGBA image with a 4-module quiet zone, independent of any browser rasterisation. */
+function matrixRgba(m, scale = 8, quiet = 4) {
+  const side = (m.n + 2 * quiet) * scale;
+  const data = Buffer.alloc(side * side * 4, 255);
+  for (let y = 0; y < m.n; y++) for (let x = 0; x < m.n; x++) {
+    if (!m.dark[y * m.n + x]) continue;
+    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
+      const px = (((y + quiet) * scale + dy) * side + (x + quiet) * scale + dx) * 4;
+      data[px] = 0; data[px + 1] = 0; data[px + 2] = 0;
     }
-    return out;
-  });
-  let decoded = null;
-  for (const r of renders) {
-    const png = PNG.sync.read(Buffer.from(r.png.slice(r.png.indexOf(',') + 1), 'base64'));
-    decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-    if (decoded) break;
   }
-  if (!decoded) {
-    // Keep the rendered image for inspection (artifact), and name the scales and the URI-free size of the image.
-    qrFailures += 1;
-    const comma = src.indexOf(',');
-    const text = src.slice(0, comma).includes('base64') ? Buffer.from(src.slice(comma + 1), 'base64').toString('utf8') : decodeURIComponent(src.slice(comma + 1));
-    fs.mkdirSync(OUT, { recursive: true });
-    const file = path.join(OUT, `qr-undecoded-${qrFailures}.svg`);
-    fs.writeFileSync(file, text);
-    throw new Error(`the QR image does not decode at ${renders.map((r) => r.scale + 'x').join(', ')} (image saved as ${path.basename(file)})`);
+  return { data, width: side, height: side };
+}
+
+/** Shape of a provisioning URI without the secret: everything except the secret value is reported. */
+function uriShape(text, shownSecret) {
+  try {
+    const u = new URL(text);
+    const secret = u.searchParams.get('secret') ?? '';
+    return {
+      scheme: u.protocol, host: u.host, labelLength: u.pathname.length, issuer: u.searchParams.get('issuer'),
+      algorithm: u.searchParams.get('algorithm'), digits: u.searchParams.get('digits'), period: u.searchParams.get('period'),
+      secretLength: secret.length, secretIsBase32: /^[A-Z2-7]+=*$/.test(secret), secretMatchesDisplayed: secret !== '' && secret === shownSecret,
+    };
+  } catch {
+    return { parseError: true };
   }
-  const u = new URL(decoded.data);
-  if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
+}
+
+function decodeDataUrl(url) {
+  const comma = url.indexOf(',');
+  const body = url.slice(comma + 1);
+  return url.slice(0, comma).includes(';base64') ? Buffer.from(body, 'base64').toString('utf8') : decodeURIComponent(body);
+}
+
+async function qrParams(page, label = 'QR') {
+  const src = await page.$eval(QR_SEL, (img) => img.src);
   const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
-  const secret = u.searchParams.get('secret') ?? '';
-  if (!secret || secret !== shown) throw new Error('the QR secret does not match the displayed setup key');
-  return {
-    label: decodeURIComponent(u.pathname.replace(/^\//, '')),
-    issuer: u.searchParams.get('issuer'),
-    algorithm: u.searchParams.get('algorithm'),
-    digits: u.searchParams.get('digits'),
-    period: u.searchParams.get('period'),
-    secret,
+  const renders = await page.$eval(QR_SEL, async (img, scales) => {
+    if (!img.complete) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
+    // Some engines report no intrinsic size for an SVG; the drawn box is then the element's attribute size.
+    const usedAttributeSize = img.naturalWidth === 0;
+    const baseW = usedAttributeSize ? img.width : img.naturalWidth;
+    const baseH = usedAttributeSize ? img.height : img.naturalHeight;
+    const cs = getComputedStyle(img);
+    const metrics = {
+      complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, usedAttributeSize,
+      attributeWidth: img.getAttribute('width'), renderedWidth: Math.round(img.getBoundingClientRect().width),
+      devicePixelRatio: window.devicePixelRatio, display: cs.display, visibility: cs.visibility, opacity: cs.opacity,
+    };
+    const out = [];
+    for (const scale of scales) {
+      try {
+        const iw = baseW * scale, ih = baseH * scale;
+        const pad = Math.round(iw * 0.12);
+        const canvas = document.createElement('canvas');
+        canvas.width = iw + 2 * pad; canvas.height = ih + 2 * pad;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, pad, pad, iw, ih);
+        out.push({ scale, iw, pad, png: canvas.toDataURL('image/png') });
+      } catch (error) {
+        out.push({ scale, error: String(error.message ?? error) });
+      }
+    }
+    return { metrics, out };
+  }, QR_SCALES);
+
+  const decoded = [];
+  for (const r of renders.out) {
+    if (r.error) { decoded.push({ scale: r.scale, error: r.error }); continue; }
+    const png = PNG.sync.read(Buffer.from(r.png.slice(r.png.indexOf(',') + 1), 'base64'));
+    const jsqrText = await decodeWith('jsqr', png.data, png.width, png.height);
+    const zxingText = await decodeWith('zxing', png.data, png.width, png.height);
+    decoded.push({ ...r, png, jsqrText, zxingText, agreed: jsqrText !== null && jsqrText === zxingText });
+  }
+  const winner = decoded.find((r) => r.agreed);
+  if (winner) {
+    const u = new URL(winner.jsqrText);
+    if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
+    const secret = u.searchParams.get('secret') ?? '';
+    if (!secret || secret !== shown) throw new Error('the QR secret does not match the displayed setup key');
+    return {
+      label: decodeURIComponent(u.pathname.replace(/^\//, '')),
+      issuer: u.searchParams.get('issuer'),
+      algorithm: u.searchParams.get('algorithm'),
+      digits: u.searchParams.get('digits'),
+      period: u.searchParams.get('period'),
+      secret,
+      scale: winner.scale,
+    };
+  }
+
+  // Not decoded: keep what is needed to find the cause. Nothing printed here or in the error carries the secret or URI.
+  qrFailures += 1;
+  const tag = String(qrFailures);
+  fs.mkdirSync(OUT, { recursive: true });
+  const svgText = decodeDataUrl(src);
+  fs.writeFileSync(path.join(OUT, `qr-undecoded-${tag}.svg`), svgText);
+  const matrix = svgMatrix(svgText);
+  const diag = {
+    label, image: renders.metrics,
+    svg: { bytes: svgText.length, moduleGrid: matrix?.n ?? null, darkModules: matrix ? matrix.dark.reduce((a, b) => a + b, 0) : null },
+    matrix: null, renders: [],
   };
+  if (matrix) {
+    const rgba = matrixRgba(matrix);
+    const mj = await decodeWith('jsqr', rgba.data, rgba.width, rgba.height);
+    const mz = await decodeWith('zxing', rgba.data, rgba.width, rgba.height);
+    diag.matrix = { jsqrDecodes: mj !== null, zxingDecodes: mz !== null, decodersAgree: mj !== null && mj === mz, uri: uriShape(mj ?? mz ?? '', shown) };
+  }
+  for (const r of decoded) {
+    if (r.error) { diag.renders.push({ scale: r.scale, error: r.error }); continue; }
+    const entry = { scale: r.scale, pixels: [r.png.width, r.png.height], jsqrDecodes: r.jsqrText !== null, zxingDecodes: r.zxingText !== null, decodersAgree: r.agreed };
+    if (matrix) {
+      // Each module's centre in the render, read as dark or light, compared with the SVG's own module grid.
+      const ms = r.iw / matrix.n;
+      let mismatches = 0;
+      const sample = [];
+      for (let y = 0; y < matrix.n; y++) for (let x = 0; x < matrix.n; x++) {
+        const px = Math.round(r.pad + (x + 0.5) * ms), py = Math.round(r.pad + (y + 0.5) * ms);
+        const i = (py * r.png.width + px) * 4;
+        const lum = 0.299 * r.png.data[i] + 0.587 * r.png.data[i + 1] + 0.114 * r.png.data[i + 2];
+        if ((lum < 128) !== (matrix.dark[y * matrix.n + x] === 1)) { mismatches += 1; if (sample.length < 8) sample.push([x, y]); }
+      }
+      Object.assign(entry, { modules: matrix.n * matrix.n, moduleMismatches: mismatches, mismatchSample: sample });
+    }
+    diag.renders.push(entry);
+    fs.writeFileSync(path.join(OUT, `qr-render-${tag}-${r.scale}x.png`), PNG.sync.write(r.png));
+  }
+  fs.writeFileSync(path.join(OUT, `qr-diagnostics-${tag}.json`), JSON.stringify(diag, null, 2));
+  const per = diag.renders.map((r) => (r.error ? `${r.scale}x error` : `${r.scale}x ${r.decodersAgree ? 'decodes' : r.jsqrDecodes || r.zxingDecodes ? 'decoders disagree' : 'no decode'}${r.moduleMismatches !== undefined ? `, module mismatches ${r.moduleMismatches}/${r.modules}` : ''}`)).join('; ');
+  const m = diag.matrix ? (diag.matrix.decodersAgree ? 'decodes in both engines' : 'does not decode in both engines') : 'not parsed';
+  throw new Error(`the QR image does not decode (${per}); the SVG's own module grid ${m} (see qr-diagnostics-${tag}.json)`);
 }
 
 // ---- sign-in (one context per role per app) ---------------------------------------------------------
@@ -165,9 +282,13 @@ async function signIn(browser, base, creds, label) {
   // A QR that fails its own check is reported on the MFA route; sign-in falls back to the displayed key so that one
   // finding does not block every authenticated route.
   let secret;
+  let via = 'qr';
+  let qrError = null;
   try {
-    secret = (await qrParams(page)).secret;
-  } catch {
+    secret = (await qrParams(page, label)).secret;
+  } catch (error) {
+    via = 'manual-key-fallback';
+    qrError = String(error.message ?? error).slice(0, 300);
     secret = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
   }
   await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
@@ -175,7 +296,7 @@ async function signIn(browser, base, creds, label) {
   await page.waitForFunction(() => !/\/(login|mfa\/)/.test(location.pathname), { timeout: 45000 });
   const at = new URL(page.url()).pathname;
   if (/\/(login|mfa\/)/.test(at)) throw new Error(`${label}: sign-in did not complete (at ${at})`);
-  return { context, page };
+  return { context, page, enrolment: { via, qrError, signedIn: true } };
 }
 
 /** Password step only: leaves the browser on the MFA page the state needs (setup or verify). */
@@ -254,14 +375,53 @@ const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9$%]+/g, '');
  * still open after that are recorded as notes, not failures: a server that never answers shows up as a missing
  * control or text, and a request the page does not need (session touch, favicon, prefetch) must not decide readiness.
  */
+/**
+ * Readiness before a screenshot: fonts loaded, every visible image loaded, no region still loading, the route's
+ * required text shown, and its controls visible and enabled. Polled for READY_WAIT_MS; whatever is still unmet is
+ * returned and reported as a capture error. This is not a network-silence rule.
+ */
+const READY_WAIT_MS = 10000;
+async function readiness(page, route) {
+  await page.evaluate(() => document.fonts.ready);
+  const deadline = Date.now() + READY_WAIT_MS;
+  let problems;
+  do {
+    problems = await page.evaluate((spec) => {
+      const out = [];
+      if (document.fonts.status !== 'loaded') out.push(`fonts are ${document.fonts.status}`);
+      const shownImages = [...document.images].filter((i) => i.getBoundingClientRect().width > 0);
+      const unloaded = shownImages.filter((i) => !i.complete || (i.naturalWidth === 0 && !i.src.startsWith('data:image/svg')));
+      if (unloaded.length) out.push(`${unloaded.length} image(s) not loaded (${unloaded.slice(0, 3).map((i) => i.getAttribute('alt') || i.src.slice(-40)).join(', ')})`);
+      const busy = document.querySelectorAll('[aria-busy="true"]').length;
+      if (busy) out.push(`${busy} region(s) still loading (aria-busy)`);
+      const bodyText = document.body.innerText || '';
+      for (const t of spec.requires) if (!bodyText.includes(t)) out.push(`required text not shown yet: "${t.slice(0, 60)}"`);
+      // A control is usable when some element matching it is shown (a page can carry a hidden copy for another layout).
+      const shown = (el) => {
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+      };
+      for (const sel of spec.controls) {
+        const matches = [...document.querySelectorAll(sel)];
+        if (matches.length === 0) { out.push(`control missing: ${sel}`); continue; }
+        const usable = matches.filter((el) => shown(el) && !(el.tagName === 'BUTTON' && el.disabled));
+        if (usable.length === 0) out.push(`control not visible or disabled: ${sel}`);
+      }
+      return out;
+    }, { controls: route.controls ?? [], requires: route.requires ?? [] });
+    if (problems.length === 0) break;
+    await new Promise((r) => setTimeout(r, 250));
+  } while (Date.now() < deadline);
+  return problems;
+}
+
 async function openRoute(page, route, app, viewport) {
   await page.setViewport(VIEWPORTS[viewport]);
   // The MFA setup state exists only on the page the password step leaves open: revisiting it is not the same state
   // (the original answers a revisit with /login), so that page is captured as it is.
   if (route.auth === 'mfa-setup') {
-    await page.evaluate(() => document.fonts.ready);
-    await new Promise((r) => setTimeout(r, 250));
-    return [];
+    return { notes: [], unready: await readiness(page, route) };
   }
   const pending = trackPending(page);
   const began = Date.now();
@@ -273,11 +433,10 @@ async function openRoute(page, route, app, viewport) {
   const notes = [];
   if (!idle) {
     const waiting = open.slice(0, 6).map((v) => `${v.label} (open ${Math.round((Date.now() - v.since) / 1000)}s)`).join(' ; ') || 'none started by this navigation';
-    notes.push(`${app} ${viewport}: loaded at ${page.url()}; network still busy after ${NET_IDLE_TIMEOUT_MS / 1000}s: ${waiting}`);
+    // An unresolved diagnostic, kept visible in the results. It does not decide readiness.
+    notes.push(`UNRESOLVED diagnostic (not a readiness failure): ${app} ${viewport}: loaded at ${page.url()}; network still busy after ${NET_IDLE_TIMEOUT_MS / 1000}s: ${waiting}`);
   }
-  await page.evaluate(() => document.fonts.ready);
-  await new Promise((r) => setTimeout(r, 250));
-  return notes;
+  return { notes, unready: await readiness(page, route) };
 }
 
 /** Requests started on this page and not yet finished, so a page that never settles names what it is waiting for. */
@@ -460,15 +619,17 @@ try {
           }
           await keepAlive(page);
           const began = Date.now();
-          row.notes.push(...(await openRoute(page, appRouteSpec, app, viewport)));
+          const opened = await openRoute(page, appRouteSpec, app, viewport);
+          row.notes.push(...opened.notes);
+          row.errors.push(...opened.unready.map((u) => `${app}: not ready before capture: ${u}`));
           console.log(`[${clock()}]   ${app} ${route.path} ${viewport} loaded in ${Date.now() - began} ms`);
           const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
           if (appRouteSpec.qrCheck) {
             try {
-              qrByApp[app] = await qrParams(page);
+              qrByApp[app] = await qrParams(page, `${app} ${route.path} ${viewport}`);
             } catch (error) {
-              row.errors.push(`${app}: QR check: ${String(error.message ?? error).slice(0, 200)}`);
+              row.errors.push(`${app}: QR check: ${String(error.message ?? error).slice(0, 500)}`);
             }
           }
           facts[app] = found.facts;
@@ -568,6 +729,13 @@ try {
           : await signIn(browser, APPS[app], CREDS[role], `${app} ${role}`);
         sessions[role][app] = s.page;
         contexts.push(s.context);
+        if (s.enrolment) {
+          ENROLMENTS.push({ role, app, ...s.enrolment });
+          if (s.enrolment.via !== 'qr') {
+            failed = true;
+            console.log(`::error title=parity enrolment ${role} ${app}::the sign-in used the displayed key, not the decoded QR secret: ${escapeAnnotation(s.enrolment.qrError ?? '')}`);
+          }
+        }
       } catch (error) {
         failed = true;
         console.log(`::error title=parity sign-in ${role} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 400))}`);
@@ -617,6 +785,7 @@ const checks = results.map((r) => ({
   differentPercent: r.differentPercent ?? null,
   screenshots: { original: `${r.slug}.original.png`, php: `${r.slug}.php.png`, diff: `${r.slug}.diff.png` },
   errors: r.errors.map((e) => e.slice(0, 300)).slice(0, 6),
+  notes: r.notes.map((n) => n.slice(0, 300)).slice(0, 6),
 }));
 const contractRoutes = SPEC.routes.map((r) => r.path);
 const doc = {
@@ -631,6 +800,7 @@ const doc = {
     failed: checks.filter((c) => !c.passed).length,
     failing: checks.filter((c) => !c.passed).map((c) => `${c.route} ${c.viewport}`),
   },
+  enrolments: ENROLMENTS,
   checks,
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));

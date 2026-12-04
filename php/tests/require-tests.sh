@@ -114,6 +114,13 @@ else
     'FmbTest\SessionEndpointsTest::testSignedInCustomerWithItsTokenIsKeptAlive'
     'FmbTest\SessionEndpointsTest::testWrongTokenIsRefused'
     'FmbTest\SessionEndpointsTest::testNoSessionIsRefused'
+    'FmbTest\AdminSecurityTest::testSearchMatchesApprovedCustomersByNameEmailAndUsernameIgnoringCase'
+    'FmbTest\AdminSecurityTest::testSearchOmitsPendingCustomersAndAdministratorsFromTheCustomerList'
+    'FmbTest\AdminSecurityTest::testSearchTreatsWildcardCharactersAsLiterals'
+    'FmbTest\AdminSecurityTest::testSearchShowsAtMostThirtyCustomersWithANotice'
+    'FmbTest\AdminSecurityTest::testCustomerCannotSearchTheAdminCustomerList'
+    'FmbTest\AdminSecurityTest::testLockedAdministratorIsRefusedOnEveryAdminAction'
+    'FmbTest\AdminSecurityTest::testResetRefusesInvalidAndIneligibleTargetsWithoutChangingOthers'
   )
 fi
 
