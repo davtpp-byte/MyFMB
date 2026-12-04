@@ -68,26 +68,6 @@ final class MoneyController
         }
     }
 
-    public static function withdraw(): void
-    {
-        $user = Guard::requireUser();
-        Guard::requireCsrf();
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        try {
-            LinkedAccounts::withdraw(
-                (int) $user['id'],
-                (string) Http::post('accountId'),
-                (string) Http::post('destinationId'),
-                (string) Http::post('amount'),
-                (string) Http::post('paymentMethod'),
-                $now
-            );
-            Http::redirect('/linked-accounts?notice=withdraw-submitted');
-        } catch (PaymentException $e) {
-            Http::redirect('/linked-accounts?error=' . rawurlencode($e->codeName));
-        }
-    }
-
     public static function deposit(): void
     {
         $user = Guard::requireUser();

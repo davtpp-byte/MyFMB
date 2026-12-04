@@ -15,7 +15,6 @@ final class Notices
         'challenge-issued' => ['Verification challenge started. Share the displayed amounts with the customer through a separate trusted channel.', false],
         'external-rejected' => ['Linked destination rejected.', false],
         'external-verified' => ['External account verified.', false],
-        'withdraw-submitted' => ['Withdrawal submitted for approval. It posts only after an administrator approves it.', false],
         'deposit-submitted' => ['Mobile deposit submitted for approval. The balance updates after an administrator approves it.', false],
         'product-submitted' => ['Application submitted. The product will appear on your accounts after it is approved.', false],
         'product-approved' => ['Application approved. The product is now on the customer\'s accounts.', false],

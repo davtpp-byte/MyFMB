@@ -63,7 +63,6 @@ $router->add('GET', '/transactions/{id}', [ServicesController::class, 'receipt']
 
 $router->add('GET', '/linked-accounts', [MoneyController::class, 'linked']);
 $router->add('POST', '/linked-accounts', [MoneyController::class, 'addLinked']);
-$router->add('POST', '/linked-accounts/withdraw', [MoneyController::class, 'withdraw']);
 $router->add('POST', '/linked-accounts/{id}/verify', [MoneyController::class, 'verifyLinked']);
 $router->add('GET', '/mobile-deposit', [MoneyController::class, 'deposit']);
 $router->add('POST', '/mobile-deposit', [MoneyController::class, 'submitDeposit']);
