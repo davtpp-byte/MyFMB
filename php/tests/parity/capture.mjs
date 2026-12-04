@@ -82,16 +82,20 @@ async function qrParams(page) {
   // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
   const pixels = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
     if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
-    // Drawn at 4x: a vector (SVG) image is re-rasterised at that size, so module edges are not blurred at 220 px.
+    // Drawn at 4x (a vector image is re-rasterised at that size, so module edges are not blurred at 220 px), then
+    // given a white border of about 5 modules. The rendered code has a 1-module quiet zone, which phones accept but
+    // jsQR does not reliably find; the padding is the standard quiet zone for the decoder only.
     const scale = 4;
-    const w = (img.naturalWidth || img.width) * scale, h = (img.naturalHeight || img.height) * scale;
+    const iw = (img.naturalWidth || img.width) * scale, ih = (img.naturalHeight || img.height) * scale;
+    const pad = Math.round(iw * 0.12);
+    const w = iw + 2 * pad, h = ih + 2 * pad;
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(img, pad, pad, iw, ih);
     return { w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) };
   });
   const decoded = jsQR(Uint8ClampedArray.from(pixels.data), pixels.w, pixels.h);

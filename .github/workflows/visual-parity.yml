@@ -53,6 +53,11 @@ jobs:
       - name: Install the original app (locked)
         run: npm ci --no-audit --no-fund
 
+      - name: The PHP stylesheet is current (rebuilt from the views; a stale file drops responsive classes)
+        run: |
+          npm run build:php-css
+          git diff --exit-code -- php/public/assets/app.css || { echo 'php/public/assets/app.css is stale: run npm run build:php-css and commit the result'; exit 1; }
+
       - name: Build the original app (SQLite, as in its own e2e run)
         env:
           DATABASE_PROVIDER: sqlite
