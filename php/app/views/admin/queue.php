@@ -21,7 +21,7 @@ $methodLabel = ['ACH' => 'ACH', 'WIRE' => 'Wire', 'BILL_PAY' => 'Bill pay', 'MOB
       <button type="submit" name="mode" value="REAL_LIFE" aria-pressed="<?= $isRealLife ? 'true' : 'false' ?>" class="rounded border-2 px-4 py-2 text-sm font-bold disabled:opacity-50 <?= $isRealLife ? 'border-teal-900 bg-teal-900 text-white' : 'border-teal-700 bg-white text-teal-900' ?>">Real-life</button>
     </div>
   </form>
-  <p class="mt-3 text-xs leading-relaxed text-gray-700"><?= $isRealLife ? 'Customer payments follow the posting date you approve, with Eastern-time cutoffs and business days.' : 'New payment approvals post immediately. No posting-date selection is required.' ?></p>
+  <p class="mt-3 text-xs leading-relaxed text-gray-700"><?= $isRealLife ? 'Customer payments follow the posting date you approve, with Eastern-time cutoffs and business days.' : 'New payment approvals post immediately. No posting-date selection is required.' ?> Direct admin payments and non-payment approvals take effect immediately in both modes.</p>
   <p class="mt-1 text-xs font-semibold text-gray-700">Switching never changes an existing scheduled payment. Both modes use the same accounts and receive Telegram notifications; Telegram asks for its own explicit approval mode.</p>
 </section>
 <nav aria-label="Admin sections" class="mb-4 flex flex-wrap gap-3 text-sm font-semibold text-bank-blue">
