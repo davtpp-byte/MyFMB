@@ -152,6 +152,8 @@ async function notice() {
 }
 async function go(p) {
   await page.goto(BASE + p, { waitUntil: 'load' });
+  // Original review cards are closed disclosures; open them so their controls are clickable.
+  await page.evaluate(() => document.querySelectorAll('article[data-group] details').forEach((d) => { d.open = true; }));
 }
 async function submitAndWait(selector) {
   await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(selector)]);
