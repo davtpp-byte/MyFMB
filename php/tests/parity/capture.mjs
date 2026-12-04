@@ -93,11 +93,59 @@ const QR_LOG = [];
 
 
 const qrReads = new WeakMap();
-async function qrParams(page, label = 'QR') {
-  const src = await page.$eval(QR_SEL, (img) => img.src);
-  const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
-  // Diagnostics only: a short hash of the displayed key (never the key), the page path, and how many QR reads this page has had.
-  const readOn = { path: new URL(page.url()).pathname, index: (qrReads.get(page) ?? 0) + 1, shownKey: crypto.createHash('sha256').update(shown).digest('hex').slice(0, 16) };
+let qrSeq = 0;
+// Secret-bearing files (SVG, PNG renders, key) go only to PARITY_SECRET_DIR, outside the uploaded results folder.
+const SECRET_DIR = process.env.PARITY_SECRET_DIR ?? null;
+function writeSecret(name, data) {
+  if (!SECRET_DIR) return;
+  fs.mkdirSync(SECRET_DIR, { recursive: true });
+  fs.writeFileSync(path.join(SECRET_DIR, name), data);
+}
+const sha16 = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+/**
+ * Compares the page with a fresh GET of the same URL. Safe for the setup page: while a pending secret is fresh,
+ * Auth::pendingSecret returns the stored secret, so the GET cannot generate a new one (only beginSetup does, when
+ * nothing is pending). Only hashes leave this function.
+ */
+async function freshCompare(page, domSrc, domShown) {
+  const html = await page.evaluate(async () => (await fetch(location.href, { cache: 'no-store', credentials: 'same-origin' })).text());
+  const img = html.match(/<img src="([^"]+)" alt="Authenticator setup QR code"/);
+  const key = html.match(/data-testid=totp-secret[^>]*>([^<]*)</);
+  const freshSrc = img ? img[1].replace(/&amp;/g, '&') : '';
+  const freshShown = key ? key[1].replace(/\s+/g, '') : '';
+  return {
+    keyMatchesDom: freshShown !== '' && freshShown === domShown,
+    imageMatchesDom: freshSrc !== '' && freshSrc === domSrc,
+    freshKeySha: sha16(freshShown), freshSrcSha: sha16(freshSrc), htmlBytes: html.length,
+  };
+}
+
+async function qrParams(page, label = 'QR', opts = {}) {
+  const seq = ++qrSeq;
+  // One browser evaluation: the displayed key, the image's src and currentSrc, its load state, and a marker that
+  // identifies the document. A changed marker means the page was replaced; an unchanged one means it was not.
+  const state = await page.evaluate((sel) => {
+    const img = document.querySelector(sel);
+    const key = document.querySelector('[data-testid=totp-secret]');
+    if (!window.__fmbQrDoc) window.__fmbQrDoc = Math.random().toString(36).slice(2, 10);
+    return {
+      src: img ? img.src : '', currentSrc: img ? img.currentSrc : '', complete: img ? img.complete : false,
+      naturalWidth: img ? img.naturalWidth : 0, shown: (key ? key.textContent : '').replace(/\s+/g, ''),
+      doc: window.__fmbQrDoc, imgCount: document.querySelectorAll(sel).length, readyState: document.readyState,
+      navEntries: performance.getEntriesByType('navigation').length,
+    };
+  }, QR_SEL);
+  const src = state.src;
+  const shown = state.shown;
+  const readState = {
+    seq, doc: state.doc, imgCount: state.imgCount, navEntries: state.navEntries, readyState: state.readyState,
+    complete: state.complete, naturalWidth: state.naturalWidth, currentSrcIsSrc: state.currentSrc === state.src,
+    srcSha: sha16(src), shownSha: sha16(shown), path: new URL(page.url()).pathname, fresh: null,
+  };
+  writeSecret(`qr-${seq}-key.json`, JSON.stringify({ label, key: shown }));
+  // Diagnostics only: a short hash of the displayed key (never the key), the page path, and the read's index on this page.
+  const readOn = { path: readState.path, index: (qrReads.get(page) ?? 0) + 1, shownKey: readState.shownSha, state: readState };
   qrReads.set(page, readOn.index);
   const renders = await page.$eval(QR_SEL, async (img, scales) => {
     if (!img.complete) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
@@ -143,6 +191,9 @@ async function qrParams(page, label = 'QR') {
   const fingerprint = crypto.createHash('sha256').update(svgText).digest('hex').slice(0, 16);
   const grid = svgMatrix(svgText);
   const structure = grid ? qrStructure(grid) : null;
+  writeSecret(`qr-${seq}.svg`, svgText);
+  for (const r of decoded) if (r.png) writeSecret(`qr-${seq}-${r.scale}x.png`, PNG.sync.write(r.png));
+  if (opts.fresh) readState.fresh = await freshCompare(page, src, shown);
   if (winner) {
     const u = new URL(winner.jsqrText);
     if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
@@ -164,7 +215,6 @@ async function qrParams(page, label = 'QR') {
   qrFailures += 1;
   const tag = String(qrFailures);
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, `qr-undecoded-${tag}.svg`), svgText);
   const matrix = svgMatrix(svgText);
   const diag = {
     label, image: renders.metrics,
@@ -197,7 +247,6 @@ async function qrParams(page, label = 'QR') {
       Object.assign(entry, { modules: matrix.n * matrix.n, moduleMismatches: mismatches, mismatchSample: sample });
     }
     diag.renders.push(entry);
-    fs.writeFileSync(path.join(OUT, `qr-render-${tag}-${r.scale}x.png`), PNG.sync.write(r.png));
   }
   fs.writeFileSync(path.join(OUT, `qr-diagnostics-${tag}.json`), JSON.stringify(diag, null, 2));
   const per = diag.renders.map((r) => (r.error ? `${r.scale}x error` : `${r.scale}x ${r.decodersAgree ? 'decodes' : r.jsqrDecodes || r.zxingDecodes ? 'decoders disagree' : 'no decode'}${r.moduleMismatches !== undefined ? `, module mismatches ${r.moduleMismatches}/${r.modules}` : ''}`)).join('; ');
@@ -390,27 +439,49 @@ async function openRoute(page, route, app, viewport) {
   await page.waitForFunction(() => document.readyState === 'complete', { timeout: NAV_TIMEOUT_MS });
   const idle = await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS }).then(() => true, () => false);
   // Only requests started by this navigation count; entries left from earlier routes are reported as stale.
-  const open = [...pending.values()].filter((v) => v.since >= began);
+  const open = [...pending.open.values()].filter((v) => v.since >= began);
   const notes = [];
   if (!idle) {
     const waiting = open.slice(0, 6).map((v) => `${v.label} (open ${Math.round((Date.now() - v.since) / 1000)}s)`).join(' ; ') || 'none started by this navigation';
     // An unresolved diagnostic, kept visible in the results. It does not decide readiness.
     notes.push(`UNRESOLVED diagnostic (not a readiness failure): ${app} ${viewport}: loaded at ${page.url()}; network still busy after ${NET_IDLE_TIMEOUT_MS / 1000}s: ${waiting}`);
   }
-  return { notes, unready: await readiness(page, route) };
+  return { notes, unready: await readiness(page, route), stalled: open };
 }
 
-/** Requests started on this page and not yet finished, so a page that never settles names what it is waiting for. */
+/** Requests started on this page. Open ones name what a page is waiting for; finished ones keep their outcome. */
 function trackPending(page) {
   if (!pendingByPage.has(page)) {
-    const map = new Map();
-    pendingByPage.set(page, map);
-    page.on('request', (req) => map.set(req, { label: `${req.method()} ${req.url().replace(/^https?:\/\/[^/]+/, '')}`, since: Date.now() }));
-    const done = (req) => map.delete(req);
-    page.on('requestfinished', done);
-    page.on('requestfailed', done);
+    const state = { open: new Map(), all: [] };
+    pendingByPage.set(page, state);
+    const entryOf = (req) => state.open.get(req);
+    const finish = (req, result) => {
+      const e = entryOf(req);
+      if (!e) return;
+      e.ended = Date.now();
+      e.result = result;
+      state.open.delete(req);
+    };
+    page.on('request', (req) => {
+      const e = { label: `${req.method()} ${req.url().replace(/^https?:\/\/[^/]+/, '')}`, since: Date.now(), status: null, ended: null, result: null };
+      state.open.set(req, e);
+      state.all.push(e);
+    });
+    page.on('response', (res) => { const e = entryOf(res.request()); if (e) e.status = res.status(); });
+    page.on('requestfinished', (req) => finish(req, 'finished'));
+    page.on('requestfailed', (req) => finish(req, `failed (${req.failure()?.errorText ?? 'unknown error'})`));
   }
   return pendingByPage.get(page);
+}
+
+/** Outcome of each request that stalled, read after the screenshot: finished or failed (with status), or still open. */
+function stallOutcomes(entries, app, viewport) {
+  return entries.map((e) => {
+    if (e.result) {
+      return `STALL OUTCOME (diagnostic, not a readiness failure): ${app} ${viewport}: ${e.label} ${e.result}, HTTP ${e.status ?? 'none'}, ${Math.round((e.ended - e.since) / 1000)}s after it started`;
+    }
+    return `UNRESOLVED diagnostic (not a readiness failure): ${app} ${viewport}: ${e.label} still open ${Math.round((Date.now() - e.since) / 1000)}s after it started`;
+  });
 }
 const pendingByPage = new WeakMap();
 const NAV_TIMEOUT_MS = 30000;
@@ -588,13 +659,14 @@ try {
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
           if (appRouteSpec.qrCheck) {
             try {
-              qrByApp[app] = await qrParams(page, `${app} ${route.path} ${viewport}`);
+              qrByApp[app] = await qrParams(page, `${app} ${route.path} ${viewport}`, { fresh: app === 'php' });
             } catch (error) {
               row.errors.push(`${app}: QR check: ${String(error.message ?? error).slice(0, 500)}`);
             }
           }
           facts[app] = found.facts;
           shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`), appRouteSpec.mask);
+          row.notes.push(...stallOutcomes(opened.stalled ?? [], app, viewport));
           if (app === 'php' && viewport === 'mobile' && found.facts.scrollWidth > VIEWPORTS.mobile.width) {
             row.errors.push(`php: scrolls sideways on mobile (document ${found.facts.scrollWidth}px wide)`);
           }

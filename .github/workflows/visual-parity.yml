@@ -118,9 +118,29 @@ jobs:
           PHP_URL: http://127.0.0.1:8082/fmb.com
           CHROME_PATH: /usr/bin/google-chrome
           PARITY_OUT: "${{ runner.temp }}/parity-out"
+          # Secret-bearing QR files (the SVG source, its renders, the displayed key) are written here, never to PARITY_OUT.
+          PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
           # The commit under test. On pull_request events GITHUB_SHA is a merge commit, so the head is passed explicitly.
           PARITY_HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}"
         run: node capture.mjs
+
+      - name: Independent QR decode (OpenCV and zxing-cpp; prints booleans only)
+        if: always()
+        env:
+          PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
+        run: |
+          if [ ! -d "$PARITY_SECRET_DIR" ]; then
+            echo "no QR reads were recorded"
+          else
+            sudo apt-get update -q >/dev/null 2>&1 && sudo apt-get install -y -q libcairo2 >/dev/null 2>&1 || echo "libcairo2 unavailable: SVG sources will not be rasterised"
+            python3 -m venv "$RUNNER_TEMP/qr-venv"
+            "$RUNNER_TEMP/qr-venv/bin/pip" install -q opencv-python-headless numpy cairosvg zxing-cpp pillow || echo "decoder install failed"
+            "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$PARITY_SECRET_DIR" || echo "independent decode failed"
+          fi
+
+      - name: Remove the secret-bearing QR files (always)
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv"
 
       - name: Keep the server logs with the results
         if: always()
