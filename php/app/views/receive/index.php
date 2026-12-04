@@ -38,12 +38,15 @@ $firstId = $accounts === [] ? '' : (string) $accounts[0]['id'];
 if ($accounts === []) {
     $formHtml = '<p class="text-[12px] text-gray-600">No active account is available to receive a request.</p>';
 } elseif ($review === null) {
-    $formHtml = '<form method="POST" action="' . $actionUrl . '" class="space-y-4">' . $csrfField . $hidden('action', 'request')
+    // Hidden fields go last: space-y-4 adds its margin to the element after a hidden input, which would push the first
+    // visible field down 16px (the original's first child is the select).
+    $formHtml = '<form method="POST" action="' . $actionUrl . '" class="space-y-4">'
         . Ui::select('accountId', 'Deposit into', $accountOptions, $v('accountId') !== '' ? $v('accountId') : $firstId, true)
         . Ui::input('recipientEmail', 'Request from member', ['type' => 'email', 'placeholder' => 'member@example.com', 'hint' => 'The person must have a FMB account.', 'required' => true, 'value' => $v('recipientEmail')])
         . Ui::input('amount', 'Amount', ['inputmode' => 'decimal', 'placeholder' => '$0.00', 'required' => true, 'value' => $v('amount')])
         . Ui::input('memo', 'Reason (optional)', ['placeholder' => 'e.g. Dinner split', 'maxlength' => 120, 'value' => $v('memo') === 'Money request' ? '' : $v('memo')])
         . Ui::button('Review request', 'navy', 'lg', 'w-full', 'submit', '', Icons::svg('HandCoins', 'h-4 w-4'))
+        . $csrfField . $hidden('action', 'request')
         . '</form>';
 } else {
     $selected = '';

@@ -34,7 +34,7 @@ $imageField = static function (string $side, string $label): string {
         . e($label) . '</span>'
         . '<span data-check-empty class="block"><span class="flex h-32 flex-col items-center justify-center gap-1 rounded border border-gray-200 bg-white text-[10.5px] text-gray-500">'
         . Icons::svg('Camera', 'h-5 w-5') . ' Tap to capture or choose image</span></span>'
-        . '<span data-check-preview hidden class="block"><span class="block overflow-hidden rounded border border-gray-200 bg-white">'
+        . '<span data-check-preview hidden><span class="block overflow-hidden rounded border border-gray-200 bg-white">'
         . '<span class="relative block h-32 w-full"><img data-check-img alt="" class="absolute inset-0 h-full w-full object-contain"></span>'
         . '<span data-check-name class="block truncate border-t border-gray-100 px-2 py-1.5 text-[10px] text-gray-500"></span></span></span>'
         . '<input type="file" accept="image/*" capture="environment" required class="sr-only" data-check-input="' . $side . '">'

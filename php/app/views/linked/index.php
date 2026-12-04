@@ -85,7 +85,7 @@ if ($externals === []) {
     $destinations .= '</div>';
 }
 
-$banksPanel = '<div class="px-5 py-7 text-center">' . Icons::svg('Building2', 'mx-auto h-6 w-6 text-gray-400')
+$banksPanel = '<div class="px-5 py-8 text-center">'  // original: py-8 (matches src/components/LinkedAccountsClient.tsx) . Icons::svg('Building2', 'mx-auto h-6 w-6 text-gray-400')
     . '<p class="mt-2 text-[12px] font-semibold text-gray-700">No external accounts linked</p>'
     . '<p class="mt-1 text-[11px] text-gray-500">Connected accounts will appear here.</p></div>';
 

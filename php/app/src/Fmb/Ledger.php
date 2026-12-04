@@ -42,6 +42,18 @@ final class Ledger
         return self::clean($value, 'Account activity', 90);
     }
 
+    /**
+     * The reference shown on a receipt: the transaction's reference, or its record id when it has none (original
+     * transaction.reference ?? transaction.id). Record ids are storage keys and differ between the two apps.
+     *
+     * @param array<string,mixed> $txn
+     */
+    public static function receiptReference(array $txn): string
+    {
+        $reference = $txn['reference'] ?? null;
+        return $reference !== null && $reference !== '' ? (string) $reference : (string) $txn['id'];
+    }
+
     public static function counterparty(?string $value): ?string
     {
         if ($value === null || $value === '') {

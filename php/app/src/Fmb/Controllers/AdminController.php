@@ -119,6 +119,12 @@ final class AdminController
             return $g;
         }, $groups);
         $pendingGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PENDING_APPROVAL'));
+        // Original queue.length: every PENDING_APPROVAL transaction grouped by reference (or id), with no search and no cap.
+        // The displayed list above is filtered by the search box, so the count is taken separately.
+        $pendingTransactionGroups = (int) Db::one(
+            "SELECT COUNT(*) AS n FROM (SELECT 1 FROM transactions WHERE status = 'PENDING_APPROVAL'
+              GROUP BY CASE WHEN NULLIF(reference, '') IS NULL THEN CONCAT('id:', id) ELSE CONCAT('ref:', reference) END) g"
+        )['n'];
 
         // Original Customers picker: search by name, Username / User ID or email; first 30 matches.
         $customerMatches = [];
@@ -148,9 +154,9 @@ final class AdminController
         );
         $scheduledGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PROCESSING'));
         $postingErrors = count(array_filter($scheduledGroups, static fn ($g) => !empty($g['posting_error'])));
-        $pendingTotal = count($pendingGroups) + count($enrollments) + count($productApps) + count($externals);
+        $pendingTotal = $pendingTransactionGroups + count($enrollments) + count($productApps) + count($externals);
         $summary = [
-            ['label' => 'Transactions', 'count' => count($pendingGroups), 'href' => '/admin?view=approvals&filter=payments'],
+            ['label' => 'Transactions', 'count' => $pendingTransactionGroups, 'href' => '/admin?view=approvals&filter=payments'],
             ['label' => 'Enrollments', 'count' => count($enrollments), 'href' => '/admin?view=approvals&filter=enrollments'],
             ['label' => 'Account & card applications', 'count' => count($productApps), 'href' => '/admin?view=approvals&filter=products'],
             ['label' => 'External accounts', 'count' => count($externals), 'href' => '/admin?view=approvals&filter=external'],
