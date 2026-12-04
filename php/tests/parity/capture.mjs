@@ -104,21 +104,37 @@ function writeSecret(name, data) {
 const sha16 = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 /**
- * Compares the page with a fresh GET of the same URL. Safe for the setup page: while a pending secret is fresh,
- * Auth::pendingSecret returns the stored secret, so the GET cannot generate a new one (only beginSetup does, when
- * nothing is pending). Only hashes leave this function.
+ * Compares the page with fresh GETs of the same URL, three times. Safe for the setup page: while a pending secret is
+ * fresh, Auth::pendingSecret returns the stored secret, so a GET cannot generate a new one (only beginSetup does, and
+ * only when nothing is pending). Each fresh SVG is decoded here (jsQR and ZXing on its module grid) and written to the
+ * secret directory; only hashes and booleans are returned.
  */
-async function freshCompare(page, domSrc, domShown) {
-  const html = await page.evaluate(async () => (await fetch(location.href, { cache: 'no-store', credentials: 'same-origin' })).text());
-  const img = html.match(/<img src="([^"]+)" alt="Authenticator setup QR code"/);
-  const key = html.match(/data-testid=totp-secret[^>]*>([^<]*)</);
-  const freshSrc = img ? img[1].replace(/&amp;/g, '&') : '';
-  const freshShown = key ? key[1].replace(/\s+/g, '') : '';
-  return {
-    keyMatchesDom: freshShown !== '' && freshShown === domShown,
-    imageMatchesDom: freshSrc !== '' && freshSrc === domSrc,
-    freshKeySha: sha16(freshShown), freshSrcSha: sha16(freshSrc), htmlBytes: html.length,
-  };
+async function freshCompare(page, seq, domSrc, domShown) {
+  const samples = [];
+  for (let i = 1; i <= 3; i++) {
+    const html = await page.evaluate(async () => (await fetch(location.href, { cache: 'no-store', credentials: 'same-origin' })).text());
+    const img = html.match(/<img src="([^"]+)" alt="Authenticator setup QR code"/);
+    const key = html.match(/data-testid="?totp-secret"?[^>]*>([^<]*)</);
+    const src = img ? img[1].replace(/&amp;/g, '&') : '';
+    const shown = key ? key[1].replace(/\s+/g, '') : '';
+    const sample = { i, htmlBytes: html.length, keyPresent: shown !== '', keyMatchesDom: shown !== '' && shown === domShown, imageMatchesDom: src !== '' && src === domSrc, srcSha: sha16(src), keySha: sha16(shown) };
+    if (src) {
+      const svgText = decodeDataUrl(src);
+      writeSecret(`qr-${seq}-fresh${i}.svg`, svgText);
+      const grid = svgMatrix(svgText);
+      if (grid) {
+        const rgba = matrixRgba(grid);
+        const jsqrText = await decodeWith('jsqr', rgba.data, rgba.width, rgba.height);
+        const zxingText = await decodeWith('zxing', rgba.data, rgba.width, rgba.height);
+        const text = jsqrText ?? zxingText;
+        sample.grid = { modules: grid.n, jsqrDecodes: jsqrText !== null, zxingDecodes: zxingText !== null, secretMatchesDisplayed: text !== null && uriShape(text, shown).secretMatchesDisplayed === true };
+      } else {
+        sample.grid = null;
+      }
+    }
+    samples.push(sample);
+  }
+  return { samples };
 }
 
 async function qrParams(page, label = 'QR', opts = {}) {
@@ -193,7 +209,7 @@ async function qrParams(page, label = 'QR', opts = {}) {
   const structure = grid ? qrStructure(grid) : null;
   writeSecret(`qr-${seq}.svg`, svgText);
   for (const r of decoded) if (r.png) writeSecret(`qr-${seq}-${r.scale}x.png`, PNG.sync.write(r.png));
-  if (opts.fresh) readState.fresh = await freshCompare(page, src, shown);
+  if (opts.fresh) readState.fresh = await freshCompare(page, seq, src, shown);
   if (winner) {
     const u = new URL(winner.jsqrText);
     if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');

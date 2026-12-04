@@ -102,18 +102,21 @@ for seq in seqs:
     parts = []
     decoded_secrets = set()
 
-    svg_path = os.path.join(secret_dir, f'qr-{seq}.svg')
-    if svg_ok and os.path.exists(svg_path):
+    svg_paths = sorted(glob.glob(os.path.join(secret_dir, f'qr-{seq}.svg'))) + sorted(glob.glob(os.path.join(secret_dir, f'qr-{seq}-fresh*.svg')))
+    for svg_path in svg_paths:
+        tag = os.path.basename(svg_path)[len(f'qr-{seq}'):-len('.svg')] or 'read'
+        if not svg_ok:
+            break
         with open(svg_path, 'rb') as fh:
             svg = fh.read()
         for scale in (2, 4):
             try:
                 png = cairosvg.svg2png(bytestring=svg, scale=scale)
             except Exception as error:
-                parts.append(f'svg {scale}x raster error ({type(error).__name__})')
+                parts.append(f'{tag} svg {scale}x raster error ({type(error).__name__})')
                 continue
             hits = decode_png_bytes(png)
-            parts.append(f'svg {scale}x ' + engines_text(hits))
+            parts.append(f'{tag} svg {scale}x ' + engines_text(hits))
             decoded_secrets.update(secret_of(t) for t in hits.values())
 
     for png_path in sorted(glob.glob(os.path.join(secret_dir, f'qr-{seq}-*x.png'))):

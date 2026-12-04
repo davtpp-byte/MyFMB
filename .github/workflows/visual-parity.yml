@@ -135,7 +135,9 @@ jobs:
             sudo apt-get update -q >/dev/null 2>&1 && sudo apt-get install -y -q libcairo2 >/dev/null 2>&1 || echo "libcairo2 unavailable: SVG sources will not be rasterised"
             python3 -m venv "$RUNNER_TEMP/qr-venv"
             "$RUNNER_TEMP/qr-venv/bin/pip" install -q opencv-python-headless numpy cairosvg zxing-cpp pillow || echo "decoder install failed"
-            "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$PARITY_SECRET_DIR" || echo "independent decode failed"
+            # Results are printed as notice annotations (booleans and labels only; no secret, URI or SVG text).
+            "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$PARITY_SECRET_DIR" > "$RUNNER_TEMP/qr-independent.txt" 2>&1 || echo "independent decode failed"
+            while IFS= read -r line; do echo "::notice title=qr-independent::$line"; done < "$RUNNER_TEMP/qr-independent.txt"
           fi
 
       - name: Remove the secret-bearing QR files (always)
