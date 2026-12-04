@@ -191,7 +191,7 @@ async function openRoute(page, route, app, viewport) {
   if (route.auth === 'mfa-setup') {
     await page.evaluate(() => document.fonts.ready);
     await new Promise((r) => setTimeout(r, 250));
-    return;
+    return [];
   }
   const pending = trackPending(page);
   const began = Date.now();
