@@ -40,6 +40,9 @@ if [ -z "$mode" ]; then
     'FmbTest\SubpathTest::testTelegramDashboardLinkAtRoot'
     'FmbTest\SubpathTest::testAppBaseUrlWithAFolderIsReported'
     'FmbTest\SubpathTest::testNoViewHasALiteralRootRelativeLink'
+    'FmbTest\ReceiptReferenceTest::testAReferenceIsShownAsItIs'
+    'FmbTest\ReceiptReferenceTest::testWithoutAReferenceTheRecordIdIsShown'
+    'FmbTest\ReceiptReferenceTest::testTheRecordIdIsAlwaysAString'
   )
 else
   required=(
@@ -91,6 +94,23 @@ else
     'FmbTest\BackfillTest::testCustomerWithActivityIsNeverReplaced'
     'FmbTest\BackfillTest::testOpeningHistoryRollsBackWithAFailedStep'
     'FmbTest\BackfillTest::testNestedStepFailureRollsBackOnlyItsOwnWork'
+    'FmbTest\AdminOperationsTest::testDirectEnrollmentCreatesAnApprovedCustomerWithTwoAccounts'
+    'FmbTest\AdminOperationsTest::testDirectEnrollmentWithHistoryProvisionsAnAccountSet'
+    'FmbTest\AdminOperationsTest::testDirectEnrollmentRejectsDuplicatesAndInvalidInputWithoutWriting'
+    'FmbTest\AdminOperationsTest::testResetClearsTheAuthenticatorOfAnEnrolledCustomerOnly'
+    'FmbTest\AdminOperationsTest::testDeletingAnEntryRebuildsTheRunningBalance'
+    'FmbTest\AdminOperationsTest::testDeletingAPairRemovesBothSidesAndCancelsTheLinkedRequest'
+    'FmbTest\AdminOperationsTest::testDeletingAnUnknownEntryChangesNothing'
+    'FmbTest\AdminGuardsTest::testCustomerCannotResetAnAuthenticator'
+    'FmbTest\AdminGuardsTest::testResetWithoutCsrfChangesNothing'
+    'FmbTest\AdminGuardsTest::testResetNeedsTheExplicitConfirmation'
+    'FmbTest\AdminGuardsTest::testAdminResetWithCsrfAndConfirmationClearsTheTarget'
+    'FmbTest\AdminGuardsTest::testCustomerCannotEnrollACustomer'
+    'FmbTest\AdminGuardsTest::testEnrollmentWithoutCsrfCreatesNothing'
+    'FmbTest\AdminGuardsTest::testAdminEnrollmentWithCsrfCreatesTheCustomer'
+    'FmbTest\AdminGuardsTest::testCustomerCannotDeleteAnotherCustomersActivity'
+    'FmbTest\AdminGuardsTest::testActivityDeletionNeedsCsrfAndConfirmation'
+    'FmbTest\AdminGuardsTest::testAdminActivityDeletionWithCsrfAndConfirmationRemovesTheEntry'
   )
 fi
 
