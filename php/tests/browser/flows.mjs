@@ -666,7 +666,7 @@ try {
     await page.type('form[data-passcode-form] input[name=currentPassword]', CUSTOMER_PASSWORD);
     await page.type('form[data-passcode-form] input[name=newPassword]', 'Fresh-passcode-2');
     await page.type('form[data-passcode-form] input[name=totpCode]', '000000');
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button[type=submit]')]);
     expect((await notice()).includes("didn't match"), `wrong code refused, got "${await notice()}"`);
 
     // A correct code from a later 30-second window changes the passcode.
@@ -675,7 +675,7 @@ try {
     await page.type('form[data-passcode-form] input[name=currentPassword]', CUSTOMER_PASSWORD);
     await page.type('form[data-passcode-form] input[name=newPassword]', 'Fresh-passcode-2');
     await page.type('form[data-passcode-form] input[name=totpCode]', code);
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('form[data-passcode-form] button[type=submit]')]);
     expect((await notice()).includes('Your passcode has been changed.'), `passcode changed, got "${await notice()}"`);
   });
 
