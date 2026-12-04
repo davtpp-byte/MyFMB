@@ -92,7 +92,7 @@ jobs:
           bash php/tools/build-release.sh HEAD
           bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
           mkdir -p "$RUNNER_TEMP/fmb-logs"
-          bash php/tests/layout/ci-setup.sh fmb_parity_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-parity.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+          FMB_SKIP_BROWSER_SEED=1 bash php/tests/layout/ci-setup.sh fmb_parity_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-parity.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
           FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" php php/tests/parity/seed-php.php php/tests/parity/fixture.json
 
       - name: Start the PHP app in the subfolder layout

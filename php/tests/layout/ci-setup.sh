@@ -52,7 +52,13 @@ TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 24)
 CFG
 
 # Browser fixtures (CI database only) and one run of the cron command, which queues the simulated notifications.
+# The visual-parity job sets FMB_SKIP_BROWSER_SEED=1: its database must hold only the parity fixture, so that the
+# admin counts can be compared with the original's (the browser seed adds four pending enrollments).
+if [ "${FMB_SKIP_BROWSER_SEED:-0}" != "1" ]; then
 FMB_E2E_SEED=1 php "$REPO/php/tests/browser/seed.php"
 php "$APP/bin/worker.php"
 test "$("${M[@]}" -N "$DB" -e "SELECT COUNT(*) FROM admin_notifications WHERE status = 'MOCK_SENT'")" -ge 1
+else
+  echo "ci-setup: browser fixtures skipped (FMB_SKIP_BROWSER_SEED=1)"
+fi
 echo "ci-setup: database ${DB} ready (admin ${ADMIN_ID}, simulated Telegram)"

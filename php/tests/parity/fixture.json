@@ -64,7 +64,8 @@
       "description": "Payroll deposit",
       "counterparty": "Northwind Payroll",
       "paymentMethod": "ACH",
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-01"
     },
     {
       "account": "checking",
@@ -75,7 +76,8 @@
       "description": "Rent payment",
       "counterparty": "Lakeshore Properties",
       "paymentMethod": "ACH",
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-02"
     },
     {
       "account": "checking",
@@ -86,7 +88,8 @@
       "description": "Market Grocers",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-03"
     },
     {
       "account": "checking",
@@ -97,7 +100,8 @@
       "description": "Corner Coffee",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-04"
     },
     {
       "account": "checking",
@@ -108,7 +112,8 @@
       "description": "Metro transit pass",
       "counterparty": "Metro Transit",
       "paymentMethod": "ACH",
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-05"
     },
     {
       "account": "checking",
@@ -143,7 +148,8 @@
       "description": "Interest paid",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-08"
     },
     {
       "account": "checking",
@@ -154,7 +160,8 @@
       "description": "Quick Pay to Ivy Member",
       "counterparty": "Ivy Member",
       "paymentMethod": "QUICK_PAY",
-      "status": "PENDING_APPROVAL"
+      "status": "PENDING_APPROVAL",
+      "reference": "FMB-PARITY-09"
     },
     {
       "account": "checking",
@@ -166,7 +173,8 @@
       "counterparty": "Metro Power",
       "paymentMethod": "BILL_PAY",
       "status": "PROCESSING",
-      "scheduledDaysAhead": 2
+      "scheduledDaysAhead": 2,
+      "reference": "FMB-PARITY-10"
     },
     {
       "account": "checking",
@@ -177,7 +185,8 @@
       "description": "Online order",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "REJECTED"
+      "status": "REJECTED",
+      "reference": "FMB-PARITY-11"
     },
     {
       "account": "checking",
@@ -188,7 +197,8 @@
       "description": "Check deposit",
       "counterparty": null,
       "paymentMethod": "MOBILE_DEPOSIT",
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-12"
     },
     {
       "account": "checking",
@@ -199,7 +209,8 @@
       "description": "Streaming service",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-13"
     },
     {
       "account": "checking",
@@ -210,7 +221,8 @@
       "description": "Pharmacy",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-14"
     },
     {
       "account": "credit",
@@ -221,7 +233,8 @@
       "description": "Department store",
       "counterparty": null,
       "paymentMethod": null,
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "reference": "FMB-PARITY-15"
     }
   ],
   "_history": "no generated history: the dashboard shows only these rows",

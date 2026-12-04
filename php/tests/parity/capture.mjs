@@ -22,6 +22,7 @@
 import puppeteer from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
+import jsQR from 'jsqr';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,6 +74,31 @@ function totpAt(keyBuf, unixSeconds) {
 }
 if (totpAt(Buffer.from('12345678901234567890'), 59) !== '287082') throw new Error('TOTP self-test failed');
 
+/**
+ * Reads the setup QR code the page shows: decodes the image itself and checks that it encodes a TOTP provisioning URI
+ * whose secret equals the displayed setup key. Returns the URI's parameters (the secret is returned for the code).
+ */
+async function qrParams(page) {
+  const dataUrl = await page.$eval("img[alt='Authenticator setup QR code']", (img) => img.src);
+  if (!dataUrl.startsWith('data:image/png;base64,')) throw new Error('the QR image is not a PNG data URL');
+  const png = PNG.sync.read(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'));
+  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  if (!decoded) throw new Error('the QR image does not decode');
+  const u = new URL(decoded.data);
+  if (u.protocol !== 'otpauth:' || u.host !== 'totp') throw new Error('the QR code does not encode a TOTP provisioning URI');
+  const shown = (await page.$eval('[data-testid=totp-secret]', (el) => el.textContent)).replace(/\s+/g, '');
+  const secret = u.searchParams.get('secret') ?? '';
+  if (!secret || secret !== shown) throw new Error('the QR secret does not match the displayed setup key');
+  return {
+    label: decodeURIComponent(u.pathname.replace(/^\//, '')),
+    issuer: u.searchParams.get('issuer'),
+    algorithm: u.searchParams.get('algorithm'),
+    digits: u.searchParams.get('digits'),
+    period: u.searchParams.get('period'),
+    secret,
+  };
+}
+
 // ---- sign-in (one context per role per app) ---------------------------------------------------------
 async function fill(page, selector, value) {
   const el = await page.waitForSelector(selector, { timeout: 30000 });
@@ -99,8 +125,10 @@ async function signIn(browser, base, creds, label) {
   await submitFormOf(page, 'input[name=password]');
   await page.waitForFunction(() => /\/mfa\/setup$/.test(location.pathname), { timeout: 45000 });
   await page.waitForSelector('[data-testid=totp-secret]', { timeout: 30000 });
-  const secret = await page.$eval('[data-testid=totp-secret]', (el) => el.textContent);
-  await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(secret), Date.now() / 1000));
+  // The code comes from the secret the QR code encodes (qrParams checks it equals the displayed key). Sign-in reaching
+  // the dashboard therefore proves that the QR code enrols the same key the account now uses.
+  const qr = await qrParams(page);
+  await fill(page, 'input[name=totpCode], input[name=code]', totpAt(base32Decode(qr.secret), Date.now() / 1000));
   await submitFormOf(page, 'input[name=totpCode], input[name=code]');
   await page.waitForFunction(() => !/\/(login|mfa\/)/.test(location.pathname), { timeout: 45000 });
   const at = new URL(page.url()).pathname;
@@ -361,6 +389,7 @@ try {
       results.push(row);
       const shots = {};
       const facts = {};
+      const qrByApp = {};
       if (Date.now() > DEADLINE) {
         row.errors.push('not captured: the capture time budget ran out before this route');
         row.passed = false;
@@ -393,6 +422,13 @@ try {
           console.log(`[${clock()}]   ${app} ${route.path} ${viewport} loaded in ${Date.now() - began} ms`);
           const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
+          if (appRouteSpec.qrCheck) {
+            try {
+              qrByApp[app] = await qrParams(page);
+            } catch (error) {
+              row.errors.push(`${app}: QR check: ${String(error.message ?? error).slice(0, 200)}`);
+            }
+          }
           facts[app] = found.facts;
           shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`), appRouteSpec.mask);
           if (app === 'php' && viewport === 'mobile' && found.facts.scrollWidth > VIEWPORTS.mobile.width) {
@@ -406,6 +442,12 @@ try {
         }
       }
 
+      if (qrByApp.original && qrByApp.php) {
+        const pick = (q) => ({ label: q.label, issuer: q.issuer, algorithm: q.algorithm, digits: q.digits, period: q.period });
+        if (JSON.stringify(pick(qrByApp.original)) !== JSON.stringify(pick(qrByApp.php))) {
+          row.errors.push(`QR provisioning parameters differ: original ${JSON.stringify(pick(qrByApp.original))} | php ${JSON.stringify(pick(qrByApp.php))}`);
+        }
+      }
       if (shots.original && shots.php) {
         const a = shots.original, b = shots.php;
         const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
@@ -451,6 +493,10 @@ try {
         row.facts = facts;
       }
 
+      // Element boxes of a failing route, for both apps: the measured position of each text block (layout diagnosis).
+      if (row.errors.length && (facts.original || facts.php)) {
+        row.layout = Object.fromEntries(Object.keys(APPS).map((app) => [app, (facts[app]?.boxes ?? []).slice(0, 90).map((b) => [b.t.slice(0, 40), b.x, b.y, b.w, b.h])]));
+      }
       row.passed = row.errors.length === 0;
       if (!row.passed) failed = true;
       // Full visible text for chosen routes, so the content can be read in the job output.
