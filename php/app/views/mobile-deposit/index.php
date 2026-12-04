@@ -117,13 +117,16 @@ if ($accounts === []) {
         $body = '<form method="POST" action="' . e(url('/mobile-deposit')) . '">'
             . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">' . $serverReview . '</form>';
     } else {
+        // The hidden token goes last: a hidden input first in a space-y form pushes the next visible block down by 20px.
         $body = '<form method="POST" action="' . e(url('/mobile-deposit')) . '" class="space-y-5" data-deposit-form>'
-            . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
-            . $errorBox . $editHtml . $reviewHtml . '</form>';
+            . $errorBox . $editHtml . $reviewHtml
+            . '<input type="hidden" name="_csrf" value="' . e($csrf) . '"></form>';
     }
 }
 
 echo Ui::pageHeader('Mobile deposit', 'Review the details and submit a mobile check deposit.', $addFunds);
+// Original: the alert, the notice and the form sit in one space-y-4 column.
 echo '<div class="mx-auto max-w-[760px]">' . Ui::panel('Deposit a check',
-    Ui::alert('info', 'Check images stay on this device', 'Images are not uploaded or stored. Keep your check until the deposit appears in account activity.')
-    . $noticeHtml . $body, '', 'p-4 sm:p-6') . '</div>';
+    '<div class="space-y-4">'
+    . Ui::alert('info', 'Check images stay on this device', 'Images are not uploaded or stored. Keep your check until the deposit appears in account activity.')
+    . $noticeHtml . $body . '</div>', '', 'p-4 sm:p-6') . '</div>';

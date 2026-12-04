@@ -42,6 +42,14 @@ ADMIN_ID="$("${M[@]}" -N "$DB" -e "SELECT id FROM users WHERE role='ADMIN' LIMIT
 test -n "$ADMIN_ID"
 
 # Simulated Telegram only (CI). Mock mode needs FMB_ENVIRONMENT=test, and production rejects it.
+# The parity setup (FMB_SKIP_BROWSER_SEED=1) runs with Telegram unconfigured, as the original does in its parity run,
+# so the Automation status panel reads "not configured" on both sides.
+if [ "${FMB_SKIP_BROWSER_SEED:-0}" = "1" ]; then
+cat >> "$ENVF" <<CFG
+FMB_ENVIRONMENT=test
+TELEGRAM_MODE=off
+CFG
+else
 cat >> "$ENVF" <<CFG
 FMB_ENVIRONMENT=test
 TELEGRAM_MODE=mock
@@ -50,6 +58,7 @@ TELEGRAM_ADMIN_CHAT_ID=900000001
 TELEGRAM_ADMIN_DB_USER_ID=${ADMIN_ID}
 TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 24)
 CFG
+fi
 
 # Browser fixtures (CI database only) and one run of the cron command, which queues the simulated notifications.
 # The visual-parity job sets FMB_SKIP_BROWSER_SEED=1: its database must hold only the parity fixture, so that the
