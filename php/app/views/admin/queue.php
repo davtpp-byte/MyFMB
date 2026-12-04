@@ -45,7 +45,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 <?php endif; ?>
 
 <!-- Original AdminModeSwitch (src/components/admin/AdminModeSwitch.tsx). The mode is per browser session. -->
-<section aria-label="Current approval mode" data-admin-mode="<?= e($mode) ?>" class="mb-5 rounded-lg border-2 p-4 sm:p-5 <?= $isRealLife ? 'border-teal-700 bg-teal-100' : 'border-gray-300 bg-white' ?>">
+<section aria-label="Current approval mode" data-admin-mode="<?= e($mode) ?>" class="rounded-lg border-2 p-4 sm:p-5 <?= $isRealLife ? 'border-teal-700 bg-teal-100' : 'border-gray-300 bg-white' ?>">
   <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-base font-bold <?= $isRealLife ? 'text-teal-950' : 'text-bank-navy' ?>"><?= $isRealLife ? 'Real-life mode · Scheduled customer payments' : 'Normal mode · Immediate posting on approval' ?></h2>
     <span class="rounded border bg-white px-2 py-1 text-[10px] font-bold uppercase text-gray-600">Your browser session only</span>
@@ -53,8 +53,8 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
   <form method="post" action="<?= e(url('/admin/mode')) ?>">
     <input type="hidden" name="_csrf" value="<?= e(Csrf::token()) ?>">
     <div role="group" aria-label="Admin experience" class="flex flex-wrap gap-2">
-      <button type="submit" name="mode" value="NORMAL" aria-pressed="<?= $isRealLife ? 'false' : 'true' ?>" class="rounded border-2 px-4 py-2 text-sm font-bold disabled:opacity-50 <?= $isRealLife ? 'border-gray-400 bg-white text-bank-navy' : 'border-bank-navy bg-bank-navy text-white' ?>">Normal</button>
-      <button type="submit" name="mode" value="REAL_LIFE" aria-pressed="<?= $isRealLife ? 'true' : 'false' ?>" class="rounded border-2 px-4 py-2 text-sm font-bold disabled:opacity-50 <?= $isRealLife ? 'border-teal-900 bg-teal-900 text-white' : 'border-teal-700 bg-white text-teal-900' ?>">Real-life</button>
+      <button type="submit" name="mode" value="NORMAL" aria-pressed="<?= $isRealLife ? 'false' : 'true' ?>" class="rounded border-2 px-4 py-2 text-sm font-bold disabled:opacity-50 <?= $isRealLife ? 'border-gray-400 bg-white text-bank-navy' : 'border-bank-navy bg-bank-navy text-white' ?>">Normal mode</button>
+      <button type="submit" name="mode" value="REAL_LIFE" aria-pressed="<?= $isRealLife ? 'true' : 'false' ?>" class="rounded border-2 px-4 py-2 text-sm font-bold disabled:opacity-50 <?= $isRealLife ? 'border-teal-900 bg-teal-900 text-white' : 'border-teal-700 bg-white text-teal-900' ?>">Real-life mode</button>
     </div>
   </form>
   <p class="mt-3 text-xs leading-relaxed text-gray-700"><?= $isRealLife ? 'Customer payments follow the posting date you approve, with Eastern-time cutoffs and business days.' : 'New payment approvals post immediately. No posting-date selection is required.' ?> Direct admin payments and non-payment approvals take effect immediately in both modes.</p>
@@ -579,4 +579,6 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
 </section>
 
 <?php endif; ?>
+<!-- Original footnote (src/app/(app)/admin/page.tsx): the balance-changing rules, shown on every view. -->
+<div class="border border-gray-200 bg-white px-4 py-3 text-[10.5px] leading-relaxed text-gray-500">All balance-changing requests, including admin-entered customer payments, remain unposted until approved. Direct admin payments post immediately upon approval. Normal-mode customer approvals post immediately; real-life-mode customer approvals follow their approved schedule. Switching modes never changes an existing schedule. Bulk payments are grouped for review. The shared customer account cannot access this page.</div>
 </div>

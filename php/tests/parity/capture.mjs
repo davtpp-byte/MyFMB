@@ -82,12 +82,15 @@ async function qrParams(page) {
   // The image is rasterised in the page, so PNG (original) and SVG (PHP) are both decoded from what is displayed.
   const pixels = await page.$eval("img[alt='Authenticator setup QR code']", async (img) => {
     if (!img.complete || img.naturalWidth === 0) await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; });
-    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    // Drawn at 4x: a vector (SVG) image is re-rasterised at that size, so module edges are not blurred at 220 px.
+    const scale = 4;
+    const w = (img.naturalWidth || img.width) * scale, h = (img.naturalHeight || img.height) * scale;
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, 0, 0, w, h);
     return { w, h, data: Array.from(ctx.getImageData(0, 0, w, h).data) };
   });
@@ -474,9 +477,11 @@ try {
         // Localize differences: count differing pixels in 40px bands, then name the text boxes in the worst bands.
         const BAND = 40;
         const bands = new Map();
+        let firstY = -1;
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
           const i = (y * width + x) * 4;
           if (diff.data[i] === 255 && diff.data[i + 1] === 0 && diff.data[i + 2] === 0) {
+            if (firstY < 0) firstY = y;
             const k = Math.floor(y / BAND) * BAND;
             const b = bands.get(k) ?? { count: 0, minX: x, maxX: x };
             b.count++; b.minX = Math.min(b.minX, x); b.maxX = Math.max(b.maxX, x);
@@ -491,6 +496,9 @@ try {
         row.size = { original: `${a.width}x${a.height}`, php: `${b.width}x${b.height}` };
         if (pct > FAIL_ABOVE) {
           row.errors.push(`screenshots differ by ${pct.toFixed(3)}% of pixels (limit ${FAIL_ABOVE}%)`);
+          // Where the page first diverges, and the page heights: a vertical shift starts at the first differing row.
+          const near0 = (list) => list.filter((e) => e.y < firstY + 60 && e.y + e.h > firstY - 20).slice(0, 4).map((e) => `"${e.t}" @${e.x},${e.y} ${e.w}x${e.h}`);
+          row.errors.push(`  first differing row y=${firstY}; page height original ${a.height}px, php ${b.height}px; original near ${near0(facts.original?.boxes ?? []).join(' ; ') || 'nothing'} || php near ${near0(facts.php?.boxes ?? []).join(' ; ') || 'nothing'}`);
           for (const hb of row.hotBandText) {
             row.errors.push(`  band y=${hb.y}-${hb.y + hb.height} x=${hb.x}-${hb.x + hb.width} (${hb.pixels}px): original near ${hb.original.join(' ; ') || 'nothing'} || php near ${hb.php.join(' ; ') || 'nothing'}`);
           }
@@ -509,10 +517,6 @@ try {
         row.facts = facts;
       }
 
-      // Element boxes of a failing route, for both apps: the measured position of each text block (layout diagnosis).
-      if (row.errors.length && (facts.original || facts.php)) {
-        row.layout = Object.fromEntries(Object.keys(APPS).map((app) => [app, (facts[app]?.boxes ?? []).slice(0, 90).map((b) => [b.t.slice(0, 40), b.x, b.y, b.w, b.h])]));
-      }
       row.passed = row.errors.length === 0;
       if (!row.passed) failed = true;
       // Full visible text for chosen routes, so the content can be read in the job output.
