@@ -749,7 +749,7 @@ try {
     page = adminPage;
     await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
-      const hit = els.filter((el) => el.textContent.includes('$33.33') && el.textContent.includes('Pending review'));
+      const hit = els.filter((el) => el.textContent.includes('$33.33') && el.textContent.includes('Needs review'));
       return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
     });
     expect(key, 'exactly one pending withdrawal for the administrator');
@@ -778,7 +778,7 @@ try {
     page = adminPage;
     await go('/admin?view=approvals');
     const key = await page.$$eval('article[data-group]', (els) => {
-      const hit = els.filter((el) => el.textContent.includes('$187.45') && el.textContent.includes('Pending review'));
+      const hit = els.filter((el) => el.textContent.includes('$187.45') && el.textContent.includes('Needs review'));
       return hit.length === 1 ? hit[0].getAttribute('data-group') : null;
     });
     expect(key, 'exactly one pending mobile deposit for the administrator');
