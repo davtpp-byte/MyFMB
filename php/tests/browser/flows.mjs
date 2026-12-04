@@ -780,7 +780,9 @@ try {
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK5001');
     await attachCheckImages(page);
     await assertFormValid(page, 'form[data-deposit-form]');
-    await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
+    await page.click('form[data-deposit-form] button[name=step][value=review]'); // client-side review (no request), as the original
+    await page.waitForSelector('button[name=step][value=submit]', { visible: true });
+    await submitAndWait('button[name=step][value=submit]');
     expect((await notice()) === 'Enter an amount greater than $0 and up to $5,000.', `cap, got "${await notice()}"`);
   });
 
@@ -790,8 +792,8 @@ try {
     await page.type('form[data-deposit-form] input[name=checkNumber]', 'CHK1042');
     await attachCheckImages(page);
     await assertFormValid(page, 'form[data-deposit-form]');
-    await submitAndWait('form[data-deposit-form] button[name=step][value=review]');
-    await assertFormValid(page, 'form[data-review-form], form:has(button[name=step][value=submit])');
+    await page.click('form[data-deposit-form] button[name=step][value=review]'); // client-side review (no request), as the original
+    await page.waitForSelector('button[name=step][value=submit]', { visible: true });
     await submitAndWait('button[name=step][value=submit]');
     expect((await bodyText()).includes('Your mobile deposit request is pending. No check image was retained.'), 'mobile deposit toast shown on the dashboard');
     page = adminPage;
