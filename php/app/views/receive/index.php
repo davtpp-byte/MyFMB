@@ -52,18 +52,25 @@ if ($accounts === []) {
             $selected = $a['name'];
         }
     }
-    $summary = Ui::reviewSummary('Review your request',
-        Ui::reviewLine('Request from', $review['recipientEmail'])
-        . Ui::reviewLine('Deposit into', $selected !== '' ? $selected : 'Account')
-        . Ui::reviewLine('Amount', Money::format((int) (Money::parse($review['amount']) ?? 0)), true)
-        . Ui::reviewLine('Reason', $review['memo'])
-        . '<p class="border-t border-gray-200 pt-3 text-[10.5px] leading-relaxed text-gray-600">If the recipient chooses to pay, the transfer will appear in account activity as it is processed.</p>');
+    // Mirrors the review block in RequestMoneyForm (src/components/RequestMoneyForm.tsx): its own row sizes and the
+    // amount without the 15px size used by the transfer review.
+    $row = static fn (string $label, string $value, bool $strong = false): string => '<div class="flex items-start justify-between gap-4"><span class="text-gray-500">' . e($label) . '</span>'
+        . '<span class="max-w-[70%] text-right ' . ($strong ? 'font-bold tabular-nums text-bank-navy' : 'font-semibold text-gray-900') . '">' . e($value) . '</span></div>';
+    $summary = '<div class="border border-gray-300 bg-white"><div class="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-3">'
+        . Icons::svg('CheckCircle2', 'h-4 w-4 text-bank-red') . '<h2 class="text-[13px] font-bold text-bank-navy">Review your request</h2></div>'
+        . '<div class="space-y-3 px-4 py-4 text-[12px]">'
+        . $row('Request from', $review['recipientEmail'])
+        . $row('Deposit into', $selected !== '' ? $selected : 'Account')
+        . $row('Amount', Money::format((int) (Money::parse($review['amount']) ?? 0)), true)
+        . $row('Reason', $review['memo'])
+        . '<p class="border-t border-gray-200 pt-3 text-[10.5px] leading-relaxed text-gray-600">If the recipient chooses to pay, the transfer will appear in account activity as it is processed.</p>'
+        . '</div></div>';
     $formHtml = '<form method="POST" action="' . $actionUrl . '" class="space-y-4">' . $csrfField . $hidden('action', 'request') . $hidden('step', 'submit')
         . $summary
         . $hidden('accountId', $review['accountId']) . $hidden('recipientEmail', $review['recipientEmail']) . $hidden('amount', $review['amount']) . $hidden('memo', $review['memo'])
         . '<div class="grid grid-cols-2 gap-3">'
-        . '<a href="' . e(url('/receive')) . '" class="inline-flex h-11 items-center justify-center gap-2 rounded border border-gray-400 bg-white text-[14px] font-semibold text-bank-navy hover:bg-gray-50">' . Icons::svg('ArrowLeft', 'h-4 w-4') . ' Edit</a>'
-        . Ui::button('Send request', 'navy', 'lg', '', 'submit', '', Icons::svg('Send', 'h-4 w-4'))
+        . Ui::button('Edit', 'outline', 'md', '', 'submit', 'name="step" value="edit"', Icons::svg('ArrowLeft', 'h-4 w-4'))
+        . Ui::button('Send request', 'navy', 'md', '', 'submit', '', Icons::svg('Send', 'h-4 w-4'))
         . '</div></form>';
 }
 

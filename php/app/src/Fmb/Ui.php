@@ -59,7 +59,7 @@ final class Ui
         }
         foreach (['autocapitalize', 'autocorrect', 'spellcheck', 'minlength'] as $attr) {
             if (isset($o[$attr])) {
-                $attrs .= ' ' . $attr . '=\"' . e((string) $o[$attr]) . '\"';
+                $attrs .= ' ' . $attr . '="' . e((string) $o[$attr]) . '"';
             }
         }
         foreach (['readonly', 'disabled'] as $flag) {
@@ -68,7 +68,7 @@ final class Ui
             }
         }
         if (isset($o['data-testid'])) {
-            $attrs .= ' data-testid=\"' . e((string) $o['data-testid']) . '\"';
+            $attrs .= ' data-testid="' . e((string) $o['data-testid']) . '"';
         }
         if (isset($o['autocomplete'])) {
             $attrs .= ' autocomplete="' . e((string) $o['autocomplete']) . '"';

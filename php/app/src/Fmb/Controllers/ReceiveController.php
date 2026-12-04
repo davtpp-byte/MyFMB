@@ -65,7 +65,13 @@ final class ReceiveController
                     'amount' => trim((string) (Http::post('amount') ?? '')),
                     'memo' => trim((string) (Http::post('memo') ?? '')) ?: 'Money request',
                 ];
-                if ((string) (Http::post('step') ?? '') !== 'submit') {
+                $step = (string) (Http::post('step') ?? '');
+                if ($step === 'edit') {
+                    // Edit: back to the entry step with the values kept (original: setReview(null)).
+                    self::render($user, ['values' => $values, 'review' => null]);
+                    return;
+                }
+                if ($step !== 'submit') {
                     // Review: the form shows the summary; nothing is written yet.
                     self::render($user, ['values' => $values, 'review' => $values]);
                     return;

@@ -15,7 +15,8 @@ use Fmb\Ui;
 $status = (string) $txn['status'];
 $type = (string) $txn['type'];
 $method = (string) ($txn['payment_method'] ?? '');
-$reference = $txn['reference'] !== null && $txn['reference'] !== '' ? (string) $txn['reference'] : 'Transaction #' . $txn['id'];
+// Original: transaction.reference ?? transaction.id (the record id is shown when there is no reference).
+$reference = $txn['reference'] !== null && $txn['reference'] !== '' ? (string) $txn['reference'] : (string) $txn['id'];
 
 $typeLabels = [
     'DEPOSIT' => 'Deposit', 'WITHDRAWAL' => 'External transfer', 'TRANSFER_IN' => 'Transfer received',

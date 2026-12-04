@@ -26,7 +26,7 @@ $emailText = isset($email) ? (string) $email : '';
       </div>
     </div>
     <?php if (!empty($error)): ?>
-      <div role="alert" class="flex items-start gap-2.5 border-l-4 border-y border-r border-bank-red bg-red-50 px-4 py-2.5 text-[13px] text-bank-redDark"><div><p class="mb-0.5 font-bold">Authenticator setup</p><?= e($error) ?></div></div>
+      <div role="alert"><?= \Fmb\Ui::alert('error', 'Authenticator setup', e($error)) ?></div>
     <?php endif; ?>
     <form method="post" action="<?= e(url('/mfa/setup')) ?>" class="space-y-4">
       <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
