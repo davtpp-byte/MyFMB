@@ -4,6 +4,15 @@
 // Environment: FMB_HOST_DIR = the host folder made by make-host.sh.
 declare(strict_types=1);
 
+// Request trace for the parity diagnosis: one line when a request starts and one when it ends (status, milliseconds).
+// A start with no end is a request PHP is still running; no start at all means the request never reached PHP.
+$traceT0 = microtime(true);
+$tracePath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+error_log(sprintf('[trace] start pid=%d %s %s', getmypid(), $_SERVER['REQUEST_METHOD'] ?? '-', $tracePath));
+register_shutdown_function(static function () use ($traceT0, $tracePath): void {
+    error_log(sprintf('[trace] end pid=%d %s status=%d ms=%d', getmypid(), $tracePath, http_response_code() ?: 0, (int) ((microtime(true) - $traceT0) * 1000)));
+});
+
 $host = getenv('FMB_HOST_DIR') ?: '';
 $docroot = $host . '/public_html';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';

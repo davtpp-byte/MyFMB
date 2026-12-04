@@ -221,8 +221,12 @@
       "auth": "mfa-setup",
       "title": "Set up authenticator — FMB",
       "controls": [
-        "[data-testid=totp-secret]"
-      ]
+        "[data-testid=totp-secret]",
+        "img[alt='Authenticator setup QR code']"
+      ],
+      "_exception": "The setup key and the QR code are generated per enrollment (random, and different in each app), so their pixels and text cannot match. Both must be present (controls); their value is not compared (skip, mask).",
+      "skip": ["[data-testid=totp-secret]"],
+      "mask": ["[data-testid=totp-secret]", "img[alt='Authenticator setup QR code']"]
     },
     {
       "path": "/mfa/verify",

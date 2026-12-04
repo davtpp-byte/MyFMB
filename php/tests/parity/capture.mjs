@@ -132,7 +132,9 @@ async function discover(spec, sessions) {
     if (!page) continue;
     try {
       await page.setViewport(VIEWPORTS.desktop);
-      await page.goto(`${APPS[app]}${d.from}`, { waitUntil: 'networkidle0', timeout: 60000 });
+      await page.goto(`${APPS[app]}${d.from}`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
+      // The link is in the DOM once parsed; background requests must not decide whether it can be read.
+      await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS }).catch(() => {});
       const href = await page.evaluate((sel, index) => {
         const el = document.querySelectorAll(sel)[index];
         return el ? el.getAttribute('href') : null;
@@ -190,7 +192,7 @@ async function openRoute(page, route, app, viewport) {
   try {
     await page.waitForNetworkIdle({ idleTime: 500, timeout: NET_IDLE_TIMEOUT_MS });
   } catch {
-    const waiting = [...pending.values()].slice(0, 6).join(' ; ') || 'nothing recorded';
+    const waiting = [...pending.values()].slice(0, 6).map((v) => `${v.label} (waiting ${Math.round((Date.now() - v.since) / 1000)}s)`).join(' ; ') || 'nothing recorded';
     throw new Error(`network did not settle within ${NET_IDLE_TIMEOUT_MS / 1000}s at ${page.url()} (page reached); still waiting for: ${waiting}`);
   }
   await page.evaluate(() => document.fonts.ready);
@@ -202,7 +204,7 @@ function trackPending(page) {
   if (!pendingByPage.has(page)) {
     const map = new Map();
     pendingByPage.set(page, map);
-    page.on('request', (req) => map.set(req, `${req.method()} ${req.url().replace(/^https?:\/\/[^/]+/, '')}`));
+    page.on('request', (req) => map.set(req, { label: `${req.method()} ${req.url().replace(/^https?:\/\/[^/]+/, '')}`, since: Date.now() }));
     const done = (req) => map.delete(req);
     page.on('requestfinished', done);
     page.on('requestfailed', done);
@@ -245,6 +247,7 @@ async function inspect(page, route, app) {
     const lines = [];
     for (const el of body.querySelectorAll('*')) {
       if (el.closest('script,style,noscript')) continue;
+      if ((spec.skip ?? []).some((sel) => el.matches(sel) || el.closest(sel))) continue;
       // checkVisibility looks at ancestors too: children of a display:none panel are not visible text.
       if (typeof el.checkVisibility === 'function' ? !el.checkVisibility() : getComputedStyle(el).display === 'none') continue;
       if ([...el.children].some((c) => BLOCK.has(c.tagName) && c.textContent.trim())) continue;
@@ -284,7 +287,7 @@ async function inspect(page, route, app) {
       scrollWidth: document.documentElement.scrollWidth,
       scrollHeight: document.documentElement.scrollHeight,
     };
-  }, { controls: route.controls ?? [], requires: route.requires ?? [], forbidden: SPEC.forbidden, limitations: app === 'php' ? (route.limitations ?? []) : [] });
+  }, { controls: route.controls ?? [], requires: route.requires ?? [], skip: route.skip ?? [], forbidden: SPEC.forbidden, limitations: app === 'php' ? (route.limitations ?? []) : [] });
 
   if (facts.title !== route.title) errors.push(`title is "${facts.title}", expected "${route.title}"`);
   if (facts.bodyTextLength < 150) errors.push(`page is nearly empty (${facts.bodyTextLength} characters of text)`);
@@ -301,8 +304,9 @@ async function inspect(page, route, app) {
   return { errors, facts };
 }
 
-async function screenshot(page, file) {
-  await page.addStyleTag({ content: FREEZE_CSS });
+async function screenshot(page, file, mask = []) {
+  const maskCss = mask.length ? `${mask.join(',')}{visibility:hidden!important}` : '';
+  await page.addStyleTag({ content: FREEZE_CSS + maskCss });
   await new Promise((r) => setTimeout(r, 150));
   const buffer = await page.screenshot({ path: file, fullPage: true, type: 'png' });
   return PNG.sync.read(Buffer.from(buffer));
@@ -379,7 +383,7 @@ try {
           const found = await inspect(page, appRouteSpec, app);
           row.errors.push(...found.errors.map((e) => `${app}: ${e}`));
           facts[app] = found.facts;
-          shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`));
+          shots[app] = await screenshot(page, path.join(OUT, `${slug}.${app}.png`), appRouteSpec.mask);
           if (app === 'php' && viewport === 'mobile' && found.facts.scrollWidth > VIEWPORTS.mobile.width) {
             row.errors.push(`php: scrolls sideways on mobile (document ${found.facts.scrollWidth}px wide)`);
           }
@@ -469,15 +473,14 @@ try {
         console.log(`::error title=parity sign-in ${role} ${app}::${escapeAnnotation(String(error.message ?? error).slice(0, 400))}`);
       }
     }
-    // A set-up role's pages are captured straight after its sign-in: a later sign-in of the same account issues a new
-    // challenge and invalidates this one (auth_challenges is per user).
-    if (role === 'mfa-setup') {
-      for (const spec of ordered) if (spec.auth === 'mfa-setup') await captureSpec(spec);
-    }
+    // Each role's pages are captured straight after its own sign-in. A set-up role must be captured before any later
+    // sign-in of the same account (auth_challenges is per user), and no session may sit idle for the other roles'
+    // captures: the server ends a session after 10 idle minutes.
+    for (const spec of ordered) if (spec.auth === role) await captureSpec(spec);
   }
 
   for (const spec of ordered) {
-    if (spec.auth !== 'mfa-setup') await captureSpec(spec);
+    if (spec.auth === 'none') await captureSpec(spec);
   }
 } finally {
   for (const c of contexts) await c.close().catch(() => {});
