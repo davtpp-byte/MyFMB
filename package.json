@@ -22,7 +22,8 @@
     "db:verify:post": "node scripts/verify-migration-state.mjs post",
     "build:local": "next build",
     "local:workflow:setup": "node scripts/local-workflow-setup.mjs",
-    "local:workflow:worker": "node --env-file=.env.local scripts/workflow-worker.mjs"
+    "local:workflow:worker": "node --env-file=.env.local scripts/workflow-worker.mjs",
+    "build:php-css": "tailwindcss -c php/tailwind.config.cjs -i php/assets-src/app.css -o php/public/assets/app.css --minify"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",

@@ -1,0 +1,248 @@
+{
+  "_comment": "Route contract for the visual-parity job. Every entry is checked on BOTH apps at desktop and mobile size. A failed check fails the job. title = exact document title from the original's metadata. controls = CSS selectors that must exist (a comma list means any one of them). controlsMobile = the controls shown at 390px, used instead of controls at mobile size. requires = text that must appear, taken from the seeded fixture (php/tests/parity/fixture.json). forbidden = text that must not appear (generic error or fallback screens). auth = which signed-in context to use: none (a fresh signed-out context), customer, or admin. A path with a query (e.g. /transfer?tab=send) is requested and matched exactly. phpPath overrides the PHP path when the route differs (e.g. statements). contentAllow lists normalized text that may differ between the apps (documented exceptions only). activeTab = the exact label of the one button[aria-pressed=true] (the original's transfer tabs are client-side buttons; ?tab= only chooses the initial tab).",
+  "forbidden": [
+    "Something went wrong",
+    "Page not found",
+    "Access denied",
+    "Demo bank",
+    "Error."
+  ],
+  "routes": [
+    {
+      "path": "/login",
+      "auth": "none",
+      "title": "Sign In to Online Banking — FMB",
+      "controls": [
+        "input[name=username], input[name=identifier]",
+        "input[name=password]",
+        "button[type=submit]"
+      ]
+    },
+    {
+      "path": "/signup",
+      "auth": "none",
+      "title": "Online Enrollment — FMB",
+      "controls": [
+        "a[href$='/login']",
+        "a[href$='/help']"
+      ],
+      "requires": [
+        "Enrollment is handled by your bank"
+      ]
+    },
+    {
+      "path": "/dashboard",
+      "auth": "customer",
+      "title": "Account Summary — FMB",
+      "controls": [
+        "a[href$='/transfer?tab=deposit']",
+        "a[href$='/transfer?tab=transfer']",
+        "a[href$='/transfer?tab=send']",
+        "a[href$='/receive']",
+        "a[href$='/bill-pay']",
+        "a[href$='/statements']",
+        "a[href$='/mobile-deposit']"
+      ],
+      "requires": [
+        "Everyday Checking",
+        "High-Yield Savings",
+        "$1,778.50",
+        "$5,218.70",
+        "$7,061.20"
+      ],
+      "controlsMobile": [
+        "a[href$='/products']",
+        "a[href*='/accounts/']",
+        "form[action$='/transactions'] input[name=q]"
+      ]
+    },
+    {
+      "path": "/transactions",
+      "auth": "customer",
+      "title": "Account Activity — FMB",
+      "requires": [
+        "Payroll deposit",
+        "Market Grocers",
+        "Corner Coffee"
+      ]
+    },
+    {
+      "path": "/transfer",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Deposits & withdrawals"
+    },
+    {
+      "path": "/transfer?tab=deposit",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Deposits & withdrawals"
+    },
+    {
+      "path": "/transfer?tab=withdraw",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Withdraw funds"
+    },
+    {
+      "path": "/transfer?tab=transfer",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Between my accounts"
+    },
+    {
+      "path": "/transfer?tab=send",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Quick Pay"
+    },
+    {
+      "path": "/transfer?tab=bogus",
+      "auth": "customer",
+      "title": "Transfers — FMB",
+      "controls": [
+        "button[aria-pressed]"
+      ],
+      "activeTab": "Deposits & withdrawals"
+    },
+    {
+      "path": "/receive",
+      "auth": "customer",
+      "title": "Receive Money — FMB",
+      "controls": [
+        "input[name=\"recipientEmail\"]",
+        "input[name=\"amount\"]",
+        "button[type=\"submit\"]"
+      ],
+      "requires": [
+        "Request money",
+        "Requests sent to you",
+        "Requests you sent"
+      ]
+    },
+    {
+      "path": "/bill-pay",
+      "auth": "customer",
+      "title": "Bill Pay — FMB"
+    },
+    {
+      "path": "/cards",
+      "auth": "customer",
+      "title": "Card Services — FMB"
+    },
+    {
+      "path": "/statements",
+      "auth": "customer",
+      "title": "Statements & Documents — FMB"
+    },
+    {
+      "path": "/mobile-deposit",
+      "auth": "customer",
+      "title": "Mobile Deposit — FMB"
+    },
+    {
+      "path": "/linked-accounts",
+      "auth": "customer",
+      "title": "Linked Accounts — FMB"
+    },
+    {
+      "path": "/products",
+      "auth": "customer",
+      "title": "Open an account — FMB"
+    },
+    {
+      "path": "/settings",
+      "auth": "customer",
+      "title": "Customer Service & Settings — FMB"
+    },
+    {
+      "path": "/services",
+      "auth": "customer",
+      "title": "Services — FMB"
+    },
+    {
+      "path": "/help",
+      "auth": "customer",
+      "title": "Help & Support — FMB"
+    },
+    {
+      "path": "/admin",
+      "auth": "admin",
+      "title": "Admin approvals — FMB"
+    },
+    {
+      "path": "/accounts/detail",
+      "auth": "customer",
+      "title": "Account Details — FMB",
+      "discover": {
+        "from": "/dashboard",
+        "selector": "a[href*='/accounts/']"
+      }
+    },
+    {
+      "path": "/transactions/receipt",
+      "auth": "customer",
+      "title": "Transaction receipt — FMB",
+      "discover": {
+        "from": "/transactions",
+        "selector": "a[href*='/transactions/']"
+      }
+    },
+    {
+      "path": "/statements/detail",
+      "auth": "customer",
+      "title": "Statement — FMB",
+      "discover": {
+        "from": "/statements",
+        "selector": "a[href*='/statements/']"
+      }
+    },
+    {
+      "path": "/login?notice=idle",
+      "auth": "none",
+      "title": "Sign In to Online Banking — FMB",
+      "requires": [
+        "Signed out for security",
+        "10 minutes of inactivity"
+      ]
+    },
+    {
+      "path": "/mfa/setup",
+      "auth": "mfa-setup",
+      "title": "Set up authenticator — FMB",
+      "controls": [
+        "[data-testid=totp-secret]",
+        "img[alt='Authenticator setup QR code']"
+      ],
+      "_exception": "The setup key and the QR code are generated per enrollment (random, and different in each app), so their pixels and text cannot match. Both must be present (controls); their value is not compared (skip, mask).",
+      "qrCheck": true,
+      "skip": [
+        "[data-testid=totp-secret]"
+      ],
+      "mask": [
+        "[data-testid=totp-secret]",
+        "img[alt='Authenticator setup QR code']"
+      ]
+    },
+    {
+      "path": "/mfa/verify",
+      "auth": "mfa-verify",
+      "title": "Choose verification method — FMB"
+    }
+  ]
+}

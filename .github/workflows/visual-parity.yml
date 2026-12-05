@@ -1,0 +1,198 @@
+name: Visual parity (original vs PHP)
+
+# Builds and runs the original Next.js app and the PHP app side by side, captures matching pages at
+# desktop and mobile sizes, and compares them pixel by pixel. Reports only; it does not deploy anything.
+on:
+  push:
+    branches: ["**"]
+    paths: ["src/**", "public/**", "prisma/**", "php/**", "package.json", "package-lock.json", "tailwind.config.ts", "postcss.config.mjs", "next.config.mjs", ".github/workflows/visual-parity.yml"]
+  pull_request:
+    paths: ["src/**", "public/**", "prisma/**", "php/**", "package.json", "package-lock.json", "tailwind.config.ts", "postcss.config.mjs", "next.config.mjs", ".github/workflows/visual-parity.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: Original vs PHP screenshots (desktop 1440x900, mobile 390x844)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+      REHEARSAL_ROOT_PASSWORD: ci-root-password
+      # Test-only fixture accounts (php/tests/parity/fixture.json); not credentials for anything real.
+      PARITY_EMAIL: "parity@example.test"
+      PARITY_PASSWORD: "Parity-pass-1"
+      PARITY_ADMIN_EMAIL: "admin@example.test"
+      PARITY_ADMIN_PASSWORD: "Parity-admin-1"
+      # Enforced: a route or viewport above this percentage of differing pixels fails the job.
+      PARITY_FAIL_ABOVE: "0.05"
+      PARITY_DUMP: "/dashboard,/transfer?tab=deposit"
+      # One explicit zone for both apps. Ledger times and month windows render in UTC (see Ledger::dateTime).
+      PARITY_ZONE: "UTC"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22 (original app and parity tool)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the original app (locked)
+        run: npm ci --no-audit --no-fund
+
+      - name: The PHP stylesheet is current (rebuilt from the views; a stale file drops responsive classes)
+        run: |
+          npm run build:php-css
+          git diff --exit-code -- php/public/assets/app.css || { echo 'php/public/assets/app.css is stale: run npm run build:php-css and commit the result'; exit 1; }
+
+      - name: Build the original app (SQLite, as in its own e2e run)
+        env:
+          DATABASE_PROVIDER: sqlite
+          DATABASE_URL: "file:./parity.db"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run prisma:generate
+          npm run build
+
+      - name: Fix one fixture clock for both apps
+        run: echo "FIXTURE_ANCHOR=$(date -u +%Y-%m-%dT%H:%M:00Z)" >> "$GITHUB_ENV"
+
+      - name: Create the original app's disposable database and start it
+        env:
+          DATABASE_PROVIDER: sqlite
+          DATABASE_URL: "file:./parity.db"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          node scripts/prisma.mjs db push --skip-generate
+          DATABASE_PROVIDER=sqlite DATABASE_URL="file:./parity.db" node php/tests/parity/seed-original.mjs php/tests/parity/fixture.json
+          setsid nohup env NODE_ENV=production TZ="$PARITY_ZONE" npx next start -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/original.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3100/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'original login %{http_code}\n' http://127.0.0.1:3100/login
+
+      - name: Set up PHP 8.2 (the domain's current version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          coverage: none
+
+      - name: Build the PHP release folders and the subfolder host
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+          mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_parity_ci CHARACTER SET utf8mb4"
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
+          mkdir -p "$RUNNER_TEMP/fmb-logs"
+          FMB_SKIP_BROWSER_SEED=1 bash php/tests/layout/ci-setup.sh fmb_parity_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-parity.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" php php/tests/parity/seed-php.php php/tests/parity/fixture.json
+
+      - name: Start the PHP app in the subfolder layout
+        run: |
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" TZ="$PARITY_ZONE" \
+            PHP_CLI_SERVER_WORKERS=4 setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/php.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'php login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
+
+      - name: Install the parity tool (locked)
+        working-directory: php/tests/parity
+        run: npm ci --no-audit --no-fund
+
+      - name: Capture and compare
+        working-directory: php/tests/parity
+        env:
+          ORIGINAL_URL: http://127.0.0.1:3100
+          PHP_URL: http://127.0.0.1:8082/fmb.com
+          CHROME_PATH: /usr/bin/google-chrome
+          PARITY_OUT: "${{ runner.temp }}/parity-out"
+          # Secret-bearing QR files (the SVG source, its renders, the displayed key) are written here, never to PARITY_OUT.
+          PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
+          # The commit under test. On pull_request events GITHUB_SHA is a merge commit, so the head is passed explicitly.
+          PARITY_HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}"
+        run: node capture.mjs
+
+      - name: Independent QR decode (OpenCV and zxing-cpp; prints booleans only)
+        if: always()
+        env:
+          PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
+        run: |
+          if [ ! -d "$PARITY_SECRET_DIR" ]; then
+            echo "no QR reads were recorded"
+          else
+            sudo apt-get update -q >/dev/null 2>&1 && sudo apt-get install -y -q libcairo2 >/dev/null 2>&1 || echo "libcairo2 unavailable: SVG sources will not be rasterised"
+            python3 -m venv "$RUNNER_TEMP/qr-venv"
+            "$RUNNER_TEMP/qr-venv/bin/pip" install -q opencv-python-headless numpy cairosvg zxing-cpp pillow || echo "decoder install failed"
+            # Results are printed as notice annotations (booleans and labels only; no secret, URI or SVG text).
+            "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$PARITY_SECRET_DIR" > "$RUNNER_TEMP/qr-independent.txt" 2>&1 || echo "independent decode failed"
+            while IFS= read -r line; do echo "::notice title=qr-independent::$line"; done < "$RUNNER_TEMP/qr-independent.txt"
+          fi
+
+      - name: Remove the secret-bearing QR files (always)
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv"
+
+      - name: Keep the server logs with the results
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/parity-out"
+          cp "$RUNNER_TEMP/original.log" "$RUNNER_TEMP/php.log" "$RUNNER_TEMP/parity-out/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/fmb-logs/app.log" "$RUNNER_TEMP/parity-out/php-app.log" 2>/dev/null || true
+
+      - name: Keep the screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-parity
+          path: ${{ runner.temp }}/parity-out
+          if-no-files-found: warn
+
+      - name: Diagnostics (failure only)
+        if: failure()
+        run: |
+          tail -n 60 "$RUNNER_TEMP/original.log" | sed 's/^/::warning title=original-log::/' || true
+          # Full request trace (start and end per PHP request) in the job summary: annotations keep only ten lines.
+          { echo '### PHP request trace (last 300 lines of php.log)'; echo '```'; tail -n 300 "$RUNNER_TEMP/php.log" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          tail -n 60 "$RUNNER_TEMP/php.log" | sed 's/^/::warning title=php-log::/' || true
+          # Application log: the unhandled-exception record holds the class, file and line (no secrets).
+          echo "app log lines: $(cat "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | wc -l)"
+          tail -n 20 "$RUNNER_TEMP/fmb-logs/app.log" 2>/dev/null | sed 's/^/::warning title=php-app-log::/' || true
+
+      - name: Dashboard render under the CLI (diagnostic, failure only)
+        if: always()
+        env:
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-parity.env
+          FMB_HOST_DIR: ${{ runner.temp }}/fmb-host
+        run: |
+          cd php/tests/parity
+          cat > render-dashboard.php <<'PHPEOF'
+          <?php
+          // Renders the signed-in dashboard for the fixture customer under the CLI and reports the exception
+          // class, file and line. No credentials or environment values are printed.
+          $_SERVER['REQUEST_METHOD'] = 'GET';
+          $_SERVER['REQUEST_URI'] = '/dashboard';
+          $_SERVER['HTTP_HOST'] = '127.0.0.1';
+          require getenv('FMB_HOST_DIR') . '/fmb-app/app/bootstrap.php';
+          $user = \Fmb\Db::one("SELECT * FROM users WHERE email = 'parity@example.test'");
+          if ($user === null) { echo "no fixture user\n"; exit(0); }
+          try {
+              $accounts = \Fmb\Db::all('SELECT * FROM accounts WHERE user_id = ?', [$user['id']]);
+              \Fmb\Overview::build((int) $user['id'], $accounts);
+              echo "overview ok\n";
+          } catch (\Throwable $e) {
+              echo 'overview failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
+          }
+          PHPEOF
+          php render-dashboard.php 2>&1 | sed 's/^/::warning title=dashboard-cli::/' || true
