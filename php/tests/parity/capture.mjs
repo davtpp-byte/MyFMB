@@ -166,7 +166,9 @@ function recordSetupDocs(page) {
         const key = html.match(/data-testid="?totp-secret"?[^>]*>([^<]*)</);
         const src = img ? img[1].replace(/&amp;/g, '&') : '';
         const shown = key ? key[1].replace(/\s+/g, '') : '';
-        const out = { srcSha: sha16(src), srcLength: src.length, keySha: sha16(shown), decodes: null };
+        // The page HTML with the image removed: a hash of everything else, including the provisioning URI text.
+        const pageNoImg = html.replace(/<img src=\"[^\"]+\" alt=\"Authenticator setup QR code\"/, '');
+        const out = { srcSha: sha16(src), srcLength: src.length, keySha: sha16(shown), pageSansImgSha: sha16(pageNoImg), decodes: null };
         const grid = src ? svgMatrix(decodeDataUrl(src)) : null;
         hiddenGrid(out, grid);
         if (grid) {
