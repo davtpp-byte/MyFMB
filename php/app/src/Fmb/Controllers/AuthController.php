@@ -44,14 +44,16 @@ final class AuthController
         if ($challenge === null || $challenge['stage'] !== 'setup') {
             Http::redirect('/login');
         }
-        $secret = Auth::pendingSecret($challenge['user_id']) ?? Auth::beginSetup($challenge['user_id']);
+        $pending = Auth::pendingSecret($challenge['user_id']);
+        $secret = $pending ?? Auth::beginSetup($challenge['user_id']);
+        $origin = $pending === null ? 'begin' : 'pending';
         $account = self::label($challenge['user_id']);
         self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
-            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret)),
+            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret), 'mfa-setup-form', $origin),
         ], 200);
     }
 
@@ -66,7 +68,9 @@ final class AuthController
         if ($challenge === null) {
             Http::redirect('/login');
         }
-        $secret = Auth::pendingSecret($challenge['user_id']) ?? Auth::beginSetup($challenge['user_id']);
+        $pending = Auth::pendingSecret($challenge['user_id']);
+        $secret = $pending ?? Auth::beginSetup($challenge['user_id']);
+        $origin = $pending === null ? 'begin' : 'pending';
         $account = self::label($challenge['user_id']);
         self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'error' => $result['message'] ?? 'That code is not valid.',
@@ -74,7 +78,7 @@ final class AuthController
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
             'uri' => Totp::provisioningUri($account, $secret),
-            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret)),
+            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret), 'mfa-setup-post', $origin),
         ], $result['status'] === 'locked' || $result['status'] === 'rate_limited' ? 429 : 200);
     }
 
