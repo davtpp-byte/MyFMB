@@ -48,6 +48,18 @@ final class Ledger
      *
      * @param array<string,mixed> $txn
      */
+    /**
+     * Statement row order (original: getStatementsData sorts by createdAt ascending). Rows with the same timestamp,
+     * such as the two legs of one transfer, keep the original's order, which is the later-recorded row first.
+     *
+     * @param array<string,mixed> $a
+     * @param array<string,mixed> $b
+     */
+    public static function statementOrder(array $a, array $b): int
+    {
+        return strcmp((string) $a['created_at'], (string) $b['created_at']) ?: ((int) $b['id'] <=> (int) $a['id']);
+    }
+
     public static function receiptReference(array $txn): string
     {
         $reference = $txn['reference'] ?? null;

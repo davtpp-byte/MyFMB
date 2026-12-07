@@ -9,6 +9,7 @@ use Fmb\History\Service as HistoryService;
 use Fmb\Logger;
 use Fmb\Overview;
 use Fmb\Http;
+use Fmb\Ledger;
 use Fmb\Payments;
 use Fmb\View;
 
@@ -170,7 +171,9 @@ final class DashboardController
         krsort($byMonth);
         $statements = [];
         foreach ($byMonth as $key => $list) {
-            usort($list, static fn (array $a, array $b): int => strcmp((string) $a['created_at'], (string) $b['created_at']) ?: ((int) $a['id'] <=> (int) $b['id']));
+            // Oldest first. Rows with the same timestamp (a transfer's two legs) keep the original's order: its
+            // newest-first query is re-sorted by time with a stable sort, so the later-recorded row comes first.
+            usort($list, [Ledger::class, 'statementOrder']);
             $inflow = 0;
             $outflow = 0;
             foreach ($list as $t) {

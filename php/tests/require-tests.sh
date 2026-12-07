@@ -43,6 +43,8 @@ if [ -z "$mode" ]; then
     'FmbTest\ReceiptReferenceTest::testAReferenceIsShownAsItIs'
     'FmbTest\ReceiptReferenceTest::testWithoutAReferenceTheRecordIdIsShown'
     'FmbTest\ReceiptReferenceTest::testTheRecordIdIsAlwaysAString'
+    'FmbTest\StatementOrderTest::testOlderRowsComeFirst'
+    'FmbTest\StatementOrderTest::testTransferLegsWithOneTimestampKeepTheOriginalOrder'
   )
 else
   required=(

@@ -40,6 +40,16 @@ def main(path):
             f"inLen={lens} optFp={opts} inFp={ins[:4]}"
         )
 
+    # One line per call, in log order. Workers are numbered by first appearance (process ids are not printed).
+    worker = {}
+    for r in rows:
+        worker.setdefault(r["pid"], len(worker) + 1)
+    for n, r in enumerate(rows, 1):
+        print(
+            f"call {n}: {r['site']}/{r['origin']} worker={worker[r['pid']]} seq={r['seq']} prevLen={r['prevLen']} "
+            f"inLen={r['inLen']} inFp={r['inFp'][:8]} outLen={r['outLen']} outFp={r['outFp'][:8]}"
+        )
+
     outs_by_in = collections.defaultdict(set)
     sites_by_in = collections.defaultdict(set)
     for r in rows:

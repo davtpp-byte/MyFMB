@@ -150,6 +150,8 @@ jobs:
         run: |
           # Determinism of the encoder in a fresh PHP 8.2 process, five times, with a fixed TEST input.
           for k in 1 2 3 4 5; do php php/tests/parity/qr-determinism.php 2>&1 | sed 's/^/::notice title=qr-determinism::/'; done
+          # Does one input render the same whatever the process rendered before (fresh process per line; TEST inputs).
+          for m in cold after-b repeat; do for k in 1 2 3; do php php/tests/parity/qr-sequence.php $m 2>&1 | sed 's/^/::notice title=qr-sequence::/'; done; done
           # Per-call fingerprints recorded by the app during the run (keyed; the key is removed below).
           python3 php/tests/parity/qr-probe-summary.py "$RUNNER_TEMP/qr-probe/calls.jsonl" > "$RUNNER_TEMP/qr-probe/summary.txt" 2>&1 || echo "summary failed"
           while IFS= read -r line; do echo "::notice title=qr-probe::$line"; done < "$RUNNER_TEMP/qr-probe/summary.txt"
