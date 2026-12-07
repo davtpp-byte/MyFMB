@@ -334,7 +334,9 @@ final class TelegramOutboxTest
         [$target] = $this->queuedPayment('ref-race');
         $callback = Callbacks::button('Reject', 'payment', $target, 'reject', $this->now())['callback_data'];
         $child = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/telegram-child.php');
-        $env = array_merge(getenv(), ['FMB_CHILD_CALLBACK' => $callback]);
+        // The children read the same clock as the test that created the button (the TTL is one day; a wall-clock
+        // child would see the button as expired once the real date passed the fixed test date).
+        $env = array_merge(getenv(), ['FMB_CHILD_CALLBACK' => $callback, 'FMB_CHILD_NOW' => $this->now()->format('Y-m-d H:i:s')]);
         $procs = [];
         $pipes = [];
         for ($i = 0; $i < 3; $i++) {

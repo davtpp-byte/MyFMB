@@ -14,6 +14,20 @@ import json
 import sys
 
 
+def notices(lines, limit=450):
+    """Joins lines into annotation-sized chunks (GitHub shows about 500 characters per annotation)."""
+    out, cur = [], ""
+    for line in lines:
+        if cur and len(cur) + 3 + len(line) > limit:
+            out.append(cur)
+            cur = line
+        else:
+            cur = f"{cur} | {line}" if cur else line
+    if cur:
+        out.append(cur)
+    return out
+
+
 def main(path):
     rows = []
     try:
@@ -71,4 +85,16 @@ def main(path):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[2] == "--notices":
+        import io
+        buf = io.StringIO()
+        real = sys.stdout
+        sys.stdout = buf
+        try:
+            main(sys.argv[1])
+        finally:
+            sys.stdout = real
+        for chunk in notices(buf.getvalue().splitlines()):
+            print(f"::notice title=qr-probe::{chunk}")
+        sys.exit(0)
     sys.exit(main(sys.argv[1]))

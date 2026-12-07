@@ -9,5 +9,6 @@ use Fmb\Db;
 use Fmb\Telegram\Callbacks;
 
 Db::setConnection(Db::open((string) getenv('FMB_TEST_DSN'), (string) getenv('FMB_TEST_USER'), (string) getenv('FMB_TEST_PASSWORD')));
-$result = Callbacks::handle((string) getenv('FMB_CHILD_CALLBACK'), new DateTimeImmutable('now', new DateTimeZone('UTC')));
+$clock = getenv('FMB_CHILD_NOW') ?: 'now'; // the test passes its own clock; a press at real time when unset
+$result = Callbacks::handle((string) getenv('FMB_CHILD_CALLBACK'), new DateTimeImmutable($clock, new DateTimeZone('UTC')));
 echo json_encode(['text' => $result['text']]), "\n";
