@@ -17,23 +17,42 @@ static $requestsInWorker = 0;
 $requestsInWorker++;
 
 $mode = (string) ($_GET['mode'] ?? 'first');
-if (!in_array($mode, ['first', 'after-other', 'begin-crypto'], true)) {
+if (!in_array($mode, ['first', 'after-other', 'begin-crypto', 'db-begin', 'db-pending'], true)) {
     http_response_code(400);
     exit;
 }
 
+if ($mode === 'db-begin' || $mode === 'db-pending') {
+    // The real setup path against a disposable user row: the pending-secret lookup, the begin update, and the read
+    // back. 'db-begin' is the first visit (no pending secret yet); 'db-pending' is a revisit (the secret is pending).
+    $email = 'iso-' . bin2hex(random_bytes(8)) . '@example.test';
+    \Fmb\Db::run('INSERT INTO users (email, password_hash, first_name, last_name) VALUES (?, ?, ?, ?)',
+        [$email, password_hash('isolation-only', PASSWORD_DEFAULT), 'Iso', 'Lation']);
+    $row = \Fmb\Db::one('SELECT id, email FROM users WHERE email = ?', [$email]);
+    $userId = (int) $row['id'];
+    $account = (string) $row['email'];
+    if ($mode === 'db-pending') {
+        \Fmb\Auth::beginSetup($userId);
+    }
+    $pending = \Fmb\Auth::pendingSecret($userId);
+    $secret = $pending ?? \Fmb\Auth::beginSetup($userId);
+    $uri = \Fmb\Totp::provisioningUri($account, $secret);
+    $out = \Fmb\Qr::dataUri($uri, 'mfa-setup-form', $pending === null ? 'begin' : 'pending');
+} else {
 $secret = \Fmb\Totp::generateSecret();
+}
 if ($mode === 'begin-crypto') {
     // The same encrypt and decrypt round trip the setup 'begin' path does before it renders (disposable key).
     $key = random_bytes(32);
     $secret = \Fmb\Crypto::decrypt(\Fmb\Crypto::encrypt($secret, $key), $key);
 }
-$uri = \Fmb\Totp::provisioningUri('isolation@example.test', $secret);
-
-if ($mode === 'after-other') {
-    \Fmb\Qr::dataUri('otpauth://totp/isolation-warm?secret=JBSWY3DPEHPK3PXP', 'isolation-warm', 'warm');
+if ($mode !== 'db-begin' && $mode !== 'db-pending') {
+    $uri = \Fmb\Totp::provisioningUri('isolation@example.test', $secret);
+    if ($mode === 'after-other') {
+        \Fmb\Qr::dataUri('otpauth://totp/isolation-warm?secret=JBSWY3DPEHPK3PXP', 'isolation-warm', 'warm');
+    }
+    $out = \Fmb\Qr::dataUri($uri, 'isolation', $mode === 'after-other' ? 'pending' : 'begin');
 }
-$out = \Fmb\Qr::dataUri($uri, 'isolation', $mode === 'after-other' ? 'pending' : 'begin');
 
 $stat = @file_get_contents('/proc/self/stat');
 $startTicks = $stat !== false ? (explode(' ', $stat)[21] ?? null) : null;

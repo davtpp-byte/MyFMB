@@ -6,6 +6,9 @@ on:
   push:
     paths:
       - "php/tests/qr-isolation/**"
+      - "php/app/src/Fmb/Auth.php"
+      - "php/app/src/Fmb/Crypto.php"
+      - "php/app/migrations/**"
       - "php/app/src/Fmb/Qr.php"
       - "php/app/src/Fmb/QrProbe.php"
       - "php/app/src/Fmb/Totp.php"
@@ -18,15 +21,34 @@ permissions:
 
 jobs:
   isolation:
-    name: First-render isolation (native PHP 8.2, built-in server with 4 workers)
+    name: First-render isolation (native PHP 8.2, built-in server with 4 workers, MariaDB 11.4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@v4
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.2"
+          extensions: pdo_mysql
+
+      - name: Disposable configuration and database (generated at runtime, never committed)
+        run: |
+          # Test-only key and database. Nothing here is a user's secret, and nothing is uploaded.
+          printf 'DB_HOST=127.0.0.1\nDB_PORT=3306\nDB_NAME=fmb_iso\nDB_USER=root\nDB_PASSWORD=ci-root-password\nAPP_ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" > "$RUNNER_TEMP/iso.env"
+          php -r '$p = new PDO("mysql:host=127.0.0.1;port=3306;charset=utf8mb4", "root", "ci-root-password"); $p->exec("CREATE DATABASE IF NOT EXISTS fmb_iso CHARACTER SET utf8mb4");'
+          FMB_ENV_FILE="$RUNNER_TEMP/iso.env" php php/bin/migrate.php
 
       - name: Run the isolation (prints counts and worker identities only)
+        env:
+          FMB_ENV_FILE: "${{ runner.temp }}/iso.env"
         run: python3 php/tests/qr-isolation/run.py
