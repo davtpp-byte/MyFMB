@@ -143,6 +143,17 @@ jobs:
             while IFS= read -r line; do echo "::notice title=qr-independent::$line"; done < "$RUNNER_TEMP/qr-independent.txt"
           fi
 
+      - name: Served QR against the native encoding of the same URI (booleans and sizes only)
+        if: always()
+        env:
+          PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
+        run: |
+          if [ -d "$PARITY_SECRET_DIR" ]; then
+            echo "::notice title=qr-native-compare::$(php php/tests/parity/qr-native-compare.php "$PARITY_SECRET_DIR" 2>&1 | tr -d '\r' | head -c 3000)"
+          else
+            echo "::notice title=qr-native-compare::no secret-bearing QR files"
+          fi
+
       - name: Remove the secret-bearing QR files (always)
         if: always()
         run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv"
