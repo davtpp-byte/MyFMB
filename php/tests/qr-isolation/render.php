@@ -17,18 +17,23 @@ static $requestsInWorker = 0;
 $requestsInWorker++;
 
 $mode = (string) ($_GET['mode'] ?? 'first');
-if ($mode !== 'first' && $mode !== 'after-other') {
+if (!in_array($mode, ['first', 'after-other', 'begin-crypto'], true)) {
     http_response_code(400);
     exit;
 }
 
 $secret = \Fmb\Totp::generateSecret();
+if ($mode === 'begin-crypto') {
+    // The same encrypt and decrypt round trip the setup 'begin' path does before it renders (disposable key).
+    $key = random_bytes(32);
+    $secret = \Fmb\Crypto::decrypt(\Fmb\Crypto::encrypt($secret, $key), $key);
+}
 $uri = \Fmb\Totp::provisioningUri('isolation@example.test', $secret);
 
 if ($mode === 'after-other') {
     \Fmb\Qr::dataUri('otpauth://totp/isolation-warm?secret=JBSWY3DPEHPK3PXP', 'isolation-warm', 'warm');
 }
-$out = \Fmb\Qr::dataUri($uri, 'isolation', $mode === 'first' ? 'begin' : 'pending');
+$out = \Fmb\Qr::dataUri($uri, 'isolation', $mode === 'after-other' ? 'pending' : 'begin');
 
 $stat = @file_get_contents('/proc/self/stat');
 $startTicks = $stat !== false ? (explode(' ', $stat)[21] ?? null) : null;

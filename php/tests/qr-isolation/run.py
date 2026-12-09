@@ -51,7 +51,7 @@ def main():
             return 1
         notice(f"native PHP {subprocess.run(['php', '-r', 'echo PHP_VERSION;'], capture_output=True, text=True).stdout}; "
                f"built-in server workers=4; {N} requests per mode")
-        for mode in ("first", "after-other"):
+        for mode in ("first", "after-other", "begin-crypto"):
             rows = []
             errors = 0
             for _ in range(N):

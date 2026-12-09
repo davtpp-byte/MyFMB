@@ -587,7 +587,7 @@ async function instrumentTouches(page) {
       const prev = TOUCHES.get(rec.rid) || { route: currentRoute };
       TOUCHES.set(rec.rid, { ...prev, ...rec });
     });
-    await page.addInitScript(TOUCH_INIT);
+    await page.evaluateOnNewDocument(TOUCH_INIT);
   }
   // The current document (a signed-in page reused across routes) gets the wrapper now; later documents get it from the init script.
   await page.evaluate(TOUCH_INIT).catch(() => {});
