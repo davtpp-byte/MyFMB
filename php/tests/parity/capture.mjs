@@ -504,6 +504,7 @@ async function openRoute(page, route, app, viewport) {
     return { notes: [], unready: await readiness(page, route) };
   }
   const pending = trackPending(page);
+  await instrumentTouches(page);
   const began = Date.now();
   await page.goto(targetFor(route, app), { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
   await page.waitForFunction(() => document.readyState === 'complete', { timeout: NAV_TIMEOUT_MS });
@@ -540,24 +541,57 @@ function trackPending(page) {
     page.on('response', (res) => { const e = entryOf(res.request()); if (e) e.status = res.status(); });
     page.on('requestfinished', (req) => finish(req, 'finished'));
     page.on('requestfailed', (req) => finish(req, `failed (${req.failure()?.errorText ?? 'unknown error'})`));
-    // Session touches, tracked on their own: browser dispatch, response headers, and the end event (or none).
-    const touch = new Map();
-    page.on('request', (req) => {
-      if (!/\/session\/touch$/.test(new URL(req.url()).pathname)) return;
-      const t = { route: currentRoute, dispatchMs: Date.now(), responseMs: null, endMs: null, status: null, result: null };
-      touch.set(req, t);
-      TOUCHES.push(t);
-    });
-    page.on('response', (res) => { const t = touch.get(res.request()); if (t) { t.responseMs = Date.now(); t.status = res.status(); } });
-    page.on('requestfinished', (req) => { const t = touch.get(req); if (t) { t.endMs = Date.now(); t.result = 'finished'; } });
-    page.on('requestfailed', (req) => { const t = touch.get(req); if (t) { t.endMs = Date.now(); t.result = `failed (${req.failure()?.errorText ?? 'unknown error'})`; } });
   }
   return pendingByPage.get(page);
 }
 
-/** Every session touch this run dispatched, with its outcome as the browser saw it (open ones are still open). */
-const TOUCHES = [];
+/**
+ * Session touches, as the page itself saw them. An init script wraps fetch for POST .../session/touch, sends a
+ * unique X-Request-Id, and reports each stage: dispatch, response headers, body read, JSON parse, and the echoed id.
+ * Each report is keyed by that id, so the server log can be matched exactly (no timing guesses).
+ */
+const TOUCHES = new Map();
 let currentRoute = 'none';
+const TOUCH_INIT = `(() => {
+  if (window.__fmbTouchWrapped || typeof window.fetch !== 'function') return;
+  window.__fmbTouchWrapped = true;
+  const native = window.fetch;
+  let n = 0;
+  const report = (rec) => { try { if (window.__fmbTouchReport) window.__fmbTouchReport(Object.assign({}, rec)); } catch (e) {} };
+  window.fetch = function (input, init) {
+    let path = '';
+    try { path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname; } catch (e) {}
+    if (!/\\/session\\/touch$/.test(path)) return native.apply(this, arguments);
+    const rid = 'bt-' + Date.now().toString(36) + '-' + (++n) + '-' + Math.random().toString(36).slice(2, 8);
+    const headers = new Headers((init && init.headers) || (input && input.headers) || undefined);
+    headers.set('X-Request-Id', rid);
+    const rec = { rid, dispatchMs: Date.now(), headersMs: null, status: null, echoRid: null, bodyMs: null, bytes: null, jsonOk: null, bodyOk: null, error: null };
+    report(rec);
+    return native.call(this, input, Object.assign({}, init || {}, { headers: headers })).then(function (res) {
+      rec.headersMs = Date.now(); rec.status = res.status; rec.echoRid = res.headers.get('X-Request-Id');
+      report(rec);
+      return res.clone().text().then(function (txt) {
+        rec.bodyMs = Date.now(); rec.bytes = txt.length;
+        try { const j = JSON.parse(txt); rec.jsonOk = true; rec.bodyOk = j.ok === true; } catch (e) { rec.jsonOk = false; }
+        report(rec);
+        return res;
+      }, function (e) { rec.error = 'body: ' + (e && e.name); report(rec); return res; });
+    }, function (e) { rec.error = 'fetch: ' + (e && e.name); report(rec); throw e; });
+  };
+})();`;
+const touchInstrumented = new WeakSet();
+async function instrumentTouches(page) {
+  if (!touchInstrumented.has(page)) {
+    touchInstrumented.add(page);
+    await page.exposeFunction('__fmbTouchReport', (rec) => {
+      const prev = TOUCHES.get(rec.rid) || { route: currentRoute };
+      TOUCHES.set(rec.rid, { ...prev, ...rec });
+    });
+    await page.addInitScript(TOUCH_INIT);
+  }
+  // The current document (a signed-in page reused across routes) gets the wrapper now; later documents get it from the init script.
+  await page.evaluate(TOUCH_INIT).catch(() => {});
+}
 
 /** Outcome of each request that stalled, read after the screenshot: finished or failed (with status), or still open. */
 function stallOutcomes(entries, app, viewport) {
@@ -924,7 +958,7 @@ const doc = {
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
 // Browser-side session touches (URLs are paths only; no cookies, tokens or CSRF values are recorded).
-fs.writeFileSync(path.join(OUT, 'touch-browser.json'), JSON.stringify(TOUCHES.map((t) => ({ ...t, stillOpenAtWriteMs: t.endMs === null ? Date.now() : null })), null, 1));
+fs.writeFileSync(path.join(OUT, 'touch-browser.json'), JSON.stringify([...TOUCHES.values()], null, 1));
 
 const LIMIT = 3500; // GitHub cuts one annotation message at 4096 characters
 // GitHub's annotation API keeps only the text before the first newline, so checks are joined by ' || ' on one line.

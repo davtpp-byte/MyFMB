@@ -6,11 +6,18 @@ namespace Fmb;
 /**
  * CI-only trace of POST /session/touch on the server. Active only when FMB_TOUCH_TRACE_LOG is set (the visual-parity
  * job sets it; production never does). Appends one JSON line per event: 'recv' when the handler starts, 'db' after
- * the session and user lookups, 'done' after the response body is written. Times are Unix milliseconds with
+ * the session and user lookups, 'done' after the response body is written to the output buffer. 'rid' is the browser's X-Request-Id. Times are Unix milliseconds with
  * microseconds. No user, token, cookie or CSRF value is written.
  */
 final class TouchTrace
 {
+    /** The browser's X-Request-Id for this request, if it is a plain token; otherwise ''. Never a cookie or CSRF value. */
+    public static function requestId(): string
+    {
+        $rid = $_SERVER['HTTP_X_REQUEST_ID'] ?? '';
+        return is_string($rid) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $rid) === 1 ? $rid : '';
+    }
+
     public static function event(string $event, array $extra = []): void
     {
         $log = getenv('FMB_TOUCH_TRACE_LOG');

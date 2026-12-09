@@ -1,0 +1,32 @@
+name: QR isolation (native PHP 8.2)
+
+# Runs only when the encoder, its isolation harness or this workflow changes, and on demand. It is not part of the
+# visual or functional runs: those render the setup QR once per request, with no probe or warm-up calls.
+on:
+  push:
+    paths:
+      - "php/tests/qr-isolation/**"
+      - "php/app/src/Fmb/Qr.php"
+      - "php/app/src/Fmb/QrProbe.php"
+      - "php/app/src/Fmb/Totp.php"
+      - "php/app/lib/chillerlan/php-qrcode/**"
+      - ".github/workflows/qr-isolation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    name: First-render isolation (native PHP 8.2, built-in server with 4 workers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+
+      - name: Run the isolation (prints counts and worker identities only)
+        run: python3 php/tests/qr-isolation/run.py

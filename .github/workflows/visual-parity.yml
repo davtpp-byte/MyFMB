@@ -102,14 +102,9 @@ jobs:
 
       - name: Start the PHP app in the subfolder layout
         run: |
-          # QR encoder probe: a per-run key (never uploaded; removed in the cleanup step) and a log outside the artifacts.
-          mkdir -p "$RUNNER_TEMP/qr-probe"
-          openssl rand -hex 32 > "$RUNNER_TEMP/qr-probe/key"
-          : > "$RUNNER_TEMP/qr-probe/calls.jsonl"
           # Session-touch trace (server side; no user, token or CSRF value). Copied to the results with the browser side.
           mkdir -p "$RUNNER_TEMP/touch-trace"
           FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" TZ="$PARITY_ZONE" \
-            FMB_QR_PROBE_KEY="$(cat "$RUNNER_TEMP/qr-probe/key")" FMB_QR_PROBE_LOG="$RUNNER_TEMP/qr-probe/calls.jsonl" \
             FMB_TOUCH_TRACE_LOG="$RUNNER_TEMP/touch-trace/server.log" \
             PHP_CLI_SERVER_WORKERS=4 setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/php.log" 2>&1 &
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
@@ -148,27 +143,9 @@ jobs:
             while IFS= read -r line; do echo "::notice title=qr-independent::$line"; done < "$RUNNER_TEMP/qr-independent.txt"
           fi
 
-      - name: QR encoder determinism and sequence (native PHP 8.2; TEST inputs only)
-        if: always()
-        run: |
-          # Fresh process per line. Determinism: the same input five times.
-          det=""; for k in 1 2 3 4 5; do det="$det$(php php/tests/parity/qr-determinism.php 2>&1 | tr -d '\n') ; "; done
-          echo "::notice title=qr-determinism::5 fresh processes, native PHP $(php -r 'echo PHP_VERSION;'): $det"
-          # Sequence: does one input render the same after another input in the same process?
-          for m in cold after-b repeat; do
-            seq_out="$(for k in 1 2 3; do php php/tests/parity/qr-sequence.php $m 2>&1 | tr -d '\n'; echo ' ; '; done)"
-            echo "::notice title=qr-sequence::mode=$m, three fresh processes: $seq_out"
-          done
-
-      - name: QR encoder probe summary (fingerprints and counts only; the key is removed below)
-        if: always()
-        run: |
-          python3 php/tests/parity/qr-probe-summary.py "$RUNNER_TEMP/qr-probe/calls.jsonl" --notices
-          python3 php/tests/parity/qr-probe-summary.py "$RUNNER_TEMP/qr-probe/calls.jsonl" >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
-
       - name: Remove the secret-bearing QR files (always)
         if: always()
-        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv" "$RUNNER_TEMP/qr-probe"
+        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv"
 
       - name: Invalidate the disposable enrolments (always; counts only)
         if: always()
