@@ -54,6 +54,7 @@ def main():
         for mode in ("first", "after-other", "begin-crypto", "db-begin", "db-pending"):
             rows = []
             errors = 0
+            seen_refs = globals().setdefault("seen_refs", set())
             for _ in range(N):
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/?mode={mode}", timeout=30) as r:
@@ -62,6 +63,7 @@ def main():
                     errors += 1
                     continue
                 ref = reference(body["uri"])
+                seen_refs.add(ref)
                 rows.append({
                     "match": ref is not None and ref == body["outSha"],
                     "pid": body["pid"],
@@ -73,17 +75,18 @@ def main():
             mism = [r for r in rows if not r["match"]]
             workers = collections.Counter((r["pid"], r["start"]) for r in rows)
             first_in_worker_bad = sum(1 for r in mism if r["n"] == 1)
-            notice(f"mode={mode}: requests={len(rows)} errors={errors} matches={len(rows) - len(mism)} "
-                   f"mismatches={len(mism)} workers={len(workers)} php={sorted({r['php'] for r in rows})}")
-            notice(f"mode={mode}: mismatches by request number in worker: "
-                   f"{dict(collections.Counter(r['n'] for r in mism))}; first-in-worker mismatches={first_in_worker_bad}")
-            notice(f"mode={mode}: requests per worker: {sorted(workers.values(), reverse=True)[:8]}")
+            # One notice per mode: GitHub keeps about ten annotations per step, so every mode must fit in one.
+            notice(f"mode={mode} requests={len(rows)} errors={errors} matches={len(rows) - len(mism)} "
+                   f"mismatches={len(mism)} mismatchRequestNos={dict(collections.Counter(r['n'] for r in mism))} "
+                   f"firstInWorkerMismatches={first_in_worker_bad} workers={len(workers)} "
+                   f"requestsPerWorker={sorted(workers.values(), reverse=True)[:6]} php={sorted({r['php'] for r in rows})}")
         # Fresh processes only (no server): the reference renders the same way each time.
         fresh = []
         for _ in range(10):
             uri_probe = "otpauth://totp/isolation-fresh:isolation%40example.test?secret=JBSWY3DPEHPK3PXP&issuer=FMB&algorithm=SHA1&digits=6&period=30"
             fresh.append(reference(uri_probe))
-        notice(f"fresh CLI processes, same fixed URI: distinct={len(set(fresh))} of {len(fresh)}")
+        notice(f"fresh CLI processes, same fixed URI: distinct={len(set(fresh))} of {len(fresh)}; "
+               f"distinct across modes={len(seen_refs)}")
     finally:
         server.terminate()
         try:
