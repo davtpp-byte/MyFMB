@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);
+
+namespace Fmb;
+
+/**
+ * CI-only trace of POST /session/touch on the server. Active only when FMB_TOUCH_TRACE_LOG is set (the visual-parity
+ * job sets it; production never does). Appends one JSON line per event: 'recv' when the handler starts, 'db' after
+ * the session and user lookups, 'done' after the response body is written. Times are Unix milliseconds with
+ * microseconds. No user, token, cookie or CSRF value is written.
+ */
+final class TouchTrace
+{
+    public static function event(string $event, array $extra = []): void
+    {
+        $log = getenv('FMB_TOUCH_TRACE_LOG');
+        if (!is_string($log) || $log === '') {
+            return;
+        }
+        $line = ['ev' => $event, 'ms' => round(microtime(true) * 1000, 3), 'pid' => getmypid()] + $extra;
+        file_put_contents($log, json_encode($line) . "\n", FILE_APPEND | LOCK_EX);
+    }
+}

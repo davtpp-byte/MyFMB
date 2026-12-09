@@ -8,6 +8,8 @@ use Fmb\Db;
 use Fmb\Guard;
 use Fmb\Http;
 use Fmb\Qr;
+use Fmb\QrProbe;
+use Fmb\TouchTrace;
 use Fmb\Session;
 use Fmb\Totp;
 use Fmb\View;
@@ -48,12 +50,18 @@ final class AuthController
         $secret = $pending ?? Auth::beginSetup($challenge['user_id']);
         $origin = $pending === null ? 'begin' : 'pending';
         $account = self::label($challenge['user_id']);
+        $uri = Totp::provisioningUri($account, $secret);
+        if (QrProbe::enabled()) {
+            // CI-only: the same URI rendered twice more in this request, before the page's own render.
+            Qr::dataUri($uri, 'mfa-setup-probe-a', $origin);
+            Qr::dataUri($uri, 'mfa-setup-probe-b', $origin);
+        }
         self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
-            'uri' => Totp::provisioningUri($account, $secret),
-            'qrDataUrl' => Qr::dataUri(Totp::provisioningUri($account, $secret), 'mfa-setup-form', $origin),
+            'uri' => $uri,
+            'qrDataUrl' => Qr::dataUri($uri, 'mfa-setup-form', $origin),
         ], 200);
     }
 
@@ -112,9 +120,13 @@ final class AuthController
      */
     public static function sessionTouch(): void
     {
+        TouchTrace::event('recv');
         $user = Guard::user();
+        TouchTrace::event('db');
         $csrfOk = \Fmb\Csrf::verify(Http::post('_csrf'));
-        self::json($user !== null && $csrfOk ? 200 : 401, ['ok' => $user !== null && $csrfOk]);
+        $status = $user !== null && $csrfOk ? 200 : 401;
+        self::json($status, ['ok' => $user !== null && $csrfOk]);
+        TouchTrace::event('done', ['status' => $status]);
     }
 
     /** Original expireIdleSessionAction: clears the session when the in-page watchdog fires. */

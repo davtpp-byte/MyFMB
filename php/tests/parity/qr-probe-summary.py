@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
 """Summarise the CI-only QR encoder probe (php/app/src/Fmb/QrProbe.php).
 
-Reads the JSON-lines log written by the PHP app during the visual-parity job and prints one line per finding.
-The log holds keyed fingerprints, lengths, call-site labels and process ids only: no secret, URI or image.
-Verdicts:
-  * INPUT DIFFERS  - the same site produced different input fingerprints (input construction differs).
-  * SAME INPUT, OUTPUT DIFFERS - one input fingerprint produced more than one output fingerprint
-    (the encoder or the runtime is not deterministic for that input).
-Usage: qr-probe-summary.py <calls.jsonl>
+Reads the JSON-lines log written by the PHP app during the visual-parity job. The log holds keyed fingerprints,
+lengths, labels, process ids and runtime settings; never the secret, the URI or the image.
+
+Verdicts, for every input fingerprint that was rendered more than once:
+  * the first stage that differs: matrix, version/mask, or output (only the last one is the SVG writer).
+  * whether the differing renders came from the begin path, the pending path, or both.
+Also prints the runtime settings seen on each path, so begin and pending can be compared directly.
+
+Usage: qr-probe-summary.py <calls.jsonl> [--notices]
 """
 import collections
 import json
 import sys
+
+
+def load(path):
+    rows = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                rows.append(json.loads(line))
+    return rows
 
 
 def notices(lines, limit=450):
@@ -28,73 +40,68 @@ def notices(lines, limit=450):
     return out
 
 
-def main(path):
-    rows = []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line:
-                    rows.append(json.loads(line))
-    except FileNotFoundError:
-        print("no probe log written (the probe was not active or no QR was rendered)")
-        return 0
-
-    print(f"calls={len(rows)} pids={len({r['pid'] for r in rows})} php={sorted({r['phpVersion'] for r in rows})}")
-    by_site = collections.defaultdict(list)
-    for r in rows:
-        by_site[(r["site"], r["origin"])].append(r)
-    for (site, origin), group in sorted(by_site.items()):
-        ins = sorted({r["inFp"] for r in group})
-        outs = sorted({r["outFp"] for r in group})
-        lens = sorted({r["inLen"] for r in group})
-        opts = sorted({r["optFp"] for r in group})
-        print(
-            f"site={site} origin={origin} n={len(group)} inputs={len(ins)} outputs={len(outs)} "
-            f"inLen={lens} optFp={opts} inFp={ins[:4]}"
-        )
-
-    # One line per call, in log order. Workers are numbered by first appearance (process ids are not printed).
+def report(rows):
+    lines = []
+    lines.append(f"calls={len(rows)} processes={len({r['pid'] for r in rows})} php={sorted({r['phpVersion'] for r in rows})}")
     worker = {}
     for r in rows:
         worker.setdefault(r["pid"], len(worker) + 1)
     for n, r in enumerate(rows, 1):
-        print(
-            f"call {n}: {r['site']}/{r['origin']} worker={worker[r['pid']]} seq={r['seq']} prevLen={r['prevLen']} "
-            f"inLen={r['inLen']} inFp={r['inFp'][:8]} outLen={r['outLen']} outFp={r['outFp'][:8]}"
+        lines.append(
+            f"call {n}: {r['site']}/{r['origin']} worker={worker[r['pid']]} seq={r['seq']} inLen={r['inLen']} "
+            f"inFp={r['inFp'][:8]} v={r['version']} m={r['mask']} matrixFp={str(r.get('matrixFp'))[:8]} "
+            f"outFp={r['outFp'][:8]}"
         )
 
-    outs_by_in = collections.defaultdict(set)
-    sites_by_in = collections.defaultdict(set)
+    by_input = collections.defaultdict(list)
     for r in rows:
-        outs_by_in[r["inFp"]].add(r["outFp"])
-        sites_by_in[r["inFp"]].add(f"{r['site']}/{r['origin']}")
-    same_in_diff_out = [k for k, v in outs_by_in.items() if len(v) > 1]
-    if same_in_diff_out:
-        for k in same_in_diff_out:
-            print(f"SAME INPUT, OUTPUT DIFFERS: inFp={k} outputs={len(outs_by_in[k])} sites={sorted(sites_by_in[k])}")
-    else:
-        print("SAME INPUT, OUTPUT DIFFERS: none (every input fingerprint maps to one output fingerprint)")
+        by_input[r["inFp"]].append(r)
+    for inp, group in sorted(by_input.items(), key=lambda kv: kv[0]):
+        if len(group) < 2:
+            continue
+        sites = sorted({f"{g['site']}/{g['origin']}" for g in group})
+        matrices = {g.get("matrixFp") for g in group}
+        versions = {(g["version"], g["mask"]) for g in group}
+        outs = {g["outFp"] for g in group}
+        if len(outs) == 1:
+            verdict = "identical output"
+        elif len(matrices) > 1:
+            verdict = f"DIFFERS AT MATRIX (matrix values {len(matrices)}, version/mask {sorted(map(str, versions))})"
+        elif len(versions) > 1:
+            verdict = f"DIFFERS AT VERSION/MASK {sorted(map(str, versions))}"
+        else:
+            verdict = "DIFFERS AT OUTPUT (same matrix, version and mask)"
+        lines.append(f"input {inp[:8]} n={len(group)} sites={sites}: {verdict}")
 
-    distinct_in = len(outs_by_in)
-    if distinct_in > 1:
-        print(f"INPUT DIFFERS: {distinct_in} distinct input fingerprints across calls (see site lines above)")
+    for origin in ("begin", "pending"):
+        group = [r for r in rows if r["origin"] == origin]
+        if not group:
+            continue
+        # memoryUsed changes on every call; it is left out of the comparison key (it stays in the log).
+        envs = collections.Counter(json.dumps({k: v for k, v in r["env"].items() if k != "memoryUsed"}, sort_keys=True) for r in group)
+        lines.append(f"runtime settings on {origin} renders ({len(group)} calls, {len(envs)} distinct):")
+        for env, count in envs.most_common(3):
+            lines.append(f"  x{count}: {env[:400]}")
+    return lines
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__)
+        return 2
+    try:
+        rows = load(argv[1])
+    except FileNotFoundError:
+        print("no probe log written (the probe was not active or no QR was rendered)")
+        return 0
+    lines = report(rows)
+    if "--notices" in argv:
+        for chunk in notices(lines):
+            print(f"::notice title=qr-probe::{chunk}")
     else:
-        print("INPUT DIFFERS: none (one input fingerprint for all calls)")
+        print("\n".join(lines))
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[2] == "--notices":
-        import io
-        buf = io.StringIO()
-        real = sys.stdout
-        sys.stdout = buf
-        try:
-            main(sys.argv[1])
-        finally:
-            sys.stdout = real
-        for chunk in notices(buf.getvalue().splitlines()):
-            print(f"::notice title=qr-probe::{chunk}")
-        sys.exit(0)
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv))

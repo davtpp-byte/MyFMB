@@ -496,6 +496,7 @@ function forViewport(spec, viewport) {
 }
 
 async function openRoute(page, route, app, viewport) {
+  currentRoute = `${app} ${viewport} ${route.path}`;
   await page.setViewport(VIEWPORTS[viewport]);
   // The MFA setup state exists only on the page the password step leaves open: revisiting it is not the same state
   // (the original answers a revisit with /login), so that page is captured as it is.
@@ -539,9 +540,24 @@ function trackPending(page) {
     page.on('response', (res) => { const e = entryOf(res.request()); if (e) e.status = res.status(); });
     page.on('requestfinished', (req) => finish(req, 'finished'));
     page.on('requestfailed', (req) => finish(req, `failed (${req.failure()?.errorText ?? 'unknown error'})`));
+    // Session touches, tracked on their own: browser dispatch, response headers, and the end event (or none).
+    const touch = new Map();
+    page.on('request', (req) => {
+      if (!/\/session\/touch$/.test(new URL(req.url()).pathname)) return;
+      const t = { route: currentRoute, dispatchMs: Date.now(), responseMs: null, endMs: null, status: null, result: null };
+      touch.set(req, t);
+      TOUCHES.push(t);
+    });
+    page.on('response', (res) => { const t = touch.get(res.request()); if (t) { t.responseMs = Date.now(); t.status = res.status(); } });
+    page.on('requestfinished', (req) => { const t = touch.get(req); if (t) { t.endMs = Date.now(); t.result = 'finished'; } });
+    page.on('requestfailed', (req) => { const t = touch.get(req); if (t) { t.endMs = Date.now(); t.result = `failed (${req.failure()?.errorText ?? 'unknown error'})`; } });
   }
   return pendingByPage.get(page);
 }
+
+/** Every session touch this run dispatched, with its outcome as the browser saw it (open ones are still open). */
+const TOUCHES = [];
+let currentRoute = 'none';
 
 /** Outcome of each request that stalled, read after the screenshot: finished or failed (with status), or still open. */
 function stallOutcomes(entries, app, viewport) {
@@ -907,6 +923,8 @@ const doc = {
   checks,
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
+// Browser-side session touches (URLs are paths only; no cookies, tokens or CSRF values are recorded).
+fs.writeFileSync(path.join(OUT, 'touch-browser.json'), JSON.stringify(TOUCHES.map((t) => ({ ...t, stillOpenAtWriteMs: t.endMs === null ? Date.now() : null })), null, 1));
 
 const LIMIT = 3500; // GitHub cuts one annotation message at 4096 characters
 // GitHub's annotation API keeps only the text before the first newline, so checks are joined by ' || ' on one line.

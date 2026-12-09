@@ -9,6 +9,9 @@ namespace Fmb;
  * Mirrors the original (src/app/(auth)/mfa/setup/page.tsx): QRCode.toDataURL(uri, { errorCorrectionLevel: "M",
  * margin: 1, width: 220 }). The image is generated on this server from the provisioning URI and returned as an
  * SVG data URL, so the setup secret is never sent to an external QR service.
+ *
+ * The steps are the ones QRCode::render() runs (mode selection, matrix with mask search, output), called one by one
+ * so the CI-only probe can record each stage. The output is the same as render().
  */
 final class Qr
 {
@@ -29,8 +32,22 @@ final class Qr
             'quietzoneSize' => 1,
             'outputBase64' => true,
         ]);
-        $out = (new \chillerlan\QRCode\QRCode($options))->render($text);
-        QrProbe::record($site, $origin, $text, $settings, $out);
+        $qr = new \chillerlan\QRCode\QRCode($options);
+        foreach (\chillerlan\QRCode\Common\Mode::INTERFACES as $dataInterface) {
+            if ($dataInterface::validateString($text)) {
+                $qr->addSegment(new $dataInterface($text));
+                break;
+            }
+        }
+        $matrix = $qr->getQRMatrix();
+        $out = $qr->renderMatrix($matrix);
+        if (QrProbe::enabled()) {
+            QrProbe::record($site, $origin, $text, $settings, $out, [
+                'matrixFp' => QrProbe::fingerprint(json_encode($matrix->getMatrix(), JSON_THROW_ON_ERROR)),
+                'version' => $matrix->getVersion()?->getVersionNumber(),
+                'mask' => $matrix->getMaskPattern()?->getPattern(),
+            ]);
+        }
         return $out;
     }
 }
