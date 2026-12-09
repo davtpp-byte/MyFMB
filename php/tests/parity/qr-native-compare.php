@@ -28,8 +28,22 @@ foreach (glob($dir . '/qr-*-key.json') ?: [] as $keyFile) {
     $native = \Fmb\Qr::dataUri($uri, 'native-compare', 'compare');
     $prefix = 'data:image/svg+xml;base64,';
     $nativeSvg = str_starts_with($native, $prefix) ? (string) base64_decode(substr($native, strlen($prefix))) : '';
-    $parts[] = sprintf('seq=%s: servedBytes=%d nativeBytes=%d identical=%s', $seq, strlen($served), strlen($nativeSvg),
-        $served === $nativeSvg ? 'yes' : 'no');
+    // Structure only: where the two texts first differ, how many characters differ, and the path-command counts.
+    // The path data itself is never printed (it encodes the secret).
+    $n = min(strlen($served), strlen($nativeSvg));
+    $first = -1;
+    $diffChars = abs(strlen($served) - strlen($nativeSvg));
+    for ($i = 0; $i < $n; $i++) {
+        if ($served[$i] !== $nativeSvg[$i]) {
+            if ($first < 0) {
+                $first = $i;
+            }
+            $diffChars++;
+        }
+    }
+    $parts[] = sprintf('seq=%s: servedBytes=%d nativeBytes=%d identical=%s firstDiffAt=%d diffChars=%d pathMoves served=%d native=%d',
+        $seq, strlen($served), strlen($nativeSvg), $served === $nativeSvg ? 'yes' : 'no',
+        $first, $diffChars, substr_count($served, 'M'), substr_count($nativeSvg, 'M'));
 }
 sort($parts);
 echo implode(' | ', $parts), "\n";
