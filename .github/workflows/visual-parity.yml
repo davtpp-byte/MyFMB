@@ -164,7 +164,7 @@ jobs:
             echo "::notice title=qr-replay::$(sort "$RUNNER_TEMP/qr-replay.txt" | tr -d '\r' | tr '\n' '|' | head -c 9000)"
             if [ -x "$RUNNER_TEMP/qr-venv/bin/python" ]; then
               "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$RUNNER_TEMP/qr-replay" > "$RUNNER_TEMP/qr-replay-decode.txt" 2>&1 || echo "replay decode failed"
-              echo "::notice title=qr-replay-decode::$(tr -d '\r' < "$RUNNER_TEMP/qr-replay-decode.txt" | tr '\n' '|' | head -c 9000)"
+              echo "::notice title=qr-replay-decode::$(tr -d '\r' < "$RUNNER_TEMP/qr-replay-decode.txt" | sed -e 's/, zxing-cpp decoded=/ zx=/g' -e 's/ opencv decoded=/ cv=/g' -e 's/decoded secret equals displayed key=/key=/g' -e 's/read svg /rs/g' | tr '\n' '|' | head -c 9000)"
             else
               echo "::notice title=qr-replay-decode::decoder unavailable"
             fi

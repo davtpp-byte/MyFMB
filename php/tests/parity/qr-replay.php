@@ -56,8 +56,11 @@ for ($i = 0, $n = min(count($storedTok), count($replayTok)); $i < $n; $i++) {
 }
 $stages = is_array($cap['stages'] ?? null) ? $cap['stages'] : [];
 
+// One compact line per capture (the job notice holds about 9000 characters). Keys: v version, m mask, fp matrix
+// fingerprint, d SVG token difference, r request start, p pid, eq replay equals stored, srv served equals stored,
+// opt options match, t text hash, so stored output hash, sr replay output hash.
 printf(
-    "%s: version=%s mask=%s matrixFp=%s svgTokenDiff=%d req=%s pid=%s replayEqualsServed=%s servedSrcIsServerOutput=%s encoderOptionsMatch=%s codeVersionRecorded=%s textSha=%s storedOutSha=%s replayOutSha=%s php=%s\n",
+    "%s: v=%s m=%s fp=%s d=%d r=%s p=%s eq=%s srv=%s opt=%s t=%s so=%s sr=%s php=%s\n",
     $label,
     (string) ($stages['version'] ?? ''),
     (string) ($stages['mask'] ?? ''),
@@ -68,7 +71,6 @@ printf(
     $replay === $stored ? 'yes' : 'no',
     isset($servedShas[hash('sha256', $storedSvg)]) ? 'yes' : 'no',
     ($cap['settings'] ?? null) === \Fmb\Qr::SETTINGS ? 'yes' : 'no',
-    ((string) $cap['code']) !== '' ? 'yes' : 'no',
     substr(hash('sha256', $text), 0, 8),
     substr(hash('sha256', $stored), 0, 8),
     substr(hash('sha256', $replay), 0, 8),
