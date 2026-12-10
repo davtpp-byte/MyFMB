@@ -8,6 +8,8 @@ use Fmb\Crypto;
 use Fmb\Db;
 use Fmb\Totp;
 
+require_once __DIR__ . '/Support.php';
+
 /**
  * Administrator management: the listing, promotion, revocation, the last-usable-administrator rule, password and
  * authenticator step-up (including replay and rate limits), session and challenge invalidation, and auditing.
@@ -149,13 +151,14 @@ final class AdminAdministratorsTest
         Db::run('UPDATE users SET access_locked = 1 WHERE id = ?', [$locked]);
         $alreadyAdmin = Support::user('ADMIN', 'APPROVED', true);
 
+        $usableBefore = AdminAdministrators::listing()['usable'];
         foreach ([$pending, $noAuthenticator, $locked, $alreadyAdmin] as $target) {
             Assert::same('admin-target-unavailable', AdminAdministrators::grant($admin, $target, self::PASSWORD, self::freshCode($admin, $secret)), "target {$target} is refused");
         }
         Assert::same('CUSTOMER', self::role($pending));
         Assert::same('CUSTOMER', self::role($noAuthenticator));
         Assert::same('CUSTOMER', self::role($locked));
-        Assert::same(1, AdminAdministrators::listing()['usable'], 'the usable count is unchanged');
+        Assert::same($usableBefore, AdminAdministrators::listing()['usable'], 'the usable count is unchanged');
     }
 
     public function testTheLastUsableAdministratorCannotBeRevoked(): void

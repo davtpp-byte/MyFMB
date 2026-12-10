@@ -6,6 +6,8 @@ namespace FmbTest;
 use Fmb\AdminOps;
 use Fmb\Db;
 
+require_once __DIR__ . '/Support.php';
+
 /**
  * Every admin write action, tested the same way: a request that would be valid for an administrator must change nothing
  * when it comes from a customer, from a visitor with no session, or from an administrator whose CSRF token is wrong.
