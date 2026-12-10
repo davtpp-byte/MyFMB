@@ -340,6 +340,8 @@ async function submitFormOf(page, selector) {
 async function signIn(browser, base, creds, label) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  // Instrumented from the first document, so a touch sent during sign-in carries an id like any other.
+  await instrumentTouches(page);
   recordSetupDocs(page);
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
@@ -375,6 +377,8 @@ async function signIn(browser, base, creds, label) {
 async function signInToMfa(browser, base, creds, label, expectedPath) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  // Instrumented from the first document, so a touch sent during sign-in carries an id like any other.
+  await instrumentTouches(page);
   recordSetupDocs(page);
   await page.setBypassCSP(true);
   await page.setViewport(VIEWPORTS.desktop);
