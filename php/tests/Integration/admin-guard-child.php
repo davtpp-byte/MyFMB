@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Child process for AdminGuardsTest and AdminSecurityTest: runs one admin controller action as a real signed-in session,
  * with the request and CSRF token the parent passes in. Guards end the request with exit, so the action must run in its
  * own process. argv[1] is JSON:
- *   {"actorId": int, "action": "queue|resetAuthenticator|enrollCustomer|deleteActivity|sessionTouch",
+ *   {"actorId": int, "action": "queue|resetAuthenticator|enrollCustomer|deleteActivity|sessionTouch|lock|unlock|setMode|review|enrollment|historyPause|credit|bulkReview|external|product",
  *    "post": {...}, "get": {...}, "csrf": "use-session|bogus", "session": false}
  * "queue" is a GET of the admin page with the query in "get"; the other actions are POSTs.
  */
@@ -44,4 +44,14 @@ match ($spec['action']) {
     'enrollCustomer' => AdminController::enrollCustomer(),
     'deleteActivity' => AdminController::deleteActivity(),
     'sessionTouch' => AuthController::sessionTouch(),
+    'lock' => AdminController::lock(),
+    'unlock' => AdminController::unlock(),
+    'setMode' => AdminController::setMode(),
+    'review' => AdminController::review(),
+    'enrollment' => AdminController::enrollment(),
+    'historyPause' => AdminController::historyPause(),
+    'credit' => AdminController::credit(),
+    'bulkReview' => AdminController::bulkReview(),
+    'external' => AdminController::external(),
+    'product' => AdminController::product(),
 };

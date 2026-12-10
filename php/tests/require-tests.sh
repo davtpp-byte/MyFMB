@@ -123,6 +123,10 @@ else
     'FmbTest\AdminSecurityTest::testCustomerCannotSearchTheAdminCustomerList'
     'FmbTest\AdminSecurityTest::testLockedAdministratorIsRefusedOnEveryAdminAction'
     'FmbTest\AdminSecurityTest::testResetRefusesInvalidAndIneligibleTargetsWithoutChangingOthers'
+    'FmbTest\AdminWriteRefusalTest::testEveryAdminWriteIsRefusedForCustomersVisitorsAndBadCsrf'
+    'FmbTest\AdminWriteRefusalTest::testAllowedLockRequestWithValidTokenChangesState'
+    'FmbTest\AdminWriteRefusalTest::testActivityDeleteWithAnotherAccountIdTouchesOnlyTheEntrysOwnAccount'
+    'FmbTest\AdminWriteRefusalTest::testLedgerStaysConsistentAfterDeletingAnEntry'
   )
 fi
 
