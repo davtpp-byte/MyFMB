@@ -21,7 +21,7 @@ final class DashboardController
         'PROCESSING_APPROVAL' => 'Processing',
         'PROCESSING' => 'Processing',
         'COMPLETED' => 'Posted',
-        'REJECTED' => 'Not completed', // src/components/transactions.tsx TransactionRow
+        'REJECTED' => 'Declined', // presentation only: the original shows "Not completed" (src/components/transactions.tsx TransactionRow)
         'PENDING' => 'Pending',
         'FAILED' => 'Failed',
     ];

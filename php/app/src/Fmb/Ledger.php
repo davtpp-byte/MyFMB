@@ -84,7 +84,7 @@ final class Ledger
         return match ($status) {
             'PENDING_APPROVAL' => 'Pending',
             'PROCESSING', 'PROCESSING_APPROVAL' => 'Processing',
-            'REJECTED' => 'Not completed',
+            'REJECTED' => 'Declined',
             'PENDING' => 'Pending',
             'FAILED' => 'Failed',
             'COMPLETED' => 'Posted',

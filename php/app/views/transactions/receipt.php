@@ -29,7 +29,7 @@ $methodLabel = Ledger::methodLabel($method !== '' ? $method : null) ?? ($typeLab
 $displayStatus = match ($status) {
     'PENDING_APPROVAL', 'PENDING' => 'Pending',
     'PROCESSING', 'PROCESSING_APPROVAL' => 'Processing',
-    'REJECTED' => 'Not completed',
+    'REJECTED' => 'Declined',
     'FAILED' => 'Failed',
     default => 'Posted to account',
 };

@@ -391,3 +391,29 @@
     customerSelect.addEventListener('change', function () { customerSelect.form.submit(); });
   }
 })();
+
+// Dashboard submission banner (server-rendered from ?toast=...). It is removed after 5 seconds.
+// The toast parameter is removed from the address bar when the page loads, so a refresh does not show it again.
+// Only that parameter is removed: the other parameters keep their exact text, and the hash is kept.
+(function () {
+  var banner = document.querySelector('[data-toast-banner]');
+  if (!banner) return;
+  try {
+    var query = window.location.search.replace(/^\?/, '');
+    if (query !== '') {
+      var kept = query.split('&').filter(function (part) {
+        if (part === '') return true;
+        var name;
+        try { name = decodeURIComponent(part.split('=')[0].replace(/\+/g, ' ')); } catch (e) { return true; }
+        return name !== 'toast';
+      });
+      if (kept.length !== query.split('&').length) {
+        var path = window.location.pathname + (kept.length ? '?' + kept.join('&') : '') + window.location.hash;
+        window.history.replaceState(window.history.state, '', path);
+      }
+    }
+  } catch (e) { /* the address bar is left as it is */ }
+  window.setTimeout(function () {
+    if (banner.parentNode) banner.parentNode.removeChild(banner);
+  }, 5000);
+})();

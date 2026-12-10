@@ -410,13 +410,13 @@ try {
     await page.screenshot({ path: path.join(out, 'customer-dashboard.png'), fullPage: true });
   });
 
-  await step('approved admin credit appears in the customer transactions; declined one is labelled Not completed', async () => {
+  await step('approved admin credit appears in the customer transactions; declined one is labelled Declined', async () => {
     await go('/transactions');
     await expectText('Flow Sender ACH');
     // The ledger is list-based, as in the original TransactionList (no table rows). Find the row for each
     // description: the nearest ancestor of its text that also carries a status label.
     const rowText = (needle) => page.evaluate((needle) => {
-      const labels = ['Posted', 'Pending', 'Processing', 'Not completed', 'Failed'];
+      const labels = ['Posted', 'Pending', 'Processing', 'Declined', 'Failed'];
       // Deepest elements containing the text: the counterparty and date share a <p> with the status <span>, so that <p> is not a leaf.
       const leaves = [...document.querySelectorAll('body *')].filter((e) => (e.textContent || '').includes(needle) && ![...e.children].some((c) => (c.textContent || '').includes(needle)));
       for (const leaf of leaves) {
@@ -427,16 +427,37 @@ try {
       }
       return undefined;
     }, needle);
-    // Declined (rejected) items stay visible with the original's label, "Not completed"; they must not be labelled as posted or pending.
+    // Declined (rejected) items stay visible, labelled Declined; they must not be labelled as posted or pending.
     const declined = await rowText('Flow Sender Bulk');
-    expect(declined && declined.includes('Not completed'), `declined bulk credit should be labelled Not completed, row="${declined}"`);
+    expect(declined && declined.includes('Declined'), `declined bulk credit should be labelled Declined, row="${declined}"`);
     const approved = await rowText('Flow Sender ACH');
-    expect(approved && !approved.includes('Not completed') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
+    expect(approved && !approved.includes('Declined') && !approved.includes('Pending'), `approved credit should not be pending or declined, row="${approved}"`);
   });
 
   // ---- transfers and bill pay (customer), approvals in both modes (admin) ----
   let billNormal = '';
   let billScheduled = '';
+  await step('dashboard submission banner: removed after 5 seconds, toast parameter removed from the URL without a reload, refresh does not show it', async () => {
+    await go('/dashboard?toast=deposit&keep=1#activity');
+    await page.waitForSelector('[data-toast-banner]', { timeout: 10000 });
+    await page.evaluate(() => { window.__noReloadMarker = 'kept'; });
+    const url = await page.evaluate(() => location.pathname + location.search + location.hash);
+    expect(url.endsWith('/dashboard?keep=1#activity'), `toast removed, other parameter and hash kept; url=${url}`);
+    const marker = await page.evaluate(() => window.__noReloadMarker);
+    expect(marker === 'kept', 'the address bar was changed without a page reload');
+    await page.waitForFunction(() => !document.querySelector('[data-toast-banner]'), { timeout: 10000 });
+    await page.reload({ waitUntil: 'load' });
+    const again = await page.$('[data-toast-banner]');
+    expect(again === null, 'a refresh after the banner was dismissed must not show it again');
+  });
+
+  await step('deposit form has no balance-processing note', async () => {
+    await go('/transfer?tab=deposit');
+    await expectText('Submit deposit request');
+    const txt = await bodyText();
+    expect(!txt.includes('Your balance updates when the deposit has been processed.'), 'the deposit note must be removed');
+  });
+
   await step('customer transfers money between own accounts; overdraft is refused', async () => {
     // The original is two-step: Review transfer shows the summary, Submit transfer posts it.
     await go('/transfer?tab=transfer');

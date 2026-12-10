@@ -43,7 +43,7 @@ $recentAll = $d['recentTransactions'];
   ];
   $toastKind = (string) ($toast ?? '');
   if (isset($toastMessages[$toastKind])): ?>
-    <div class="mb-5 flex items-start gap-2.5 border border-amber-300 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-950">
+    <div data-toast-banner class="mb-5 flex items-start gap-2.5 border border-amber-300 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-950">
       <?= Icons::svg('Clock3', 'mt-0.5 h-4 w-4 shrink-0 text-amber-800') ?>
       <p><strong class="font-bold">Request submitted. </strong><?= e($toastMessages[$toastKind]) ?></p>
     </div>

@@ -58,7 +58,6 @@ if ($tab === 'deposit') {
             ['External bank ••5678', 'External bank ••5678'],
             ['Payroll / Direct deposit', 'Payroll / Direct deposit'],
         ], $v('source') !== '' ? $v('source') : 'External bank ••1234')
-        . '<div class="border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-gray-600">Your balance updates when the deposit has been processed.</div>'
         . Ui::button('Submit deposit request', 'navy', 'lg', 'w-full')
         . '</form>';
 } elseif ($tab === 'withdraw') {
