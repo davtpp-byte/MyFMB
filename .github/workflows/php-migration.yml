@@ -256,7 +256,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.2"
-          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          extensions: pdo_mysql, mbstring, openssl, ctype, json, iconv
           tools: none
 
       - name: Install the MySQL 8 client (Ubuntu archive, retried)
@@ -267,7 +267,7 @@ jobs:
             if [ "$attempt" = 3 ]; then exit 1; fi
           done
           php -v
-          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json)$'
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json|iconv)$'
 
       - name: Confirm the server is MySQL 8.0
         run: |
@@ -467,7 +467,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.2"
-          extensions: pdo_mysql, mbstring, openssl, ctype, json
+          extensions: pdo_mysql, mbstring, openssl, ctype, json, iconv
           coverage: none
 
       - name: Confirm PHP 8.2 and its extensions
@@ -475,7 +475,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mariadb-client
           php -v
-          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json)$'
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json|iconv)$'
           php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") && version_compare(PHP_VERSION, "8.3.0", "<") ? 0 : 1);'
 
       - name: Lint every PHP file under 8.2

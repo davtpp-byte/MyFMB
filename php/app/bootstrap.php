@@ -19,6 +19,18 @@ spl_autoload_register(static function (string $class): void {
 });
 
 // Vendored, pinned third-party libraries (no Composer on the host). Each prefix maps to one source tree.
+// BaconQrCode 3.1.1 (BSD-2-Clause) and its dependency DASPRiD\Enum 1.0.3 (MIT). See php/app/lib/bacon/ and php/app/lib/dasprid/.
+spl_autoload_register(static function (string $class): void {
+    foreach (['BaconQrCode\\' => 'bacon/bacon-qr-code/src/', 'DASPRiD\\Enum\\' => 'dasprid/enum/src/'] as $prefix => $dir) {
+        if (str_starts_with($class, $prefix)) {
+            $file = __DIR__ . '/lib/' . $dir . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+            if (is_file($file)) {
+                require $file;
+            }
+            return;
+        }
+    }
+});
 // php-qrcode 6.0.1 (Apache-2.0 / MIT) and php-settings-container 3.3.0 (MIT). See php/app/lib/chillerlan/.
 spl_autoload_register(static function (string $class): void {
     foreach (['chillerlan\\QRCode\\' => 'php-qrcode', 'chillerlan\\Settings\\' => 'php-settings-container'] as $prefix => $dir) {
