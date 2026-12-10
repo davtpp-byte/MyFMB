@@ -10,6 +10,7 @@
 # installed set checked first), a deletion (removed files are never removed by copying), or a file outside the two
 # deployable trees. Set ALLOW_MIGRATIONS=1 only after that review.
 # Output: <output-dir>/<package-name>.zip with the files, SHA256SUMS.txt, package.patch and README.txt.
+# ORDER_FILE=<path> adds PACKAGE-ORDER.md (dependencies and install order) to the ZIP root.
 # The ZIP is extracted to a scratch folder and every file is compared byte-for-byte with the tip commit, and every
 # hash is re-checked, before the script reports success.
 set -euo pipefail
@@ -87,6 +88,13 @@ git diff --no-renames "$BASE_SHA" "$TIP_SHA" -- $FILES > "$PKG/package.patch"
   sed 's/^/  /' "$PKG/SHA256SUMS.txt"
 } > "$PKG/README.txt"
 
+# Optional install-order document (ORDER_FILE=<path>): copied to the ZIP root as PACKAGE-ORDER.md. It is not a deployable
+# file, so it has no cPanel destination and is not in SHA256SUMS; it is included so the README's reference resolves.
+if [ -n "${ORDER_FILE:-}" ]; then
+  [ -f "$ORDER_FILE" ] || { echo "build-patch: ORDER_FILE not found: $ORDER_FILE" >&2; exit 1; }
+  cp "$ORDER_FILE" "$PKG/PACKAGE-ORDER.md"
+fi
+
 mkdir -p "$OUTDIR"
 ZIP="$OUTDIR/$NAME.zip"
 rm -f "$ZIP"
@@ -94,7 +102,7 @@ python3 - "$PKG" "$ZIP" <<'PY'
 import os, sys, zipfile
 pkg, out = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for name in ["README.txt", "SHA256SUMS.txt", "package.patch"]:
+    for name in ["README.txt", "SHA256SUMS.txt", "package.patch"] + (["PACKAGE-ORDER.md"] if os.path.exists(os.path.join(pkg, "PACKAGE-ORDER.md")) else []):
         z.write(os.path.join(pkg, name), name)
     for root in ["fmb-app", "fmb.com"]:
         for dp, dn, fn in os.walk(os.path.join(pkg, root)):
