@@ -27,8 +27,9 @@ if [ "$MODE" = apache ]; then
   status "folder without slash redirects" 301 "$ORIGIN$B"
   [ "$(location)" = "$B/" ] && ok "folder redirect keeps the folder" || bad "folder redirect target: $(location)"
 fi
-status "folder root" 303 "$ORIGIN$B/"
-[ "$(location)" = "$B/login" ] && ok "root sends visitors to $B/login" || bad "root redirect: $(location)"
+status "folder root renders the homepage" 200 "$ORIGIN$B/"
+grep -q "Make your money easier to manage." "$BODY" && ok "homepage is served under $B" || bad "homepage missing under $B"
+grep -q "href=\"$B/login\"" "$BODY" && ok "homepage links stay in the folder" || bad "homepage links lack $B"
 status "login page" 200 -c "$JAR" -b "$JAR" "$ORIGIN$B/login"
 grep -q "href=\"$B/assets/app.css\"" "$BODY" && ok "stylesheet link carries the folder" || bad "stylesheet link lacks $B"
 grep -q "action=\"$B/login\"" "$BODY" && ok "login form posts to the folder" || bad "login form action lacks $B"

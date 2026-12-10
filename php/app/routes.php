@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Fmb\Controllers\AdminController;
 use Fmb\Controllers\AuthController;
 use Fmb\Controllers\DashboardController;
+use Fmb\Controllers\HomeController;
 use Fmb\Controllers\MoneyController;
 use Fmb\Controllers\PagesController;
 use Fmb\Controllers\ProductsController;
@@ -19,9 +20,7 @@ use Fmb\Router;
  */
 $router = new Router();
 
-$router->add('GET', '/', static function (): void {
-    \Fmb\Http::redirect(\Fmb\Guard::user() !== null ? '/dashboard' : '/login');
-});
+$router->add('GET', '/', [HomeController::class, 'landing']);
 $router->add('GET', '/login', [AuthController::class, 'loginForm']);
 $router->add('POST', '/login', [AuthController::class, 'login']);
 $router->add('GET', '/signup', [AuthController::class, 'signupForm']);

@@ -25,6 +25,21 @@
   ],
   "routes": [
     {
+      "path": "/",
+      "auth": "none",
+      "title": "FMB — Retail Banking",
+      "controls": [
+        "header a[href$='/login']",
+        "header a[href$='/signup']"
+      ],
+      "requires": [
+        "Make your money easier to manage.",
+        "Explore our products",
+        "Getting started with FMB",
+        "Ready to experience better banking?"
+      ]
+    },
+    {
       "path": "/login",
       "auth": "none",
       "title": "Sign In to Online Banking — FMB",
