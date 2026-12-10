@@ -551,6 +551,7 @@ function trackPending(page) {
  * Each report is keyed by that id, so the server log can be matched exactly (no timing guesses).
  */
 const TOUCHES = new Map();
+const UNWRAPPED = [];
 let currentRoute = 'none';
 const TOUCH_INIT = `(() => {
   if (window.__fmbTouchWrapped || typeof window.fetch !== 'function') return;
@@ -583,6 +584,12 @@ const touchInstrumented = new WeakSet();
 async function instrumentTouches(page) {
   if (!touchInstrumented.has(page)) {
     touchInstrumented.add(page);
+    // A touch the page sent without the wrapper's X-Request-Id (no id, so the server cannot match it to a report).
+    page.on('request', (req) => {
+      if (!/\/session\/touch$/.test(new URL(req.url()).pathname)) return;
+      if (req.headers()['x-request-id']) return;
+      UNWRAPPED.push({ rid: null, unwrapped: true, route: currentRoute, dispatchMs: Date.now(), error: null, status: null });
+    });
     await page.exposeFunction('__fmbTouchReport', (rec) => {
       const prev = TOUCHES.get(rec.rid) || { route: currentRoute };
       TOUCHES.set(rec.rid, { ...prev, ...rec });
@@ -958,7 +965,7 @@ const doc = {
 };
 fs.writeFileSync(path.join(OUT, 'parity-results.json'), JSON.stringify(doc, null, 2));
 // Browser-side session touches (URLs are paths only; no cookies, tokens or CSRF values are recorded).
-fs.writeFileSync(path.join(OUT, 'touch-browser.json'), JSON.stringify([...TOUCHES.values()], null, 1));
+fs.writeFileSync(path.join(OUT, 'touch-browser.json'), JSON.stringify([...TOUCHES.values(), ...UNWRAPPED], null, 1));
 
 const LIMIT = 3500; // GitHub cuts one annotation message at 4096 characters
 // GitHub's annotation API keeps only the text before the first newline, so checks are joined by ' || ' on one line.

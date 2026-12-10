@@ -15,6 +15,13 @@ namespace Fmb;
  */
 final class Qr
 {
+    /** The encoder options (the QROptions below are built from these). Recorded by the CI-only capture and compared on replay. */
+    public const SETTINGS = [
+        'eccLevel' => 'M',      // errorCorrectionLevel "M"
+        'quietzoneSize' => 1,   // margin: 1 (modules)
+        'outputBase64' => true,
+    ];
+
     /**
      * @param string $site   call-site label for the CI-only probe (never shown to users)
      * @param string $origin how the input was obtained, for the CI-only probe
@@ -22,11 +29,7 @@ final class Qr
      */
     public static function dataUri(string $text, string $site = 'unlabelled', string $origin = ''): string
     {
-        $settings = [
-            'eccLevel' => 'M',      // errorCorrectionLevel "M"
-            'quietzoneSize' => 1,   // margin: 1 (modules)
-            'outputBase64' => true,
-        ];
+        $settings = self::SETTINGS;
         $options = new \chillerlan\QRCode\QROptions([
             'eccLevel' => \chillerlan\QRCode\Common\EccLevel::M,
             'quietzoneSize' => 1,
@@ -41,6 +44,10 @@ final class Qr
         }
         $matrix = $qr->getQRMatrix();
         $out = $qr->renderMatrix($matrix);
+        if (QrProbe::captureEnabled()) {
+            // CI only, private: the exact input and output bytes, replayed by the visual job. Never uploaded.
+            QrProbe::capture($site, $origin, $text, $settings, $out);
+        }
         if (QrProbe::enabled()) {
             QrProbe::record($site, $origin, $text, $settings, $out, [
                 'matrixFp' => QrProbe::fingerprint(json_encode($matrix->getMatrix(), JSON_THROW_ON_ERROR)),

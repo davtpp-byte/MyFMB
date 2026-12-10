@@ -571,8 +571,8 @@ try {
   await step('the approved schedule is still waiting after switching back to Normal mode', async () => {
     page = adminPage;
     await go('/admin?view=approvals');
-    await page.click(sel('form[action="/admin/mode"] button[value="NORMAL"]'));
-    await page.waitForNavigation({ waitUntil: 'load' });
+    // The navigation must be listened for before the click starts, or a fast navigation finishes unseen.
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(sel('form[action="/admin/mode"] button[value="NORMAL"]'))]);
     await go('/admin?view=approvals');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'NORMAL', 'back in Normal mode');
     page = includeCtx;

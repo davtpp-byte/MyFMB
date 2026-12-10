@@ -115,7 +115,7 @@ final class AuthController
     public static function sessionTouch(): void
     {
         $rid = TouchTrace::requestId();
-        TouchTrace::event('recv', ['rid' => $rid]);
+        TouchTrace::event('recv', ['rid' => $rid, 'ref' => TouchTrace::refererPath(), 'ua' => self::uaFamily()]);
         $user = Guard::user();
         TouchTrace::event('db', ['rid' => $rid]);
         $csrfOk = \Fmb\Csrf::verify(Http::post('_csrf'));
@@ -126,6 +126,18 @@ final class AuthController
         }
         self::json($status, ['ok' => $user !== null && $csrfOk]);
         TouchTrace::event('done', ['rid' => $rid, 'status' => $status]);
+    }
+
+    /** Browser family only (no version, no string that could identify a user). */
+    private static function uaFamily(): string
+    {
+        $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+        foreach (['HeadlessChrome', 'Chrome', 'Firefox', 'Safari'] as $family) {
+            if (str_contains($ua, $family)) {
+                return $family;
+            }
+        }
+        return $ua === '' ? '' : 'other';
     }
 
     /** Original expireIdleSessionAction: clears the session when the in-page watchdog fires. */

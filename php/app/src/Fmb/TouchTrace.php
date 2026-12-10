@@ -18,6 +18,14 @@ final class TouchTrace
         return is_string($rid) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $rid) === 1 ? $rid : '';
     }
 
+    /** The page the request came from, as a path only (no query, no host). Used to attribute a touch without an id. */
+    public static function refererPath(): string
+    {
+        $ref = $_SERVER['HTTP_REFERER'] ?? '';
+        $path = is_string($ref) && $ref !== '' ? parse_url($ref, PHP_URL_PATH) : null;
+        return is_string($path) ? substr($path, 0, 200) : '';
+    }
+
     public static function event(string $event, array $extra = []): void
     {
         $log = getenv('FMB_TOUCH_TRACE_LOG');

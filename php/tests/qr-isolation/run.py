@@ -79,6 +79,7 @@ def main():
             notice(f"mode={mode} requests={len(rows)} errors={errors} matches={len(rows) - len(mism)} "
                    f"mismatches={len(mism)} mismatchRequestNos={dict(collections.Counter(r['n'] for r in mism))} "
                    f"firstInWorkerMismatches={first_in_worker_bad} workers={len(workers)} "
+                   f"maxStaticCounterSeenInOneWorker={max((r['n'] for r in rows), default=0)} "
                    f"requestsPerWorker={sorted(workers.values(), reverse=True)[:6]} php={sorted({r['php'] for r in rows})}")
         # Fresh processes only (no server): the reference renders the same way each time.
         fresh = []

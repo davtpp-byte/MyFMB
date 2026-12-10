@@ -104,8 +104,11 @@ jobs:
         run: |
           # Session-touch trace (server side; no user, token or CSRF value). Copied to the results with the browser side.
           mkdir -p "$RUNNER_TEMP/touch-trace"
+          # Private QR capture (exact encoder input and output, for the replay step only). Removed in the cleanup step.
+          mkdir -p "$RUNNER_TEMP/qr-capture"
           FMB_ENV_FILE="$RUNNER_TEMP/fmb-parity.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" TZ="$PARITY_ZONE" \
             FMB_TOUCH_TRACE_LOG="$RUNNER_TEMP/touch-trace/server.log" \
+            FMB_QR_CAPTURE_DIR="$RUNNER_TEMP/qr-capture" FMB_CODE_SHA="${{ github.event.pull_request.head.sha || github.sha }}" \
             PHP_CLI_SERVER_WORKERS=4 setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/php.log" 2>&1 &
           for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
           curl -sS -o /dev/null -w 'php login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
@@ -143,20 +146,33 @@ jobs:
             while IFS= read -r line; do echo "::notice title=qr-independent::$line"; done < "$RUNNER_TEMP/qr-independent.txt"
           fi
 
-      - name: Served QR against the native encoding of the same URI (booleans and sizes only)
+      - name: Replay each captured setup QR through the encoder (fresh PHP process; private; booleans only)
         if: always()
         env:
           PARITY_SECRET_DIR: "${{ runner.temp }}/parity-secret"
         run: |
-          if [ -d "$PARITY_SECRET_DIR" ]; then
-            echo "::notice title=qr-native-compare::$(php php/tests/parity/qr-native-compare.php "$PARITY_SECRET_DIR" 2>&1 | tr -d '\r' | head -c 3000)"
+          # The capture holds the exact input text. Nothing here prints it, uploads it, or leaves RUNNER_TEMP.
+          if [ ! -d "$RUNNER_TEMP/qr-capture" ]; then
+            echo "::notice title=qr-replay::no captures"
           else
-            echo "::notice title=qr-native-compare::no secret-bearing QR files"
+            mkdir -p "$RUNNER_TEMP/qr-replay"
+            : > "$RUNNER_TEMP/qr-replay.txt"
+            for f in "$RUNNER_TEMP"/qr-capture/capture-*.json; do
+              [ -e "$f" ] || continue
+              php php/tests/parity/qr-replay.php "$f" "$RUNNER_TEMP/qr-replay" "$PARITY_SECRET_DIR" >> "$RUNNER_TEMP/qr-replay.txt" 2>&1 || echo "replay failed for one capture" >> "$RUNNER_TEMP/qr-replay.txt"
+            done
+            echo "::notice title=qr-replay::$(sort "$RUNNER_TEMP/qr-replay.txt" | tr -d '\r' | tr '\n' '|' | head -c 3000)"
+            if [ -x "$RUNNER_TEMP/qr-venv/bin/python" ]; then
+              "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$RUNNER_TEMP/qr-replay" > "$RUNNER_TEMP/qr-replay-decode.txt" 2>&1 || echo "replay decode failed"
+              echo "::notice title=qr-replay-decode::$(tr -d '\r' < "$RUNNER_TEMP/qr-replay-decode.txt" | tr '\n' '|' | head -c 3000)"
+            else
+              echo "::notice title=qr-replay-decode::decoder unavailable"
+            fi
           fi
 
       - name: Remove the secret-bearing QR files (always)
         if: always()
-        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv"
+        run: rm -rf "$RUNNER_TEMP/parity-secret" "$RUNNER_TEMP/qr-venv" "$RUNNER_TEMP/qr-capture" "$RUNNER_TEMP/qr-replay" "$RUNNER_TEMP/qr-replay.txt" "$RUNNER_TEMP/qr-replay-decode.txt"
 
       - name: Invalidate the disposable enrolments (always; counts only)
         if: always()

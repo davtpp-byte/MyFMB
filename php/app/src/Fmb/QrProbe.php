@@ -23,6 +23,33 @@ final class QrProbe
         return is_string($key) && $key !== '' && is_string($log) && $log !== '';
     }
 
+    /** CI only: the capture writes the exact input text, so it is enabled only by FMB_QR_CAPTURE_DIR (a private, deleted folder). */
+    public static function captureEnabled(): bool
+    {
+        $dir = getenv('FMB_QR_CAPTURE_DIR');
+        return is_string($dir) && $dir !== '';
+    }
+
+    /** @param array<string,mixed> $settings */
+    public static function capture(string $site, string $origin, string $text, array $settings, string $out): void
+    {
+        $dir = (string) getenv('FMB_QR_CAPTURE_DIR');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0700, true);
+        }
+        $name = sprintf('capture-%d-%s.json', getmypid(), bin2hex(random_bytes(6)));
+        $payload = [
+            'site' => $site,
+            'origin' => $origin,
+            'text' => $text,
+            'settings' => $settings,
+            'out' => $out,
+            'php' => PHP_VERSION,
+            'code' => (string) getenv('FMB_CODE_SHA'),
+        ];
+        file_put_contents($dir . '/' . $name, json_encode($payload, JSON_THROW_ON_ERROR), LOCK_EX);
+    }
+
     public static function fingerprint(string $bytes): string
     {
         return substr(hash_hmac('sha256', $bytes, (string) getenv('FMB_QR_PROBE_KEY')), 0, 16);
