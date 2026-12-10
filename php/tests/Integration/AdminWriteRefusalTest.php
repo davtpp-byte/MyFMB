@@ -49,6 +49,11 @@ final class AdminWriteRefusalTest
         if (!str_contains($out, 'CHILD-END')) {
             throw new \RuntimeException('admin child did not finish: ' . substr($out, 0, 400));
         }
+        // The end marker is printed on shutdown, which also follows a fatal error. A crash would look like a refusal,
+        // so any fatal or uncaught error fails the test instead.
+        if (preg_match('/Fatal error|Uncaught|PHP Parse error/', $out) === 1) {
+            throw new \RuntimeException('admin child failed before the refusal could be judged: ' . substr($out, 0, 400));
+        }
         return $out;
     }
 
