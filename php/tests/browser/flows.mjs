@@ -268,8 +268,7 @@ try {
   });
 
   await step('approving without choosing a history option is refused', async () => {
-    await page.click(`article[data-enrollment="${ids.nochoice}"] button[value=approve]`);
-    await page.waitForNavigation({ waitUntil: 'load' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.nochoice}"] button[value=approve]`)]);
     expect((await notice()).includes('Choose whether to include standard history'), 'refusal notice');
     await go('/admin?view=approvals');
     await expectText('Enrollment applications');
@@ -298,8 +297,7 @@ try {
 
   await step('reject marks the enrollment rejected', async () => {
     await go('/admin?view=approvals');
-    await page.click(`article[data-enrollment="${ids.reject}"] button[value=reject]`);
-    await page.waitForNavigation({ waitUntil: 'load' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-enrollment="${ids.reject}"] button[value=reject]`)]);
     expect((await notice()).includes('Enrollment rejected.'), 'reject notice');
     expect(!(await page.$(`article[data-enrollment="${ids.reject}"]`)), 'rejected enrollment leaves the queue');
   });
@@ -541,8 +539,7 @@ try {
   await step('Real-life mode: approval schedules the bill, balances wait, admin credit still posts at once', async () => {
     page = adminPage;
     await go('/admin?view=approvals');
-    await page.click(sel('form[action="/admin/mode"] button[value="REAL_LIFE"]'));
-    await page.waitForNavigation({ waitUntil: 'load' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(sel('form[action="/admin/mode"] button[value="REAL_LIFE"]'))]);
     await go('/admin?view=approvals');
     expect((await page.$eval('[data-admin-mode]', (el) => el.dataset.adminMode)) === 'REAL_LIFE', 'switched to Real-life mode');
     const card = await page.evaluateHandle(() => [...document.querySelectorAll('article[data-group]')].find((a) => a.textContent.includes('Flow Metro Power') && a.textContent.includes('-$5.00')) || null);
