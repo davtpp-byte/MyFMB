@@ -31,7 +31,10 @@ final class QrProbe
     }
 
     /** @param array<string,mixed> $settings */
-    public static function capture(string $site, string $origin, string $text, array $settings, string $out): void
+    /**
+     * @param array<string,mixed> $stages the matrix stages of this call (version, mask, matrix fingerprint)
+     */
+    public static function capture(string $site, string $origin, string $text, array $settings, string $out, array $stages = []): void
     {
         $dir = (string) getenv('FMB_QR_CAPTURE_DIR');
         if (!is_dir($dir)) {
@@ -47,6 +50,7 @@ final class QrProbe
             'php' => PHP_VERSION,
             'code' => (string) getenv('FMB_CODE_SHA'),
             // Groups the captures of one request (the request start time) and of one process (its pid).
+            'stages' => $stages,
             'req' => isset($_SERVER['REQUEST_TIME_FLOAT']) ? sprintf('%.6f', (float) $_SERVER['REQUEST_TIME_FLOAT']) : '',
             'pid' => getmypid(),
         ];

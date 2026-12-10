@@ -45,9 +45,24 @@ file_put_contents($outDir . '/qr-' . $n . '-key.json', json_encode(['label' => $
 
 // Groups: the request start time identifies one request; the pid one process. Hashes are 8-hex prefixes of SHA-256:
 // they show equality between captures without revealing the input (a random secret) or the output.
+// Token-level difference between the stored and replayed SVG (counts only). Tokens are the SVG's '<'-separated parts.
+$storedTok = explode('<', $storedSvg);
+$replayTok = explode('<', $replaySvg);
+$tokDiff = abs(count($storedTok) - count($replayTok));
+for ($i = 0, $n = min(count($storedTok), count($replayTok)); $i < $n; $i++) {
+    if ($storedTok[$i] !== $replayTok[$i]) {
+        $tokDiff++;
+    }
+}
+$stages = is_array($cap['stages'] ?? null) ? $cap['stages'] : [];
+
 printf(
-    "%s: req=%s pid=%s replayEqualsServed=%s servedSrcIsServerOutput=%s encoderOptionsMatch=%s codeVersionRecorded=%s textSha=%s storedOutSha=%s replayOutSha=%s php=%s\n",
+    "%s: version=%s mask=%s matrixFp=%s svgTokenDiff=%d req=%s pid=%s replayEqualsServed=%s servedSrcIsServerOutput=%s encoderOptionsMatch=%s codeVersionRecorded=%s textSha=%s storedOutSha=%s replayOutSha=%s php=%s\n",
     $label,
+    (string) ($stages['version'] ?? ''),
+    (string) ($stages['mask'] ?? ''),
+    (string) ($stages['matrixFp'] ?? ''),
+    $tokDiff,
     (string) ($cap['req'] ?? ''),
     (string) ($cap['pid'] ?? ''),
     $replay === $stored ? 'yes' : 'no',

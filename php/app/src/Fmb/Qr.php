@@ -46,7 +46,12 @@ final class Qr
         $out = $qr->renderMatrix($matrix);
         if (QrProbe::captureEnabled()) {
             // CI only, private: the exact input and output bytes, replayed by the visual job. Never uploaded.
-            QrProbe::capture($site, $origin, $text, $settings, $out);
+            QrProbe::capture($site, $origin, $text, $settings, $out, [
+                'version' => $matrix->getVersion()?->getVersionNumber(),
+                'mask' => $matrix->getMaskPattern()?->getPattern(),
+                // HMAC of the matrix bits (keyed in CI); equal fingerprints mean equal module grids.
+                'matrixFp' => QrProbe::fingerprint(json_encode($matrix->getMatrix(), JSON_THROW_ON_ERROR)),
+            ]);
         }
         if (QrProbe::enabled()) {
             QrProbe::record($site, $origin, $text, $settings, $out, [
