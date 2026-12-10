@@ -45,6 +45,34 @@ const CREDS = {
   admin: { email: required('PARITY_ADMIN_EMAIL'), password: required('PARITY_ADMIN_PASSWORD') },
 };
 const APPS = { original: ORIGINAL, php: PHP };
+// Approved presentation differences (pages.json approvedDifferences). They are applied to the ORIGINAL page only,
+// so the original shows the approved wording and layout; the PHP page is never edited. Each edit names the routes
+// it may apply to, and the job output reports how many times it applied, so an edit that matches nothing is visible.
+const APPROVED = JSON.parse(fs.readFileSync(new URL('./pages.json', import.meta.url), 'utf8')).approvedDifferences ?? [];
+async function applyApprovedEdits(page, routePath, app) {
+  if (app !== 'original') return [];
+  const edits = APPROVED.filter((d) => new RegExp(d.routes).test(routePath.split('?')[0]));
+  if (!edits.length) return [];
+  return page.evaluate((list) => {
+    const out = [];
+    for (const d of list) {
+      if (typeof d.replace === 'string') {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        let n = 0;
+        for (const t of nodes) if (t.nodeValue.includes(d.find)) { t.nodeValue = t.nodeValue.split(d.find).join(d.replace); n++; }
+        out.push(`${d.id}: ${n} text node(s) relabelled`);
+      } else {
+        const els = [...document.body.querySelectorAll('*')].filter((el) => el.textContent.replace(/\s+/g, ' ').trim() === d.find);
+        const innermost = els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
+        for (const el of innermost) el.remove();
+        out.push(`${d.id}: ${innermost.length} element(s) removed`);
+      }
+    }
+    return out;
+  }, edits);
+}
 const PHP_BASE_PATH = new URL(PHP).pathname.replace(/\/$/, '');
 
 function required(name) {
@@ -782,6 +810,7 @@ try {
           await keepAlive(page);
           const began = Date.now();
           const opened = await openRoute(page, appRouteSpec, app, viewport);
+          row.notes.push(...(await applyApprovedEdits(page, appRouteSpec.path, app)).map((x) => `approved difference on ${app}: ${x}`));
           row.notes.push(...opened.notes);
           row.errors.push(...opened.unready.map((u) => `${app}: not ready before capture: ${u}`));
           console.log(`[${clock()}]   ${app} ${route.path} ${viewport} loaded in ${Date.now() - began} ms`);

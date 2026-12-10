@@ -7,6 +7,22 @@
     "Demo bank",
     "Error."
   ],
+  "approvedDifferences": [
+    {
+      "id": "status-declined",
+      "reason": "Presentation change approved for the PHP app: a REJECTED transaction is labelled Declined (the original says Not completed). Applied to the original page only.",
+      "routes": "^/(dashboard|transactions|transactions/[^/]+|cards|accounts/[^/]+|statements/[^/]+)$",
+      "find": "Not completed",
+      "replace": "Declined"
+    },
+    {
+      "id": "deposit-note-removed",
+      "reason": "Presentation change approved for the PHP app: the deposit form no longer carries the balance note. The original's note is removed from the original page only, so both layouts are compared without it.",
+      "routes": "^/transfer$",
+      "find": "Your balance updates when the deposit has been processed.",
+      "replace": null
+    }
+  ],
   "routes": [
     {
       "path": "/login",
