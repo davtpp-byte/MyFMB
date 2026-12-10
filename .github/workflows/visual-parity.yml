@@ -161,10 +161,10 @@ jobs:
               [ -e "$f" ] || continue
               php php/tests/parity/qr-replay.php "$f" "$RUNNER_TEMP/qr-replay" "$PARITY_SECRET_DIR" >> "$RUNNER_TEMP/qr-replay.txt" 2>&1 || echo "replay failed for one capture" >> "$RUNNER_TEMP/qr-replay.txt"
             done
-            echo "::notice title=qr-replay::$(sort "$RUNNER_TEMP/qr-replay.txt" | tr -d '\r' | tr '\n' '|' | head -c 3000)"
+            echo "::notice title=qr-replay::$(sort "$RUNNER_TEMP/qr-replay.txt" | tr -d '\r' | tr '\n' '|' | head -c 9000)"
             if [ -x "$RUNNER_TEMP/qr-venv/bin/python" ]; then
               "$RUNNER_TEMP/qr-venv/bin/python" php/tests/parity/qr-independent.py "$RUNNER_TEMP/qr-replay" > "$RUNNER_TEMP/qr-replay-decode.txt" 2>&1 || echo "replay decode failed"
-              echo "::notice title=qr-replay-decode::$(tr -d '\r' < "$RUNNER_TEMP/qr-replay-decode.txt" | tr '\n' '|' | head -c 3000)"
+              echo "::notice title=qr-replay-decode::$(tr -d '\r' < "$RUNNER_TEMP/qr-replay-decode.txt" | tr '\n' '|' | head -c 9000)"
             else
               echo "::notice title=qr-replay-decode::decoder unavailable"
             fi

@@ -50,12 +50,19 @@ final class AuthController
         $origin = $pending === null ? 'begin' : 'pending';
         $account = self::label($challenge['user_id']);
         $uri = Totp::provisioningUri($account, $secret);
+        $qrDataUrl = Qr::dataUri($uri, 'mfa-setup-form', $origin);
+        if (QrProbe::captureEnabled()) {
+            // CI only, private: the same URI encoded twice more in this request, captured for replay. The served
+            // image is the first result above and is not changed by these calls.
+            Qr::dataUri($uri, 'mfa-setup-repeat-1', $origin);
+            Qr::dataUri($uri, 'mfa-setup-repeat-2', $origin);
+        }
         self::send('auth/mfa_setup', 'Set up authenticator — FMB', [
             'secret' => $secret,
             'secretGroups' => trim(chunk_split($secret, 4, ' ')),
             'email' => $account,
             'uri' => $uri,
-            'qrDataUrl' => Qr::dataUri($uri, 'mfa-setup-form', $origin),
+            'qrDataUrl' => $qrDataUrl,
         ], 200);
     }
 

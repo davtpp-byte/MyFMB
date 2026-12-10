@@ -46,6 +46,9 @@ final class QrProbe
             'out' => $out,
             'php' => PHP_VERSION,
             'code' => (string) getenv('FMB_CODE_SHA'),
+            // Groups the captures of one request (the request start time) and of one process (its pid).
+            'req' => isset($_SERVER['REQUEST_TIME_FLOAT']) ? sprintf('%.6f', (float) $_SERVER['REQUEST_TIME_FLOAT']) : '',
+            'pid' => getmypid(),
         ];
         file_put_contents($dir . '/' . $name, json_encode($payload, JSON_THROW_ON_ERROR), LOCK_EX);
     }

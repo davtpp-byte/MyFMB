@@ -43,12 +43,19 @@ if (preg_match('~otpauth://totp/([^?]*)\?secret=([A-Z2-7]+)~', $text, $m) === 1)
 file_put_contents($outDir . '/qr-' . $n . '.svg', $replaySvg);
 file_put_contents($outDir . '/qr-' . $n . '-key.json', json_encode(['label' => $label, 'key' => $key], JSON_THROW_ON_ERROR));
 
+// Groups: the request start time identifies one request; the pid one process. Hashes are 8-hex prefixes of SHA-256:
+// they show equality between captures without revealing the input (a random secret) or the output.
 printf(
-    "%s: replayEqualsServed=%s servedSrcIsServerOutput=%s encoderOptionsMatch=%s codeVersionRecorded=%s php=%s\n",
+    "%s: req=%s pid=%s replayEqualsServed=%s servedSrcIsServerOutput=%s encoderOptionsMatch=%s codeVersionRecorded=%s textSha=%s storedOutSha=%s replayOutSha=%s php=%s\n",
     $label,
+    (string) ($cap['req'] ?? ''),
+    (string) ($cap['pid'] ?? ''),
     $replay === $stored ? 'yes' : 'no',
     isset($servedShas[hash('sha256', $storedSvg)]) ? 'yes' : 'no',
     ($cap['settings'] ?? null) === \Fmb\Qr::SETTINGS ? 'yes' : 'no',
     ((string) $cap['code']) !== '' ? 'yes' : 'no',
+    substr(hash('sha256', $text), 0, 8),
+    substr(hash('sha256', $stored), 0, 8),
+    substr(hash('sha256', $replay), 0, 8),
     PHP_VERSION
 );
