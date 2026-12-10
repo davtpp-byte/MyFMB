@@ -8,6 +8,7 @@ use Fmb\Db;
 use Fmb\Guard;
 use Fmb\Http;
 use Fmb\Qr;
+use Fmb\QrProbe;
 use Fmb\TouchTrace;
 use Fmb\Session;
 use Fmb\Totp;
