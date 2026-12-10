@@ -63,6 +63,13 @@ async function applyApprovedEdits(page, routePath, app) {
         let n = 0;
         for (const t of nodes) if (t.nodeValue.includes(d.find)) { t.nodeValue = t.nodeValue.split(d.find).join(d.replace); n++; }
         out.push(`${d.id}: ${n} text node(s) relabelled`);
+      } else if (typeof d.clone === 'string') {
+        // Adds an item the approved PHP page has and the original does not: a copy of each element whose text is `find`,
+        // with its text replaced by `clone`, placed right after it (the copied nav link and mobile option).
+        const els = [...document.body.querySelectorAll('*')].filter((el) => el.textContent.replace(/\s+/g, ' ').trim() === d.find);
+        const innermost = els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
+        for (const el of innermost) { const copy = el.cloneNode(true); copy.textContent = d.clone; el.after(copy); }
+        out.push(`${d.id}: ${innermost.length} element(s) cloned`);
       } else {
         const els = [...document.body.querySelectorAll('*')].filter((el) => el.textContent.replace(/\s+/g, ' ').trim() === d.find);
         const innermost = els.filter((el) => !els.some((o) => o !== el && el.contains(o)));

@@ -54,4 +54,6 @@ match ($spec['action']) {
     'bulkReview' => AdminController::bulkReview(),
     'external' => AdminController::external(),
     'product' => AdminController::product(),
+    'grantAdministrator' => AdminController::grantAdministrator(),
+    'revokeAdministrator' => AdminController::revokeAdministrator(),
 };

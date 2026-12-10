@@ -38,6 +38,8 @@ final class AdminWriteRefusalTest
             'bulkReview' => ['action' => 'approve', 'posting_date' => '', 'reason' => ''],
             'external' => ['externalAccountId' => $externalId, 'decision' => 'approve'],
             'product' => ['applicationId' => $applicationId, 'decision' => 'approve', 'historyChoice' => 'NONE'],
+            'grantAdministrator' => ['userId' => $target, 'password' => 'correct horse battery', 'totpCode' => '000000', 'confirm' => 'yes'],
+            'revokeAdministrator' => ['userId' => $target, 'password' => 'correct horse battery', 'totpCode' => '000000', 'confirm' => 'yes'],
         ];
     }
 
@@ -115,7 +117,7 @@ final class AdminWriteRefusalTest
         $f = self::fixture();
         $before = self::snapshot();
         $payloads = self::payloads($f['target'], $f['pendingEnrol'], $f['txn'], $f['account'], $f['externalId'], $f['applicationId']);
-        Assert::same(13, count($payloads), 'every admin write action is covered');
+        Assert::same(15, count($payloads), 'every admin write action is covered');
         $actors = [
             'customer (valid token)' => ['actorId' => $f['customer'], 'csrf' => 'use-session'],
             'visitor (no session)' => ['actorId' => $f['admin'], 'csrf' => 'use-session', 'session' => false],

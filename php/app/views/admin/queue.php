@@ -18,6 +18,7 @@ $sections = [
     ['id' => 'customers', 'label' => 'Customers'],
     ['id' => 'scheduled', 'label' => 'Scheduled payments'],
     ['id' => 'enroll', 'label' => 'Enroll customer'],
+    ['id' => 'administrators', 'label' => 'Administrators'],
     ['id' => 'bulk', 'label' => 'Bulk payments'],
     ['id' => 'telegram', 'label' => 'Telegram & worker'],
 ];
@@ -521,6 +522,60 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
       </label>
       <button class="w-full rounded bg-bank-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-bank-navyDark">Enroll customer</button>
     </form>
+  </section>
+<?php endif; ?>
+
+<?php if ($view === 'administrators'): ?>
+  <div class="border-b border-gray-300 pb-2 pt-3">
+    <h2 class="text-[18px] font-bold text-bank-navy">Administrators</h2>
+    <p class="mt-0.5 text-[11.5px] text-gray-500">Grant or remove administrator access. Each change needs your password and a current authenticator code.</p>
+  </div>
+  <p class="mt-3 text-[11.5px] text-gray-700" data-testid="admin-usable-count">Usable administrators: <?= (int) $administrators['usable'] ?>. The last usable administrator cannot be removed.</p>
+  <?php
+  $adminForm = static function (string $action, int $userId, string $button, string $intro) use ($csrf): string {
+      return '<form method="post" action="' . e(url($action)) . '" class="mt-2 grid gap-2 sm:grid-cols-2">'
+          . '<input type="hidden" name="_csrf" value="' . e($csrf) . '"><input type="hidden" name="userId" value="' . $userId . '">'
+          . '<label class="block text-[12px] font-semibold text-bank-navy">Your password<input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
+          . '<label class="block text-[12px] font-semibold text-bank-navy">Authenticator code<input name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
+          . '<label class="flex items-center gap-2 text-[12px] text-gray-700 sm:col-span-2"><input type="checkbox" name="confirm" value="yes" required> ' . e($intro) . '</label>'
+          . '<button class="rounded bg-bank-navy px-4 py-2 text-[12px] font-semibold text-white hover:bg-bank-navyDark sm:col-span-2">' . e($button) . '</button>'
+          . '</form>';
+  };
+  ?>
+  <section aria-label="Current administrators" class="mt-3 rounded border border-gray-300 bg-white shadow-panel">
+    <h3 class="border-b border-gray-300 px-4 py-2 text-[13px] font-bold text-bank-navy">Current administrators · <?= count($administrators['admins']) ?></h3>
+    <?php if ($administrators['admins'] === []): ?>
+      <p class="px-4 py-3 text-[12px] text-gray-600">No administrators.</p>
+    <?php endif; ?>
+    <?php foreach ($administrators['admins'] as $a):
+        $usable = Fmb\AdminAdministrators::isUsable($a);
+        $status = $usable ? 'Active' : ((int) $a['access_locked'] === 1 ? 'Locked' : ($a['enrollment_status'] !== 'APPROVED' ? 'Not approved' : 'Authenticator not enrolled'));
+        $isSelf = $a['email'] === $adminEmail; ?>
+      <div class="border-b border-gray-200 px-4 py-3 text-[12px]" data-admin-row="<?= (int) $a['id'] ?>">
+        <p class="font-bold text-bank-navy"><?= e($a['first_name'] . ' ' . $a['last_name']) ?><?= $isSelf ? ' · you' : '' ?></p>
+        <p class="text-gray-600"><?= e($a['email']) ?> · <?= e($status) ?></p>
+        <details class="mt-2"><summary class="cursor-pointer font-semibold text-bank-navy">Remove administrator access</summary>
+          <?= $adminForm('/admin/administrators/revoke', (int) $a['id'], 'Remove administrator access', 'I understand this user loses administrator access and their sessions end.') ?>
+        </details>
+      </div>
+    <?php endforeach; ?>
+  </section>
+  <section aria-label="Customers who can become administrators" class="mt-3 rounded border border-gray-300 bg-white shadow-panel">
+    <h3 class="border-b border-gray-300 px-4 py-2 text-[13px] font-bold text-bank-navy">Approved customers</h3>
+    <?php if ($administrators['customers'] === []): ?>
+      <p class="px-4 py-3 text-[12px] text-gray-600">No approved customers.</p>
+    <?php endif; ?>
+    <?php foreach ($administrators['customers'] as $c): $promotable = Fmb\AdminAdministrators::promotable($c); ?>
+      <div class="border-b border-gray-200 px-4 py-3 text-[12px]" data-customer-row="<?= (int) $c['id'] ?>">
+        <p class="font-bold text-bank-navy"><?= e($c['first_name'] . ' ' . $c['last_name']) ?></p>
+        <p class="text-gray-600"><?= e($c['email']) ?> · <?= $promotable ? 'Eligible' : ((int) $c['access_locked'] === 1 ? 'Locked; unlock before promoting' : 'Enroll an authenticator before promoting') ?></p>
+        <?php if ($promotable): ?>
+          <details class="mt-2"><summary class="cursor-pointer font-semibold text-bank-navy">Make administrator</summary>
+            <?= $adminForm('/admin/administrators/grant', (int) $c['id'], 'Make administrator', 'I understand this customer gets administrator access and their current sessions end.') ?>
+          </details>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
   </section>
 <?php endif; ?>
 

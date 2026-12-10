@@ -48,6 +48,20 @@ if [ -z "$mode" ]; then
   )
 else
   required=(
+    'FmbTest\AdminAdministratorsTest::testListingShowsTheAdministratorAndWhoCanBePromoted'
+    'FmbTest\AdminAdministratorsTest::testPromotionNeedsTheCorrectPasswordAndACurrentCode'
+    'FmbTest\AdminAdministratorsTest::testPromotionEndsTheTargetsSessionsAndSignInChallenges'
+    'FmbTest\AdminAdministratorsTest::testPromotionRefusesIneligibleTargetsAndChangesNothing'
+    'FmbTest\AdminAdministratorsTest::testTheLastUsableAdministratorCannotBeRevoked'
+    'FmbTest\AdminAdministratorsTest::testRevocationIsAllowedWhileAnotherUsableAdministratorRemains'
+    'FmbTest\AdminAdministratorsTest::testRevocationOfACustomerIsRefused'
+    'FmbTest\AdminAdministratorsTest::testAnAdministratorWhoIsNoLongerUsableCannotChangeAnything'
+    'FmbTest\AdminAdministratorsTest::testAUsedAuthenticatorCodeCannotBeReplayed'
+    'FmbTest\AdminAdministratorsTest::testStepUpAttemptsAreRateLimited'
+    'FmbTest\AdminAdministratorsTest::testEveryChangeIsAuditedInTheSameTransactionWithoutSecrets'
+    'FmbTest\AdminAdministratorsTest::testControllerRefusesAWrongPasswordAndAuditsItWithoutTheSecret'
+    'FmbTest\AdminAdministratorsTest::testControllerWithoutConfirmationChangesNothing'
+    'FmbTest\AdminAdministratorsTest::testRemovingYourOwnAccessEndsYourSessionInTheController'
     'FmbTest\AdminCreditsTest::testSingleCreditIsPendingUntilApprovedThenPostsOnce'
     'FmbTest\AdminCreditsTest::testBulkCreditTargetsEachApprovedCustomersFirstCheckingOnly'
     'FmbTest\PaymentsTest::testNormalModePostsImmediatelyOnApproval'

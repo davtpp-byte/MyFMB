@@ -5,6 +5,7 @@ namespace Fmb\Controllers;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Fmb\AdminAdministrators;
 use Fmb\AdminCredits;
 use Fmb\AdminOps;
 use Fmb\BusinessCalendar;
@@ -27,7 +28,7 @@ use Fmb\View;
 final class AdminController
 {
     /** Original admin views (src/app/(app)/admin/page.tsx SECTIONS). Enroll and Telegram are handled elsewhere or not ported. */
-    private const VIEWS = ['overview', 'approvals', 'customers', 'scheduled', 'bulk', 'enroll'];
+    private const VIEWS = ['overview', 'approvals', 'customers', 'scheduled', 'bulk', 'enroll', 'administrators'];
     private const FILTERS = ['all', 'payments', 'enrollments', 'products', 'external'];
 
     public static function queue(): void
@@ -152,6 +153,8 @@ final class AdminController
             "SELECT id, email, first_name, last_name, role FROM users
              WHERE enrollment_status = 'APPROVED' AND mfa_enabled = 1 ORDER BY last_name, first_name, id LIMIT 200"
         );
+        // Administrators section: listed only when it is open, so the other views do no extra work.
+        $administrators = $view === 'administrators' ? AdminAdministrators::listing() : ['admins' => [], 'customers' => [], 'usable' => 0];
         $scheduledGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PROCESSING'));
         $postingErrors = count(array_filter($scheduledGroups, static fn ($g) => !empty($g['posting_error'])));
         $pendingTotal = $pendingTransactionGroups + count($enrollments) + count($productApps) + count($externals);
@@ -180,6 +183,7 @@ final class AdminController
             'activityRows' => $activityRows,
             'selectedAccountId' => $selectedAccountId,
             'authenticatorUsers' => $authenticatorUsers,
+            'administrators' => $administrators,
             'selectedCustomers' => $selectedCustomers,
             'selectedAccounts' => $selectedAccounts,
             'filter' => $filter,
@@ -303,6 +307,47 @@ final class AdminController
         }
         self::audit((int) $admin['id'], 'user.unlock', 'user:' . $userId, '');
         Http::redirect('/admin?view=customers&notice=unlocked');
+    }
+
+    /** Administrators section: promote an approved customer. Needs the acting administrator's password and a current code. */
+    public static function grantAdministrator(): void
+    {
+        self::administratorChange('grant');
+    }
+
+    /** Administrators section: remove administrator access. Same step-up; refused for the last usable administrator. */
+    public static function revokeAdministrator(): void
+    {
+        self::administratorChange('revoke');
+    }
+
+    private static function administratorChange(string $kind): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $adminId = (int) $admin['id'];
+        $targetId = (int) Http::post('userId');
+        $base = '/admin?view=administrators';
+        if ($targetId <= 0 || (string) Http::post('confirm') !== 'yes') {
+            Http::redirect($base . '&notice=admin-confirm');
+        }
+        // The password and code are read here, passed on, and never stored, logged or put in a URL.
+        $password = (string) Http::post('password');
+        $code = trim((string) Http::post('totpCode'));
+        $result = $kind === 'grant'
+            ? AdminAdministrators::grant($adminId, $targetId, $password, $code)
+            : AdminAdministrators::revoke($adminId, $targetId, $password, $code);
+        $succeeded = $result === 'admin-granted' || $result === 'admin-revoked';
+        if (!$succeeded) {
+            // Refusals are audited here; successes were audited inside the change's transaction.
+            self::audit($adminId, 'admin.' . $kind . '_refused', 'user:' . $targetId, $result);
+        }
+        if ($succeeded && $kind === 'revoke' && $targetId === $adminId) {
+            // The acting administrator removed their own access: their session was ended with the change.
+            Session::destroy();
+            Http::redirect('/login');
+        }
+        Http::redirect($base . '&notice=' . $result);
     }
 
     public static function setMode(): void
@@ -498,6 +543,15 @@ final class AdminController
                 'locked' => ['text' => 'Account locked. The customer cannot sign in. They will see the reason you entered.', 'error' => false],
                 'unlocked' => ['text' => 'Account unlocked. The customer can sign in again.', 'error' => false],
                 'lock-self' => ['text' => 'Administrators cannot lock their own access.', 'error' => true],
+                'admin-granted' => ['text' => 'Administrator access granted. The customer must sign in again to use it.', 'error' => false],
+                'admin-revoked' => ['text' => 'Administrator access removed. Their sessions and sign-in challenges were ended.', 'error' => false],
+                'admin-target-unavailable' => ['text' => 'That account cannot be changed. Only approved customers with an enrolled authenticator can become administrators, and only active administrators can be removed.', 'error' => true],
+                'admin-last-usable' => ['text' => 'The last usable administrator cannot be removed. Grant access to another administrator first.', 'error' => true],
+                'admin-actor-unavailable' => ['text' => 'Your administrator access is no longer active. Nothing was changed.', 'error' => true],
+                'admin-confirm' => ['text' => 'Confirm the change to continue. Nothing was changed.', 'error' => true],
+                'stepup-password' => ['text' => 'Your password was not accepted. Nothing was changed.', 'error' => true],
+                'stepup-code' => ['text' => 'The authenticator code was not accepted, or it was already used. Wait for the next code. Nothing was changed.', 'error' => true],
+                'stepup-limited' => ['text' => 'Too many verification attempts. Wait a few minutes. Nothing was changed.', 'error' => true],
                 'lock-reason' => ['text' => 'Enter a reason between 8 and 280 characters so the customer knows why access was locked.', 'error' => true],
                 'lock-confirm' => ['text' => "Confirm the lockout before restricting this customer's access.", 'error' => true],
                 'customer-unavailable' => ['text' => 'That customer is no longer available for this action.', 'error' => true],
