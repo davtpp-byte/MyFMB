@@ -201,6 +201,10 @@ jobs:
             cat "$RUNNER_TEMP/parity-out/touch-reconcile.txt" >> "$GITHUB_STEP_SUMMARY"
             head -n 1 "$RUNNER_TEMP/parity-out/touch-reconcile.txt" | sed 's/^/::notice title=session-touch::/'
             grep -E '^  [A-Z-]+: ' "$RUNNER_TEMP/parity-out/touch-reconcile.txt" | sed 's/^  /::notice title=session-touch::/'
+            # The requests with no id (referring path and browser family, and whether they completed), then the timing of
+            # the touches that have server timing (dispatch to receipt, receipt to completion; the slowest of each).
+            grep -E '^(SERVER-NO-ID|BROWSER-UNWRAPPED): ' "$RUNNER_TEMP/parity-out/touch-reconcile.txt" | head -n 4 | sed 's/^/::notice title=session-touch::/'
+            awk '/^COMPLETED: .*dispatch->recv/ {split($4,a,"ms"); if (a[1]+0>mx1) mx1=a[1]+0; if ($6 ~ /^[0-9]+ms$/) {split($6,b,"ms"); if (b[1]+0>mx2) mx2=b[1]+0}; n++} END {print "::notice title=session-touch::completed touches with server timing=" n " slowest dispatch->recv=" mx1 "ms slowest recv->done=" mx2 "ms"}' "$RUNNER_TEMP/parity-out/touch-reconcile.txt"
           else
             echo "::warning title=session-touch::no browser touch record (the capture did not write it)"
           fi
