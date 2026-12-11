@@ -20,13 +20,19 @@ BASE="${1:?base commit}"; TIP="${2:?tip commit}"; NAME="${3:?package name}"; OUT
 BASE_SHA="$(git rev-parse --verify "${BASE}^{commit}")"
 TIP_SHA="$(git rev-parse --verify "${TIP}^{commit}")"
 
-ALL="$(git diff --no-renames --name-status "$BASE_SHA" "$TIP_SHA" -- php/app php/public)"
+# The Telegram registration helper is the one file outside app/ and public/ that is deployed (to ~/fmb-app/bin).
+HELPER=php/bin/telegram-register-webhook.php
+ALL="$(git diff --no-renames --name-status "$BASE_SHA" "$TIP_SHA" -- php/app php/public $HELPER)"
 if printf '%s\n' "$ALL" | grep -q '^D'; then
   echo "build-patch: the change set deletes a file. Deletions are reviewed by hand, not packaged:" >&2
   printf '%s\n' "$ALL" | grep '^D' >&2
   exit 1
 fi
 FILES="$(printf '%s\n' "$ALL" | awk 'NF {print $2}' | grep -v '^php/app/views/dev/' || true)"
+if [ "${EXCLUDE_MIGRATIONS:-0}" = "1" ]; then
+  # A migration ships in its own package (installed first). This package carries the code only.
+  FILES="$(printf '%s\n' "$FILES" | grep -v '^php/app/migrations/' || true)"
+fi
 if [ -z "$FILES" ]; then
   echo "build-patch: no deployable file changed between $BASE_SHA and $TIP_SHA. No package is built." >&2
   exit 2
@@ -47,6 +53,7 @@ while IFS= read -r f; do
   case "$f" in
     php/app/*)    dest="fmb-app/app/${f#php/app/}" ;;
     php/public/*) dest="fmb.com/${f#php/public/}" ;;
+    php/bin/telegram-register-webhook.php) dest="fmb-app/bin/telegram-register-webhook.php" ;;
     *) echo "build-patch: not a deployable path: $f" >&2; exit 1 ;;
   esac
   mkdir -p "$(dirname "$PKG/$dest")"
@@ -63,6 +70,8 @@ for dp, dn, fn in os.walk(pkg):
         rel = os.path.relpath(os.path.join(dp, f), pkg).replace(os.sep, "/")
         if rel.startswith("fmb-app/app/"):
             dest = "~/fmb-app/app/" + rel[len("fmb-app/app/"):]
+        elif rel.startswith("fmb-app/bin/"):
+            dest = "~/fmb-app/bin/" + rel[len("fmb-app/bin/"):]
         else:
             dest = "~/public_html/fmb.com/" + rel[len("fmb.com/"):]
         rows.append((dest, hashlib.sha256(open(os.path.join(dp, f), "rb").read()).hexdigest()))
@@ -118,6 +127,7 @@ while IFS= read -r p; do
   case "$p" in
     fmb-app/app/*) src="php/app/${p#fmb-app/app/}" ;;
     fmb.com/*)     src="php/public/${p#fmb.com/}" ;;
+    fmb-app/bin/telegram-register-webhook.php) src="php/bin/telegram-register-webhook.php" ;;
     *) continue ;;
   esac
   git show "$TIP_SHA:$src" | cmp -s - "$VER/$p" || { echo "build-patch: $p differs from $TIP_SHA:$src" >&2; exit 1; }
@@ -130,6 +140,8 @@ for line in open(os.path.join(root, "SHA256SUMS.txt")):
     h, dest = line.rstrip("\n").split("  ", 1)
     if dest.startswith("~/fmb-app/app/"):
         rel = "fmb-app/app/" + dest[len("~/fmb-app/app/"):]
+    elif dest.startswith("~/fmb-app/bin/"):
+        rel = "fmb-app/bin/" + dest[len("~/fmb-app/bin/"):]
     elif dest.startswith("~/public_html/fmb.com/"):
         rel = "fmb.com/" + dest[len("~/public_html/fmb.com/"):]
     else:
