@@ -8,6 +8,9 @@ set -euo pipefail
 BASE="${1:?base url}"; HOST="${2:?host dir}"
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 GATE="$REPO_ROOT/php/tests/fixtures/fmb-maintenance.htaccess"
+# The install document carries the same gate text in its one apache block. They must be identical.
+awk '/^```apache$/{f=1;next} /^```$/{f=0} f' "$REPO_ROOT/handoff/INSTALL-INCREMENT.md" | cmp -s - "$GATE" || { echo "install document gate text differs from the fixture" >&2; exit 1; }
+echo "ok gate text in the install document matches the fixture"
 FOLDER="$HOST/public_html/fmb.com"
 SAVED="$(mktemp)"
 cp "$FOLDER/.htaccess" "$SAVED"
