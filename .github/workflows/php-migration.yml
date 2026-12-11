@@ -26,7 +26,21 @@ jobs:
           php -v
       - name: Lint every PHP file
         run: |
-          find php -name '*.php' -print0 | xargs -0 -n1 php -l | grep -v 'No syntax errors' && exit 1 || true
+          # Every file must pass php -l. The exit status is collected per file and the step fails if any file fails.
+          # The output of a failing file is printed (and annotated with its path) so the error is readable in the check run.
+          fail=0
+          count=0
+          while IFS= read -r -d '' f; do
+            count=$((count + 1))
+            if ! out=$(php -l "$f" 2>&1); then
+              fail=1
+              echo "$out"
+              echo "::error file=$f,title=Syntax error::$(printf '%s' "$out" | head -c 300 | tr '\n' ' ')"
+            fi
+          done < <(find php -name '*.php' -print0)
+          echo "Linted $count PHP files"
+          if [ "$count" -eq 0 ]; then echo "No PHP files found: refusing to pass an empty lint"; exit 1; fi
+          exit "$fail"
       - name: Static import check (unresolved class references fail the build)
         run: python3 php/tests/static-imports.py
       - name: Unit tests (golden parity tests must run and pass)
