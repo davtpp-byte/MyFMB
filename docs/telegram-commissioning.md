@@ -42,8 +42,8 @@ Also review in the dashboard: **Approvals** (pending enrollments and product app
 **Telegram & worker** (`/admin?view=...` and `/admin/telegram`).
 
 Decide before activation:
-- Any `PENDING` notifications older than a day will be sent when delivery turns on. Mark them `SKIPPED` only through the
-  app, not by editing rows in phpMyAdmin, unless you have confirmed the row is stale.
+- Any `PENDING` notifications older than a day will be sent when delivery turns on. The app has no control to skip
+  them; if a stale item must not be sent, that needs a decision before activation.
 - Any `FAILED` rows: note the `last_error` text and decide whether to retry.
 - Scheduled payments: confirm each one is still wanted. Telegram does not change balances or approval rules.
 
