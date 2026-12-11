@@ -33,6 +33,17 @@ final class AdminAccountMfa
         );
     }
 
+    /** The account row, locked for the rest of the transaction. Every change to the MFA state takes this lock. */
+    private static function lockedRow(int $adminId): ?array
+    {
+        return Db::one(
+            'SELECT id, role, enrollment_status, access_locked, mfa_enabled, admin_mfa_optout, password_hash,
+                    totp_secret_encrypted, totp_last_used_step, mfa_pending_secret_encrypted, mfa_pending_expires_at
+             FROM users WHERE id = ? FOR UPDATE',
+            [$adminId]
+        );
+    }
+
     /** An approved, unlocked administrator. */
     private static function eligible(?array $row): bool
     {
@@ -106,56 +117,75 @@ final class AdminAccountMfa
         }
     }
 
-    /** Starts turning MFA back on: a new pending secret. The opt-out preference is left exactly as it is. */
+    /**
+     * Starts turning MFA back on: a new pending secret. The opt-out preference is left exactly as it is.
+     * The account row is locked first, so this write cannot interleave with a verification in progress.
+     */
     public static function enableStart(int $adminId, string $password): string
     {
-        $row = self::row($adminId);
-        if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
-            return 'mfa-account-unavailable';
+        try {
+            return Db::transaction(function () use ($adminId, $password): string {
+                $row = self::lockedRow($adminId);
+                if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
+                    return 'mfa-account-unavailable';
+                }
+                $refused = self::confirm($adminId, $row, $password, '', false);
+                if ($refused !== null) {
+                    return $refused;
+                }
+                Auth::beginSetup($adminId);
+                AdminAdministrators::audit($adminId, 'admin.mfa_enable_started', 'user:' . $adminId, 'started');
+                return 'mfa-enrollment-started';
+            });
+        } catch (Throwable) {
+            Logger::error('administrator MFA change failed', ['kind' => 'enable-start']);
+            return 'error';
         }
-        $refused = self::confirm($adminId, $row, $password, '', false);
-        if ($refused !== null) {
-            return $refused;
-        }
-        Auth::beginSetup($adminId);
-        AdminAdministrators::audit($adminId, 'admin.mfa_enable_started', 'user:' . $adminId, 'started');
-        return 'mfa-enrollment-started';
     }
 
-    /** Completes turning MFA back on: a current code for the pending secret. Only this makes MFA required again. */
+    /**
+     * Completes turning MFA back on. Inside one transaction the account row is locked, the pending secret and its
+     * expiry are re-read, the code is checked against that exact secret, and only that verified enrollment is
+     * activated. If the pending secret was replaced or expired meanwhile, nothing is activated.
+     * On success every session and sign-in challenge of the account ends; the caller must sign in again.
+     */
     public static function enableVerify(int $adminId, string $code): string
     {
-        $row = self::row($adminId);
-        if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
-            return 'mfa-account-unavailable';
-        }
         if (!RateLimiter::hit('admin-own-mfa', (string) $adminId, self::STEPUP_LIMIT, self::STEPUP_WINDOW)) {
             return 'stepup-limited';
-        }
-        $pending = Auth::pendingSecret($adminId);
-        if ($pending === null) {
-            return 'mfa-enrollment-expired';
         }
         if (preg_match('/^\d{6}$/', $code) !== 1) {
             return 'stepup-code';
         }
-        $step = Totp::verify($pending, $code, null);
-        if ($step === null) {
-            return 'stepup-code';
-        }
         try {
-            return Db::transaction(function () use ($adminId, $step): string {
+            return Db::transaction(function () use ($adminId, $code): string {
+                $row = self::lockedRow($adminId);
+                if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
+                    return 'mfa-account-unavailable';
+                }
+                $pendingCipher = $row['mfa_pending_secret_encrypted'];
+                if ($pendingCipher === null || Db::ts((string) $row['mfa_pending_expires_at']) <= time()) {
+                    return 'mfa-enrollment-expired';
+                }
+                $pendingCipher = (string) $pendingCipher;
+                $step = Totp::verify(Crypto::decrypt($pendingCipher, Crypto::key()), $code, null);
+                if ($step === null) {
+                    return 'stepup-code';
+                }
+                // Activate only the enrollment that was verified above: the stored ciphertext must still be that value.
                 $updated = Db::run(
                     "UPDATE users SET totp_secret_encrypted = mfa_pending_secret_encrypted, mfa_pending_secret_encrypted = NULL,
                             mfa_pending_expires_at = NULL, mfa_enabled = 1, admin_mfa_optout = 0, totp_last_used_step = ?,
                             mfa_failed_attempts = 0, mfa_locked_until = NULL
                      WHERE id = ? AND role = 'ADMIN' AND enrollment_status = 'APPROVED' AND access_locked = 0
-                       AND mfa_enabled = 0 AND admin_mfa_optout = 1 AND mfa_pending_secret_encrypted IS NOT NULL",
-                    [$step, $adminId]
+                       AND mfa_enabled = 0 AND admin_mfa_optout = 1 AND mfa_pending_secret_encrypted = ?",
+                    [$step, $adminId, $pendingCipher]
                 )->rowCount();
                 if ($updated !== 1) {
                     return 'mfa-account-unavailable';
                 }
+                // Protection is back on: every existing session and sign-in challenge of this account ends.
+                AdminAdministrators::endSessionsAndChallenges($adminId);
                 AdminAdministrators::audit($adminId, 'admin.mfa_enable', 'user:' . $adminId, 'mfa-enabled');
                 return 'mfa-enabled';
             });

@@ -22,6 +22,9 @@ final class AuthController
         }
         // The original sends idle sign-outs to /login?notice=idle; an idle-ended session shows the same notice.
         $notice = (Http::query('notice') === 'idle' || Session::endedBy() === 'idle') ? 'idle' : null;
+        if (Http::query('notice') === 'mfa-enabled') {
+            $notice = 'mfa-enabled';
+        }
         self::send('auth/login', 'Sign In to Online Banking — FMB', ['notice' => $notice], 200);
     }
 

@@ -177,6 +177,7 @@ final class AdminOwnMfaTest
         Assert::same(1, (int) $row['mfa_enabled'], 'MFA is required again');
         Assert::same(0, (int) $row['admin_mfa_optout'], 'the opt-out is cleared');
         Assert::same('mfa_verify', self::signIn($admin), 'password-only sign-in is gone; a code is required');
+        Assert::same(0, self::sessions($admin), 're-enabling ends every session of the account');
         Assert::same('mfa-account-unavailable', AdminAccountMfa::enableVerify($admin, '000000'), 'there is nothing left to enable');
     }
 

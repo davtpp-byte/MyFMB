@@ -1362,13 +1362,19 @@ try {
     reenabledSecret = base32Decode(secretText);
     await page.type(`${f} input[name=totpCode]`, await codeFor(reenabledSecret));
     await submitAndWait(`${f} button`);
+    // Regression: a successful re-enable ends every session, including this browser's, and sends the administrator to sign-in.
+    expect(new URL(page.url()).pathname.endsWith('/login'), `the verified re-enable must go to sign-in, got ${page.url()}`);
     const n = await notice();
     expect(n.includes('back on'), `notice: ${n}`);
-    expect((await ownSection()).includes('Authenticator protection is on for your account'), 'protection is on');
+  });
+
+  await step('after the verified re-enable, the old administrator page no longer opens (session ended)', async () => {
+    await go('/admin?view=administrators');
+    expect(new URL(page.url()).pathname.endsWith('/login'), `the old session must not reach the administrators section, got ${page.url()}`);
+    expect(!(await page.$('[data-testid=admin-own-mfa]')), 'the own-account section must not render');
   });
 
   await step('after the verified re-enable, sign-in asks for an authenticator code again', async () => {
-    await logoutHere();
     reenabledP = await newCustomerPage();
     page = reenabledP;
     await signInStrict(EMAIL_INCLUDE, CUSTOMER_PASSWORD);

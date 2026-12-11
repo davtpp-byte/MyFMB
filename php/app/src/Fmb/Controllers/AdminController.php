@@ -376,8 +376,12 @@ final class AdminController
         $result = AdminAccountMfa::enableVerify($adminId, trim((string) Http::post('totpCode')));
         if ($result !== 'mfa-enabled') {
             self::audit($adminId, 'admin.mfa_enable_refused', 'user:' . $adminId, $result);
+            Http::redirect('/admin?view=administrators&notice=' . $result);
         }
-        Http::redirect('/admin?view=administrators&notice=' . $result);
+        // Protection is back on: the service has ended every session and challenge of this account. This browser's
+        // session is cleared too, so the next page needs a fresh password and authenticator sign-in.
+        Session::destroy();
+        Http::redirect('/login?notice=mfa-enabled');
     }
 
     private static function administratorChange(string $kind): void

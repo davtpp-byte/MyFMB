@@ -10,6 +10,11 @@
   </div>
   <form method="post" action="<?= e(url('/login')) ?>" class="space-y-4 px-6 py-6" autocomplete="on">
     <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+    <?php if (($notice ?? null) === 'mfa-enabled'): ?>
+      <div role="status" class="flex items-start gap-2.5 border-l-4 border-y border-r border-bank-blue bg-blue-50 px-4 py-2.5 text-[13px] text-bank-navy">
+        <div><p class="mb-0.5 font-bold">Authenticator protection is back on</p>Your sessions were ended. Sign in again with your password and a code from your authenticator app.</div>
+      </div>
+    <?php endif; ?>
     <?php if (($notice ?? null) === 'idle'): ?>
       <div class="flex items-start gap-2.5 border-l-4 border-y border-r border-bank-blue bg-blue-50 px-4 py-2.5 text-[13px] text-bank-navy">
         <div><p class="mb-0.5 font-bold">Signed out for security</p>You were signed out after 10 minutes of inactivity. Sign in again to continue.</div>
