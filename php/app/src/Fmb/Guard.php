@@ -21,7 +21,7 @@ final class Guard
             if ($session === null) {
                 return null;
             }
-            $user = Db::one('SELECT id, email, username, first_name, last_name, role, enrollment_status, access_locked, lock_reason, mfa_enabled FROM users WHERE id = ?', [$session['user_id']]);
+            $user = Db::one('SELECT id, email, username, first_name, last_name, role, enrollment_status, access_locked, lock_reason, mfa_enabled, admin_mfa_optout FROM users WHERE id = ?', [$session['user_id']]);
             if ($user === null || $user['enrollment_status'] !== 'APPROVED' || (bool) $user['access_locked']) {
                 Session::destroy();
                 return null;
@@ -45,7 +45,10 @@ final class Guard
         if ($user === null) {
             Http::redirect(Session::endedBy() === 'idle' ? '/login?notice=idle' : '/login');
         }
-        if ((int) $user['mfa_enabled'] !== 1) {
+        // Customers always need MFA. An administrator may sign in with a password only when they chose that for their
+        // own account (admin_mfa_optout = 1 with mfa_enabled = 0). Incomplete enrollment never qualifies.
+        $passwordOnlyAdmin = $user['role'] === 'ADMIN' && (int) $user['admin_mfa_optout'] === 1 && (int) $user['mfa_enabled'] === 0;
+        if ((int) $user['mfa_enabled'] !== 1 && !$passwordOnlyAdmin) {
             Http::redirect('/login');
         }
         return $user;

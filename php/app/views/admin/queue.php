@@ -542,6 +542,46 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
           . '</form>';
   };
   ?>
+  <?php
+  $self = $administrators['self'] ?? ['mfaOn' => false, 'optedOut' => false, 'pendingSecret' => null, 'qrDataUrl' => null, 'secretGroups' => ''];
+  $ownForm = static function (string $action, string $button, string $intro) use ($csrf): string {
+      return '<form method="post" action="' . e(url($action)) . '" class="mt-2 grid gap-2 sm:grid-cols-2">'
+          . '<input type="hidden" name="_csrf" value="' . e($csrf) . '">'
+          . '<label class="block text-[12px] font-semibold text-bank-navy">Your password<input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
+          . '<label class="block text-[12px] font-semibold text-bank-navy">Authenticator code<input name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
+          . '<label class="flex items-center gap-2 text-[12px] text-gray-700 sm:col-span-2"><input type="checkbox" name="confirm" value="yes" required> ' . e($intro) . '</label>'
+          . '<button class="rounded bg-bank-navy px-4 py-2 text-[12px] font-semibold text-white hover:bg-bank-navyDark sm:col-span-2">' . e($button) . '</button>'
+          . '</form>';
+  };
+  ?>
+  <section aria-label="My sign-in protection" class="mt-3 rounded border border-gray-300 bg-white p-4 shadow-panel" data-testid="admin-own-mfa">
+    <h3 class="text-[13px] font-bold text-bank-navy">My sign-in protection</h3>
+    <?php if ($self['mfaOn']): ?>
+      <p class="mt-2 text-[12px] text-gray-700">Authenticator protection is on for your account.</p>
+      <div role="note" class="mt-2 rounded border border-bank-red bg-red-50 px-3 py-2 text-[12px] text-bank-redDark"><strong>Warning:</strong> turning MFA off reduces the protection of your account. Anyone who knows your password could sign in and change administrator access. You would then sign in with your password only.</div>
+      <?= $ownForm('/admin/account/mfa/disable', 'Turn off MFA for my account', 'I understand this reduces my account protection.') ?>
+    <?php elseif ($self['optedOut']): ?>
+      <p class="mt-2 text-[12px] text-gray-700">Authenticator protection is off for your account, by your choice. You sign in with your password only.</p>
+      <?php if ($self['pendingSecret'] === null): ?>
+        <form method="post" action="<?= e(url('/admin/account/mfa/enable/start')) ?>" class="mt-2 grid gap-2 sm:grid-cols-2">
+          <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+          <label class="block text-[12px] font-semibold text-bank-navy">Your password<input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+          <button class="self-end rounded bg-bank-navy px-4 py-2 text-[12px] font-semibold text-white hover:bg-bank-navyDark">Start turning MFA back on</button>
+        </form>
+      <?php else: ?>
+        <p class="mt-2 text-[12px] text-gray-700">Scan this code with your authenticator app, then enter a current code. MFA is required again only after the code is accepted.</p>
+        <div class="mt-2 flex flex-wrap items-start gap-4">
+          <img src="<?= e((string) $self['qrDataUrl']) ?>" alt="Authenticator setup QR code" width="220" height="220" class="h-[220px] w-[220px] border border-gray-300 bg-white p-2">
+          <p class="font-mono text-[12px] text-gray-700"><?= e((string) $self['secretGroups']) ?></p>
+        </div>
+        <form method="post" action="<?= e(url('/admin/account/mfa/enable/verify')) ?>" class="mt-2 grid gap-2 sm:grid-cols-2">
+          <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+          <label class="block text-[12px] font-semibold text-bank-navy">Authenticator code<input name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>
+          <button class="self-end rounded bg-bank-navy px-4 py-2 text-[12px] font-semibold text-white hover:bg-bank-navyDark">Confirm and turn MFA on</button>
+        </form>
+      <?php endif; ?>
+    <?php endif; ?>
+  </section>
   <section aria-label="Current administrators" class="mt-3 rounded border border-gray-300 bg-white shadow-panel">
     <h3 class="border-b border-gray-300 px-4 py-2 text-[13px] font-bold text-bank-navy">Current administrators · <?= count($administrators['admins']) ?></h3>
     <?php if ($administrators['admins'] === []): ?>

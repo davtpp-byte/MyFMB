@@ -27,7 +27,7 @@ final class Auth
 
     /**
      * @return array{status:string,message?:string,stage?:string}
-     *   status: 'mfa_setup' | 'mfa_verify' | 'pending' | 'locked' | 'rejected' | 'error' | 'rate_limited'
+     *   status: 'mfa_setup' | 'mfa_verify' | 'password_only' | 'pending' | 'locked' | 'rejected' | 'error' | 'rate_limited'
      */
     public static function attemptPassword(string $identifier, string $password, string $clientKey): array
     {
@@ -50,6 +50,12 @@ final class Auth
         }
         if ($user['enrollment_status'] !== 'APPROVED') {
             return ['status' => 'rejected', 'message' => 'This enrollment was not approved.'];
+        }
+        if ($user['role'] === 'ADMIN' && (int) $user['admin_mfa_optout'] === 1 && (int) $user['mfa_enabled'] === 0) {
+            // The administrator's explicit choice for their own account. Promotion never sets it, and incomplete enrollment
+            // never matches it, because enrollment does not change this flag.
+            Session::start((int) $user['id']);
+            return ['status' => 'password_only'];
         }
         $stage = $user['mfa_enabled'] ? 'verify' : 'setup';
         self::issueChallenge((int) $user['id'], $stage);

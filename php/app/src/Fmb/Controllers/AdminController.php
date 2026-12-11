@@ -6,6 +6,9 @@ namespace Fmb\Controllers;
 use DateTimeImmutable;
 use DateTimeZone;
 use Fmb\AdminAdministrators;
+use Fmb\AdminAccountMfa;
+use Fmb\Qr;
+use Fmb\Totp;
 use Fmb\AdminCredits;
 use Fmb\AdminOps;
 use Fmb\BusinessCalendar;
@@ -155,6 +158,18 @@ final class AdminController
         );
         // Administrators section: listed only when it is open, so the other views do no extra work.
         $administrators = $view === 'administrators' ? AdminAdministrators::listing() : ['admins' => [], 'customers' => [], 'usable' => 0];
+        if ($view === 'administrators') {
+            // The administrator's own MFA choice. A pending re-enable shows its QR code to this administrator only.
+            $self = AdminAccountMfa::state((int) $admin['id']);
+            $self['qrDataUrl'] = null;
+            $self['secretGroups'] = '';
+            if ($self['pendingSecret'] !== null) {
+                $uri = Totp::provisioningUri((string) $admin['email'], $self['pendingSecret']);
+                $self['qrDataUrl'] = Qr::dataUri($uri, 'admin-mfa-enroll');
+                $self['secretGroups'] = trim(chunk_split($self['pendingSecret'], 4, ' '));
+            }
+            $administrators['self'] = $self;
+        }
         $scheduledGroups = array_values(array_filter($groups, static fn ($g) => $g['status'] === 'PROCESSING'));
         $postingErrors = count(array_filter($scheduledGroups, static fn ($g) => !empty($g['posting_error'])));
         $pendingTotal = $pendingTransactionGroups + count($enrollments) + count($productApps) + count($externals);
@@ -319,6 +334,50 @@ final class AdminController
     public static function revokeAdministrator(): void
     {
         self::administratorChange('revoke');
+    }
+
+    /** Own account: turns MFA off (the administrator-only opt-out). Password and a fresh code; this account only. */
+    public static function accountMfaDisable(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $adminId = (int) $admin['id'];
+        // There is no target: the acting administrator is always the account changed.
+        $result = AdminAccountMfa::disable($adminId, (string) Http::post('password'), trim((string) Http::post('totpCode')));
+        if ($result !== 'mfa-disabled') {
+            self::audit($adminId, 'admin.mfa_disable_refused', 'user:' . $adminId, $result);
+        } else {
+            // The session was ended with the change: a fresh sign-in is required.
+            Session::destroy();
+            Http::redirect('/login');
+        }
+        Http::redirect('/admin?view=administrators&notice=' . $result);
+    }
+
+    /** Own account: starts turning MFA back on (password). The opt-out is not changed by starting. */
+    public static function accountMfaEnableStart(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $adminId = (int) $admin['id'];
+        $result = AdminAccountMfa::enableStart($adminId, (string) Http::post('password'));
+        if ($result !== 'mfa-enrollment-started') {
+            self::audit($adminId, 'admin.mfa_enable_refused', 'user:' . $adminId, $result);
+        }
+        Http::redirect('/admin?view=administrators&notice=' . $result);
+    }
+
+    /** Own account: completes turning MFA back on with a verified code. */
+    public static function accountMfaEnableVerify(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        $adminId = (int) $admin['id'];
+        $result = AdminAccountMfa::enableVerify($adminId, trim((string) Http::post('totpCode')));
+        if ($result !== 'mfa-enabled') {
+            self::audit($adminId, 'admin.mfa_enable_refused', 'user:' . $adminId, $result);
+        }
+        Http::redirect('/admin?view=administrators&notice=' . $result);
     }
 
     private static function administratorChange(string $kind): void
@@ -551,6 +610,12 @@ final class AdminController
                 'admin-confirm' => ['text' => 'Confirm the change to continue. Nothing was changed.', 'error' => true],
                 'stepup-password' => ['text' => 'Your password was not accepted. Nothing was changed.', 'error' => true],
                 'stepup-code' => ['text' => 'The authenticator code was not accepted, or it was already used. Wait for the next code. Nothing was changed.', 'error' => true],
+                'mfa-disabled' => ['text' => 'Authenticator protection is now off for your account. Your sessions were ended. You will sign in with your password only.', 'error' => false],
+                'mfa-not-enabled' => ['text' => 'Authenticator protection is already off for your account. Nothing was changed.', 'error' => true],
+                'mfa-account-unavailable' => ['text' => 'This change is not available for your account. Nothing was changed.', 'error' => true],
+                'mfa-enrollment-started' => ['text' => 'Scan the code below with your authenticator app, then enter a current code. MFA is required again only after that.', 'error' => false],
+                'mfa-enabled' => ['text' => 'Authenticator protection is back on for your account.', 'error' => false],
+                'mfa-enrollment-expired' => ['text' => 'The setup code expired. Start again.', 'error' => true],
                 'stepup-limited' => ['text' => 'Too many verification attempts. Wait a few minutes. Nothing was changed.', 'error' => true],
                 'lock-reason' => ['text' => 'Enter a reason between 8 and 280 characters so the customer knows why access was locked.', 'error' => true],
                 'lock-confirm' => ['text' => "Confirm the lockout before restricting this customer's access.", 'error' => true],

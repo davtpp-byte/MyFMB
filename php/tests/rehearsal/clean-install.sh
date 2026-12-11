@@ -57,6 +57,8 @@ for t in users accounts transactions cards payees bill_payees product_applicatio
   echo "  ok $t"
 done
 [ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations WHERE version LIKE '0004%'")" = "1" ] || fail "migration 0004 not recorded"
+[ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations WHERE version LIKE '0005%'")" = "1" ] || fail "migration 0005 not recorded"
+[ "$(mysql_q "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'admin_mfa_optout'")" = "1" ] || fail "users.admin_mfa_optout missing"
 
 step "7. create the first administrator (non-interactive stdin for CI; the real command prompts)"
 printf '%s\n%s\n' "$ADMIN_PW" "$ADMIN_PW" | $PHP_BIN bin/create-admin.php --email="$ADMIN_EMAIL" --first=Ada --last=Lovelace

@@ -50,6 +50,7 @@ done < <(find "$PUB" -mindepth 1 \( -type f -o -type d \) -print)
 for f in app/bootstrap.php app/routes.php \
          app/migrations/0001_initial_schema.sql app/migrations/0002_features.sql \
          app/migrations/0003_bill_payments.sql app/migrations/0004_remaining_features.sql \
+         app/migrations/0005_admin_mfa_optout.sql \
          bin/migrate.php bin/create-admin.php bin/setup-once.php bin/worker.php bin/backfill-history.php \
          config/env.example config/.htaccess storage/.htaccess RELEASE.txt; do
   [ -f "$PRIV/$f" ] || miss "$PRIV/$f"

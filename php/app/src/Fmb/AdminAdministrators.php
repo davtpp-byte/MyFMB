@@ -31,14 +31,14 @@ final class AdminAdministrators
     public static function listing(): array
     {
         $admins = Db::all(
-            "SELECT id, email, first_name, last_name, role, enrollment_status, access_locked, mfa_enabled
+            "SELECT id, email, first_name, last_name, role, enrollment_status, access_locked, mfa_enabled, admin_mfa_optout
              FROM users WHERE role = 'ADMIN' ORDER BY last_name, first_name, id LIMIT 200"
         );
         $customers = Db::all(
             "SELECT id, email, first_name, last_name, role, enrollment_status, access_locked, mfa_enabled
              FROM users WHERE role = 'CUSTOMER' AND enrollment_status = 'APPROVED' ORDER BY last_name, first_name, id LIMIT 200"
         );
-        $usable = Db::one("SELECT COUNT(*) AS n FROM users WHERE role = 'ADMIN' AND enrollment_status = 'APPROVED' AND access_locked = 0 AND mfa_enabled = 1");
+        $usable = Db::one("SELECT COUNT(*) AS n FROM users WHERE role = 'ADMIN' AND enrollment_status = 'APPROVED' AND access_locked = 0 AND (mfa_enabled = 1 OR admin_mfa_optout = 1)");
         return ['admins' => $admins, 'customers' => $customers, 'usable' => (int) ($usable['n'] ?? 0)];
     }
 
@@ -52,7 +52,7 @@ final class AdminAdministrators
     public static function isUsable(array $row): bool
     {
         return $row['role'] === 'ADMIN' && $row['enrollment_status'] === 'APPROVED'
-            && (int) $row['access_locked'] === 0 && (int) $row['mfa_enabled'] === 1;
+            && (int) $row['access_locked'] === 0 && ((int) $row['mfa_enabled'] === 1 || (int) $row['admin_mfa_optout'] === 1);
     }
 
     /**
@@ -64,9 +64,13 @@ final class AdminAdministrators
         if (!RateLimiter::hit('admin-stepup', (string) $adminId, self::STEPUP_LIMIT, self::STEPUP_WINDOW)) {
             return 'stepup-limited';
         }
-        $user = Db::one('SELECT password_hash, totp_secret_encrypted, totp_last_used_step FROM users WHERE id = ?', [$adminId]);
+        $user = Db::one('SELECT password_hash, totp_secret_encrypted, totp_last_used_step, mfa_enabled, admin_mfa_optout FROM users WHERE id = ?', [$adminId]);
         if ($user === null || $password === '' || !password_verify($password, (string) $user['password_hash'])) {
             return 'stepup-password';
+        }
+        if ((int) $user['mfa_enabled'] !== 1) {
+            // Explicit opt-out: the password is the confirmation. Incomplete enrollment (no opt-out) cannot confirm changes.
+            return (int) $user['admin_mfa_optout'] === 1 ? null : 'stepup-code';
         }
         if ($user['totp_secret_encrypted'] === null || !preg_match('/^\\d{6}$/', $code)) {
             return 'stepup-code';
@@ -113,7 +117,7 @@ final class AdminAdministrators
         try {
             return Db::transaction(function () use ($adminId, $targetId, $kind): string {
                 $rows = Db::all(
-                    "SELECT id, role, enrollment_status, access_locked, mfa_enabled FROM users
+                    "SELECT id, role, enrollment_status, access_locked, mfa_enabled, admin_mfa_optout FROM users
                      WHERE role = 'ADMIN' OR id = ? ORDER BY id FOR UPDATE",
                     [$targetId]
                 );
@@ -135,7 +139,7 @@ final class AdminAdministrators
                         || (int) $target['access_locked'] === 1 || (int) $target['mfa_enabled'] !== 1) {
                         return 'admin-target-unavailable';
                     }
-                    Db::run("UPDATE users SET role = 'ADMIN' WHERE id = ?", [$targetId]);
+                    Db::run("UPDATE users SET role = 'ADMIN', admin_mfa_optout = 0 WHERE id = ?", [$targetId]);
                     $action = 'admin.grant';
                     $result = 'admin-granted';
                 } else {
@@ -147,7 +151,8 @@ final class AdminAdministrators
                     if (self::isUsable($target) && $usable <= 1) {
                         return 'admin-last-usable';
                     }
-                    Db::run("UPDATE users SET role = 'CUSTOMER' WHERE id = ?", [$targetId]);
+                    // Demotion clears the administrator-only opt-out; the customer MFA requirement applies from now on.
+                    Db::run("UPDATE users SET role = 'CUSTOMER', admin_mfa_optout = 0 WHERE id = ?", [$targetId]);
                     $action = 'admin.revoke';
                     $result = 'admin-revoked';
                 }
@@ -163,7 +168,7 @@ final class AdminAdministrators
     }
 
     /** Deletes every session and sign-in challenge of the user, so an access change takes effect at once. */
-    private static function endSessionsAndChallenges(int $userId): void
+    public static function endSessionsAndChallenges(int $userId): void
     {
         Db::run('DELETE FROM user_sessions WHERE user_id = ?', [$userId]);
         Db::run('DELETE FROM auth_challenges WHERE user_id = ?', [$userId]);

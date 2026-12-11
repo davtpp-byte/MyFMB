@@ -34,6 +34,7 @@ final class AuthController
         match ($result['status']) {
             'mfa_setup' => Http::redirect('/mfa/setup'),
             'mfa_verify' => Http::redirect('/mfa/verify'),
+            'password_only' => Http::redirect('/admin'),
             'rate_limited' => self::send('auth/login', 'Sign In to Online Banking — FMB', ['error' => $result['message'], 'identifier' => $identifier], 429),
             default => self::send('auth/login', 'Sign In to Online Banking — FMB', ['error' => $result['message'] ?? Auth::GENERIC_FAILURE, 'identifier' => $identifier], 200),
         };

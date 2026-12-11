@@ -84,6 +84,9 @@ $router->add('POST', '/admin/external', [AdminController::class, 'external']);
 $router->add('POST', '/admin/products', [AdminController::class, 'product']);
 $router->add('POST', '/admin/administrators/grant', [AdminController::class, 'grantAdministrator']);
 $router->add('POST', '/admin/administrators/revoke', [AdminController::class, 'revokeAdministrator']);
+$router->add('POST', '/admin/account/mfa/disable', [AdminController::class, 'accountMfaDisable']);
+$router->add('POST', '/admin/account/mfa/enable/start', [AdminController::class, 'accountMfaEnableStart']);
+$router->add('POST', '/admin/account/mfa/enable/verify', [AdminController::class, 'accountMfaEnableVerify']);
 $router->add('GET', '/admin/telegram', [TelegramController::class, 'outbox']);
 // Simulator: exists only in mock mode (development or test environment). Admin only.
 $router->add('GET', '/dev/telegram', [TelegramController::class, 'simulator']);
