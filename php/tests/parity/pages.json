@@ -24,10 +24,13 @@
     },
     {
       "id": "admin-administrators-nav",
-      "reason": "Approved addition for the PHP app: an Administrators section (listing, promotion, revocation). The original has no such section, so a copy of its 'Enroll customer' navigation item is added to the original page only, in the same position as the PHP item. The section's own content is not compared.",
+      "reason": "Approved addition for the PHP app: an Administrators section (listing, promotion, revocation). The original has no such section, so a copy of its 'Enroll customer' navigation link and mobile option (and only those two) is added to the original page only, in the same position as the PHP item. The section's own content is not compared.",
       "routes": "^/admin$",
       "find": "Enroll customer",
-      "clone": "Administrators"
+      "clone": "Administrators",
+      "within": "nav[aria-label=\"Admin sections\"]",
+      "tags": ["A", "OPTION"],
+      "expect": 2
     }
   ],
   "routes": [

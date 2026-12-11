@@ -64,10 +64,17 @@ async function applyApprovedEdits(page, routePath, app) {
         for (const t of nodes) if (t.nodeValue.includes(d.find)) { t.nodeValue = t.nodeValue.split(d.find).join(d.replace); n++; }
         out.push(`${d.id}: ${n} text node(s) relabelled`);
       } else if (typeof d.clone === 'string') {
-        // Adds an item the approved PHP page has and the original does not: a copy of each element whose text is `find`,
-        // with its text replaced by `clone`, placed right after it (the copied nav link and mobile option).
-        const els = [...document.body.querySelectorAll('*')].filter((el) => el.textContent.replace(/\s+/g, ' ').trim() === d.find);
+        // Adds an item the approved PHP page has and the original does not. Scoped to the navigation named in `within`,
+        // and limited to the tags in `tags`: exactly the desktop link and the mobile option are copied. Any other count
+        // (for example a hidden button with the same text) is a failure, not a silent clone.
+        const scope = d.within ? [...document.body.querySelectorAll(d.within)] : [document.body];
+        const tags = new Set((d.tags || ['*']).map((t) => t.toUpperCase()));
+        const candidates = scope.flatMap((root) => [...root.querySelectorAll('*')]).filter((el) => tags.has('*') || tags.has(el.tagName));
+        const els = candidates.filter((el) => el.textContent.replace(/\s+/g, ' ').trim() === d.find);
         const innermost = els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
+        if (d.expect !== undefined && innermost.length !== d.expect) {
+          throw new Error(`${d.id}: expected ${d.expect} element(s) to clone, found ${innermost.length}`);
+        }
         for (const el of innermost) { const copy = el.cloneNode(true); copy.textContent = d.clone; el.after(copy); }
         out.push(`${d.id}: ${innermost.length} element(s) cloned`);
       } else {
