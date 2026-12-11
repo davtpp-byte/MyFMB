@@ -1,22 +1,81 @@
-# FMB increment: administrator MFA opt-out, administrator management, Telegram helper
+# FMB increment: administrator MFA opt-out, administrator management, homepage, presentation, Telegram helper
 
-Read this before installing. It is an update to an existing install, not a reinstall.
+This is the ONLY installation document for the update from the release commit `f4e0384`. Read it before touching the host.
 
 - Base (what the host runs now): `f4e0384e5149174cbb3e99f467cb2ce3a914b1e1`
-- Code tip these packages are built from: `6f6f5d00e7b943d038f3ac65229fe37369df013b`
-- Packages are ZIPs of replacement files only. Install with cPanel File Manager. No Terminal, no `git apply`.
+- Code tip these packages are built from: `86733315a7557a08f0d91bf6621909c5fdc1b973`
+- Install with cPanel File Manager only. Packages are ZIPs of replacement files. No Terminal, no `git apply`.
+- The packages are attached to this release as downloadable files: `handoff/fmb-migration-0005.zip`, `handoff/fmb-increment-code.zip`, and this document.
 
-## Packages and install order
+## 1. Packages and install order
 
 | Order | Package | Contents | SHA-256 of the ZIP |
 |---|---|---|---|
-| 1 | `handoff/fmb-migration-0005.zip` | One additive schema file: `0005_admin_mfa_optout.sql` (new column `users.admin_mfa_optout`, default 0) | `89ffb9d555b9f86b1e2fda928741b06219a6f473df8772fc2342e6aa55978148` |
-| 2 | `handoff/fmb-increment-code.zip` | 25 deployable files: changed app code and views, homepage, and the Telegram registration helper | `b5e867e6d09c932e0e52bc34c873a98bf3626cb86b41f449c207a17945d75c29` |
+| 1 | `handoff/fmb-migration-0005.zip` | One additive schema file, `0005_admin_mfa_optout.sql`: new column `users.admin_mfa_optout` (`TINYINT(1) NOT NULL DEFAULT 0`). | `89ffb9d555b9f86b1e2fda928741b06219a6f473df8772fc2342e6aa55978148` |
+| 2 | `handoff/fmb-increment-code.zip` | 25 deployable files at their cPanel destinations (app code, views, homepage, presentation, Telegram registration helper). | `97277682303d4d297885454b238428dd2091445ed81c3072371dd6ee47d29b48` |
 
-Install step 1 before step 2. The code reads `users.admin_mfa_optout`, so the code fails until the column exists.
-Neither package runs a migration, a setup script or a worker. Neither package deletes a file.
+Step 1 must complete before step 2. The new code reads `users.admin_mfa_optout`. Neither package runs a migration, a setup script, a worker or a webhook. Neither package deletes a file.
 
-## Full manifests (SHA-256 of each file, cPanel destination)
+## 2. Superseded and withdrawn packages (do not use)
+
+| Package | Status | Why |
+|---|---|---|
+| `fmb-increment-code.zip` (this document) | **Current** | Contains every change over `f4e0384` (see section 3). |
+| `fmb-migration-0005.zip` (this document) | **Current** | The only schema change. |
+| `fmb-acctfolder-release.zip` (f4e0384) | Baseline only | The release the host already runs. Not an update package. Do not install it over the host for this update. |
+| `fmb-admin-management.zip` | **Withdrawn** (removed from `handoff/`) | Built from an older base (`0b4af7c`). Its 4 files are all superseded by newer versions in the increment. |
+| `fmb-homepage-package.zip` | **Withdrawn** (removed from `handoff/`) | Built from an older base (`0b3cef8`). Its 7 deployable files are all in the increment (6 identical, `routes.php` superseded). |
+| `fmb-presentation-patch.zip` | **Withdrawn** (local copy only, not in the repository) | Its 6 deployable files are byte-identical to the tip and are in the increment. |
+| `handoff/UPDATE-PROCEDURE.md` | Superseded for updates | Kept for the baseline release history. It carries a banner pointing here. |
+
+## 3. Coverage: what the increment contains over f4e0384
+
+Confirmed by comparing every deployable file in the increment with the tip commit. The ZIP is built from `git archive` of the tip and every hash is checked by `php/tools/build-patch.sh` before it is accepted.
+
+- **Presentation:** submission banners (dismiss after 5 seconds, remove only the `toast` parameter without a reload), removal of "Your balance updates when the deposit has been processed.", and "Declined" for `REJECTED` (`dashboard/index.php`, `DashboardController.php`, `Ledger.php`, `transactions/receipt.php`, `transfers/index.php`, `shell.js`, `app.css`).
+- **Homepage:** `GET /` serves the landing page through the existing base-path setup (`HomeController.php`, `home/landing.php`, `hero-couple.jpg`, `promo-advisor.jpg`, `routes.php`, `Icons.php`).
+- **Administrator management:** Administrators section (listing, promotion, revocation, last-usable protection, step-up, audit), `AdminAdministrators.php`, `AdminController.php`, `admin/queue.php`, `AdminOps.php`, `Guard.php`.
+- **Customer authenticator reset restricted to `role = 'CUSTOMER'`:** in `AdminOps.php`.
+- **Administrator MFA opt-out and re-enable:** `AdminAccountMfa.php` (new), `Auth.php`, `AuthController.php`, `Guard.php`, `admin/queue.php`, migration `0005` (separate package).
+- **Telegram registration helper:** `bin/telegram-register-webhook.php` (to `~/fmb-app/bin/`), `Telegram/WebhookRegistration.php`, `Telegram/BotApi.php`, `Telegram/CurlBotApi.php`. The helper is not run by the install. The webhook header gate (`X-Telegram-Bot-Api-Secret-Token`) is already in the release; the increment does not change it.
+- **Not included (by design):** tests, CI files, browser checks and documentation. Those are not deployed.
+
+## 4. Maintenance window
+
+1. Schedule a window of about 30 minutes, outside business hours. Tell administrators in advance that they will be signed out during the window.
+2. Pause the worker cron entry (the one that runs `bin/worker.php`) for the window, so no posting or notification runs during the change. Re-enable it at the end of section 8.
+3. Take the backup in section 5 before any file is replaced.
+4. Do not run `bin/setup-once.php`. Do not edit `~/fmb-app/config/.env`, `~/fmb-app/storage/` (including `storage/setup/DONE`), the root `public_html/.htaccess`, or any other site.
+
+## 5. Backup (before anything changes)
+
+1. phpMyAdmin: export the FMB database (Quick, SQL). Save it outside `public_html`.
+2. File Manager: compress `~/fmb-app` and `~/public_html/fmb.com` and download both. They contain `config/.env` (the encryption key). Keep them private: not in the repository, not in chat.
+
+## 6. Preflight (read-only)
+
+- PHP 8.2 for the domain.
+- Extensions: `pdo`, `pdo_mysql`, `mbstring`, `openssl`, `ctype`, `json`, `hash`, `iconv`, and **`curl`**. The Telegram registration helper uses `curl`. The web app runs without it, but the helper cannot register the webhook without it.
+- Database: MariaDB 10.4+ or MySQL 8.0.19+ (`SELECT version();`).
+- Migration state (read-only): `SELECT version FROM schema_migrations ORDER BY version;` must list `0001`-`0004` and must not already list `0005_admin_mfa_optout.sql`.
+- Column state (read-only): `SHOW COLUMNS FROM users LIKE 'admin_mfa_optout';` must return no rows before step 7.
+
+## 7. Migration 0005 (tracking and check)
+
+1. File Manager: extract `fmb-migration-0005.zip`. Replace or add `~/fmb-app/app/migrations/0005_admin_mfa_optout.sql`.
+2. Run the existing migrator once, as the operator: `php bin/migrate.php --status` (lists `0005` as pending), then `php bin/migrate.php` (reports `Applied: 0005_admin_mfa_optout.sql`).
+3. Track it: `SELECT version FROM schema_migrations WHERE version LIKE '0005%';` returns exactly one row.
+4. Check the column: `SHOW COLUMNS FROM users LIKE 'admin_mfa_optout';` returns one row with default `0`, and `SELECT COUNT(*) FROM users WHERE admin_mfa_optout <> 0;` returns `0`.
+5. Existing accounts keep their behaviour. The new column is `0` for every account, so no account gains the opt-out by this migration.
+
+## 8. Code package
+
+1. File Manager: extract `fmb-increment-code.zip`. Replace each file at its destination in section 9. Add `~/fmb-app/bin/telegram-register-webhook.php`. Nothing else is copied.
+2. Hard-refresh the browser (Ctrl+F5) so `app.css` and `shell.js` are fetched again.
+3. Re-enable the worker cron entry paused in section 4.
+4. Smoke check (read-only, with an administrator account): sign in with the password and an authenticator code; open Administrators; the usable count is shown; a customer account still gets the normal sign-in.
+
+## 9. Manifests (SHA-256 of each file, cPanel destination)
 
 ### fmb-migration-0005.zip
 ```
@@ -40,7 +99,7 @@ d9e2140b6d26e1c3296c84730a8d714fa46c81c4f80e8d499d19ea955faccc16  ~/fmb-app/app/
 5eb4d51f034eff20c71dcbfb4561d0e81bba94346ba4025f994233060c0c2909  ~/fmb-app/app/src/Fmb/Telegram/BotApi.php
 b70c2f198cb363225e6162dff42280060a5caeca30dd388b48be17c8182db364  ~/fmb-app/app/src/Fmb/Telegram/CurlBotApi.php
 ef601fd0f82475bcffbb5e0cc791de803d9b4ce9d0a4e11cd9dc7c4c342464ef  ~/fmb-app/app/src/Fmb/Telegram/WebhookRegistration.php
-8510f4e53e65b221b83882ac28656aebb108511c29749e9c2aa062ffc734ade0  ~/fmb-app/app/views/admin/queue.php
+8f5d2fcc30580280e08adedb6422f810bbd3abc5ddeed05c4dcc08fbcdda8cce  ~/fmb-app/app/views/admin/queue.php
 204631a1c2df4e4b3c00de051d7da9dbcd43dba588b572ae678f0cc24af082f2  ~/fmb-app/app/views/dashboard/index.php
 6277c2eb546cae158131d58171018302202637a059d2e88bebbde9492b26ff6f  ~/fmb-app/app/views/home/landing.php
 30c9bbff0f1f27316287b8a8bf9c3e1d9cc7cb4b382b89837df6049d188b88f4  ~/fmb-app/app/views/transactions/receipt.php
@@ -52,30 +111,18 @@ b0cde967b3e415cfe14cf840b870f4c81e44d8f1b0ffe6171da4616f279a02dc  ~/public_html/
 8b3da3467f143d9450f7b6b024f692f1598ff12826496faf45337e6c5301c968  ~/public_html/fmb.com/assets/shell.js
 ```
 
-## Procedure
+## 10. Rollback handling
 
-1. Backup first (phpMyAdmin export, and the private folders downloaded and kept outside `public_html`), as in `handoff/UPDATE-PROCEDURE.md` section 1.
-2. Preflight (read-only). In phpMyAdmin: `SELECT version();` (MariaDB 10.4+ or MySQL 8.0.19+). In a PHP info page or the host's PHP selector, confirm these extensions are on: `pdo`, `pdo_mysql`, `mbstring`, `openssl`, `ctype`, `json`, `hash`, `iconv`, and **`curl`**. `curl` is required by the Telegram registration helper (`bin/telegram-register-webhook.php`), which is run only manually and only when Telegram is commissioned. Without `curl` the web app still runs, but the helper cannot register the webhook.
-3. Install `fmb-migration-0005.zip`: extract it, then in File Manager replace or add `~/fmb-app/app/migrations/0005_admin_mfa_optout.sql`. Run the existing migrator (`bin/migrate.php`) as the operator, once. Then check: `SHOW COLUMNS FROM users LIKE 'admin_mfa_optout';` returns one row, default `0`.
-4. Install `fmb-increment-code.zip`: extract it, then replace each file at its destination in the manifest above. Nothing else is copied. Add the new Telegram helper at `~/fmb-app/bin/telegram-register-webhook.php`.
-5. Hard-refresh the browser (Ctrl+F5) so `app.css` and `shell.js` are fetched again.
-6. Do not run `bin/setup-once.php`. Do not edit or delete `~/fmb-app/config/.env`, `~/fmb-app/storage/` (including `storage/setup/DONE`), the root `public_html/.htaccess`, or any other site.
+- **Code:** replace the 25 files with the copies from the backup in section 5. Migration `0005` can stay in place: the column is `0` for every account and the old code does not read it.
+- **Migration:** do not drop `admin_mfa_optout` once any administrator has used the opt-out, because dropping it removes that choice. If the schema itself must be reverted, restore the database from the phpMyAdmin export in section 5, not by hand.
+- After a rollback, re-enable the worker cron entry and record the time in the operator log.
 
-## What the install simulation showed
+## 11. Verification evidence
 
-Run over the release commit `f4e0384`, using a scratch copy (not the host):
+The migration and browser checks run in CI on the tip commit; their results are recorded in the release notes for `86733315a7557a08f0d91bf6621909c5fdc1b973`. The install simulation (below) runs in a scratch copy, not on the host.
+
 - Manifest check: migration package 1 entry, 0 failures; code package 25 entries, 0 failures.
-- Every installed deployable file matches `6f6f5d00e7b943d038f3ac65229fe37369df013b` byte-for-byte: 0 differences.
-- Existing files replaced: 15 (the 15 modified files in the diff). New files added: 11.
+- Every installed deployable file matches `86733315a7557a08f0d91bf6621909c5fdc1b973` byte-for-byte: 0 differences.
+- Existing files replaced: 15. New files added: 11.
 - `config/.env` and `storage/setup/DONE` hashes unchanged.
-- Syntax of 241 installed PHP files checked with a Node parser proxy: 241 OK. This is not a PHP runtime. The CI job `php -l` is the authority.
-- Not run in this simulation: PHP execution, the migration itself, and any browser flow. These are covered in CI and need the operator's host check in step 3.
-
-## Rollback
-
-- Code package: replace the 25 files with the copies from the pre-install backup. The `0005` column can stay; it is inert while no account has the opt-out.
-- Migration: do not drop `admin_mfa_optout` once an administrator has used the opt-out. Restore from the backup instead.
-
-## Not included
-
-- No Telegram activation, webhook registration, worker start or DNS change. Those are in `docs/telegram-commissioning.md` and need a separate, approved step.
+- Syntax of 241 installed PHP files checked with a Node parser proxy: 241 OK. This is not a PHP runtime; CI `php -l` is the authority.
