@@ -181,9 +181,18 @@ async function submitMobileDeposit(amount, chk) {
 async function go(p) {
   await page.goto(BASE + p, { waitUntil: 'load' });
   // Original review cards are closed disclosures; open them so their controls are clickable.
-  await page.evaluate(() => document.querySelectorAll('article[data-group] details').forEach((d) => { d.open = true; }));
+  // Administrator rows keep their forms in closed disclosures; open them so the fields accept input.
+  await page.evaluate(() => document.querySelectorAll('article[data-group] details, [data-customer-row] details, [data-admin-row] details').forEach((d) => { d.open = true; }));
 }
 async function submitAndWait(selector) {
+  // Name the invalid fields when the browser would refuse to submit, instead of waiting for a navigation that never comes.
+  const invalid = await page.$eval(selector, (b) => {
+    const f = b.form;
+    if (!f) return 'the button is not inside a form';
+    const bad = [...f.elements].filter((e) => e.willValidate && !e.checkValidity()).map((e) => (e.name || e.type) + ': ' + e.validationMessage);
+    return bad.join('; ');
+  });
+  if (invalid) throw new Error('form not submitted, invalid fields: ' + invalid);
   await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(selector)]);
 }
 /** Throws with the page's own notice when a sign-in did not leave the sign-in page (for example a refused attempt). */
