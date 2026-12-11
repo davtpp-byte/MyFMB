@@ -74,6 +74,9 @@ function trackNavigation(p) {
 let page;
 let includeSecret = null;
 let adminSecret = null;
+// Time of the latest password sign-in attempt. The sign-in limit is 10 attempts per 15 minutes per client address, and every
+// browser flow signs in from the same address, so the administration checks wait for that window to end (see below).
+let lastPasswordAt = 0;
 async function sidewaysScroll(page) {
   // What a person can actually do: scroll the page sideways, and find content cut off outside any scroll container.
   const before = await page.evaluate(() => window.scrollX);
@@ -183,10 +186,17 @@ async function go(p) {
 async function submitAndWait(selector) {
   await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(selector)]);
 }
+/** Throws with the page's own notice when a sign-in did not leave the sign-in page (for example a refused attempt). */
+async function failIfStillOnLogin() {
+  if (!new URL(page.url()).pathname.endsWith('/login')) return;
+  const said = await page.evaluate(() => (document.querySelector('[role=alert], [role=status]') || document.body).textContent.replace(/\s+/g, ' ').trim().slice(0, 300));
+  throw new Error(`sign-in did not leave /login: "${said}"`);
+}
 async function signIn(identifier, password) {
   await go('/login');
   await page.type('input[name=identifier]', identifier);
   await page.type('input[name=password]', password);
+  lastPasswordAt = Date.now();
   await submitAndWait(sel('form[action="/login"] button[type="submit"]'));
 }
 /** First sign-in: enrol the authenticator from the setup key shown on the page, then confirm a code. */
@@ -1062,6 +1072,7 @@ try {
     page = p;
     await p.bringToFront();
     await signIn(identifier, CUSTOMER_PASSWORD);
+    await failIfStillOnLogin();
     await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
     await page.click('[data-testid=mfa-method-authenticator]');
     await page.waitForSelector('#mfa-code', { visible: true, timeout: 10000 });
@@ -1163,6 +1174,13 @@ try {
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`form[action="${APP}/logout"] button`)]);
   };
   const adminPw = ADMIN.password;
+  // Sign-in budget: the administration checks below make nine password sign-ins. They start only once the window that
+  // holds the earlier attempts has ended (15 minutes after the latest one, plus a margin), so they never exceed the limit.
+  const windowLeft = lastPasswordAt + 15 * 60 * 1000 + 30 * 1000 - Date.now();
+  if (windowLeft > 0) {
+    console.log(`waiting ${Math.ceil(windowLeft / 1000)}s for the sign-in window to end before the administration checks`);
+    await new Promise((r) => setTimeout(r, windowLeft));
+  }
   const adminRow = (id, action) => `[data-admin-row="${id}"] form[action$="${action}"]`;
   const youId = () => page.$$eval('[data-admin-row]', (rows) => {
     const r = rows.find((x) => x.textContent.includes('· you'));
@@ -1170,6 +1188,10 @@ try {
   });
   const ownSection = () => page.$eval('[data-testid=admin-own-mfa]', (el) => el.textContent.replace(/\s+/g, ' '));
   let reenabledSecret = null;
+  const signInStrict = async (identifier, password) => {
+    await signIn(identifier, password);
+    await failIfStillOnLogin();
+  };
 
   const adminP = await newCustomerPage();
   const customerP = await newCustomerPage();
@@ -1297,7 +1319,7 @@ try {
   await step('after turning MFA off, sign-in is password-only and reaches the administrator area', async () => {
     optOutP = await newCustomerPage();
     page = optOutP;
-    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    await signInStrict(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `password-only sign-in expected, got ${page.url()}`);
     await go('/admin?view=administrators');
     expect((await ownSection()).includes('by your choice'), 'the opt-out must show in the section');
@@ -1314,7 +1336,7 @@ try {
     // Abandon: leave without entering a code, sign out, and sign in again with the password only.
     await go('/dashboard');
     await logoutHere();
-    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    await signInStrict(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `still password-only after abandoning, got ${page.url()}`);
     await go('/admin?view=administrators');
     const t = await ownSection();
@@ -1340,7 +1362,7 @@ try {
     await logoutHere();
     reenabledP = await newCustomerPage();
     page = reenabledP;
-    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    await signInStrict(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
     expect(page.url().includes('/mfa/verify') || page.url().includes('/mfa'), `a code must be required, got ${page.url()}`);
     await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
     await page.click('[data-testid=mfa-method-authenticator]');
@@ -1375,7 +1397,7 @@ try {
     expect(page.url().includes('/login'), `expected sign-out after disabling, got ${page.url()}`);
     const again = await newCustomerPage();
     page = again;
-    await signIn(ADMIN.email, adminPw);
+    await signInStrict(ADMIN.email, adminPw);
     expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `password-only sign-in expected, got ${page.url()}`);
     await go('/admin?view=administrators');
     expect((await ownSection()).includes('by your choice'), 'the opt-out must show');
@@ -1398,7 +1420,7 @@ try {
   await step('demotion cleared the opt-out: the former administrator must now set up MFA as a customer', async () => {
     const back = await newCustomerPage();
     page = back;
-    await signIn(ADMIN.email, adminPw);
+    await signInStrict(ADMIN.email, adminPw);
     expect(page.url().includes('/mfa/setup'), `customer MFA setup expected, got ${page.url()}`);
     await page.screenshot({ path: path.join(out, 'demoted-admin-mfa-setup.png'), fullPage: true });
   });
