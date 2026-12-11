@@ -119,10 +119,14 @@ b0cde967b3e415cfe14cf840b870f4c81e44d8f1b0ffe6171da4616f279a02dc  ~/public_html/
 
 ## 11. Verification evidence
 
-The migration and browser checks run in CI on the tip commit; their results are recorded in the release notes for `86733315a7557a08f0d91bf6621909c5fdc1b973`. The install simulation (below) runs in a scratch copy, not on the host.
+Install simulation: run on a scratch copy built from `f4e0384` (not the host). Its output, quoted from the run:
 
-- Manifest check: migration package 1 entry, 0 failures; code package 25 entries, 0 failures.
-- Every installed deployable file matches `86733315a7557a08f0d91bf6621909c5fdc1b973` byte-for-byte: 0 differences.
-- Existing files replaced: 15. New files added: 11.
-- `config/.env` and `storage/setup/DONE` hashes unchanged.
-- Syntax of 241 installed PHP files checked with a Node parser proxy: 241 OK. This is not a PHP runtime; CI `php -l` is the authority.
+- Migration package (`fmb-migration-0005.zip`): manifest entries checked 1, failures 0.
+- Code package (`fmb-increment-code.zip`): manifest entries checked 25, failures 0.
+- Installed deployable files differing from the tip `86733315a7557a08f0d91bf6621909c5fdc1b973`: 0.
+- Existing files replaced: 15 (code package).
+- New files added: 11 in total. The code package adds 10 (`AdminAccountMfa.php`, `AdminAdministrators.php`, `HomeController.php`, three `Telegram/` classes, `views/home/landing.php`, `bin/telegram-register-webhook.php`, `assets/hero-couple.jpg`, `assets/promo-advisor.jpg`). The migration package adds `0005_admin_mfa_optout.sql`.
+- `config/.env` and `storage/setup/DONE`: unchanged (both checked).
+- Syntax of 241 installed PHP files: 241 OK under a Node parser proxy. This is not a PHP runtime; CI `php -l` is the authority.
+
+CI and browser checks: the test results for the final code commit are the check runs on that commit in GitHub Actions (the commit SHA is in the pull request). They are not copied into this document. Migration 0005 rehearsal (`tests/rehearsal/migration-0005.sh`) runs in CI against a disposable database only; nothing was run on the host.

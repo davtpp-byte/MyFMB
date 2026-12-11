@@ -110,3 +110,16 @@ node e2e/workflow.mjs
 ```
 
 The browser smoke test is restricted to the isolated local-preview database, uses signed sessions for the fake seeded identities, restores its test balances, and removes only its own records. It tests the new review/confirmation UI rather than replacing the existing authentication tests. An optional installed `@sparticuz/chromium` (or its module path via `CHROMIUM_MODULE`) can supply a browser in restricted environments; otherwise it uses standard Playwright Chromium. Screenshots go into ignored `.local-workflow/`.
+
+## Administrators section and own-account MFA (PHP app)
+
+`/admin?view=administrators` lists current administrators and eligible customers. Making a customer an administrator, or removing administrator access, requires the administrator's password and a fresh authenticator code. Changes are refused for the last usable administrator, for a stale or replayed code, and for a missing step-up. Each attempt is audited.
+
+**Own-account MFA opt-out.** An administrator can turn off authenticator sign-in for their own account only. This is an explicit stored preference (`admin_mfa_optout`), not a side effect of `mfa_enabled = 0`.
+
+- Turning MFA off needs the current password and a fresh, unused code. It ends all sessions and open sign-in challenges, so the administrator must sign in again. It is audited as `admin.mfa_disable`.
+- While opted out, sign-in is password only, and only for that administrator. Other accounts and other administrators still need MFA.
+- Starting or abandoning re-enablement does not change the preference. Re-enabling requires a verified code for the new enrollment; only then does MFA become required again (`admin.mfa_enable`).
+- Making someone an administrator does not grant the opt-out. Removing administrator access clears it and returns the account to normal customer MFA.
+- Sensitive administrator actions need the password alone while opted out, and the password plus a fresh code otherwise.
+- Lost-authenticator recovery is separate and is not a bypass of this opt-out.
