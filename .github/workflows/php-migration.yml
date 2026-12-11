@@ -73,8 +73,12 @@ jobs:
 
       - name: Install PHP and Apache (mod_php, rewrite, headers, expires, env)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-mbstring mariadb-client
+          # Retried for transient Ubuntu archive failures (apt exit 100). The step still fails after three attempts.
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-mbstring mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           sudo a2enmod rewrite headers expires env
           php -v
 
@@ -388,8 +392,12 @@ jobs:
           # fetches its signing key from a keyserver, which failed in CI (apt exit 100); the key is downloaded here instead.
           sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/share/keyrings/sury-php.gpg https://packages.sury.org/php/apt.gpg
           echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/sury-php.list >/dev/null
-          for i in 1 2 3; do sudo apt-get update && break; sleep 10; done
-          for i in 1 2 3; do sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client && break; sleep 10; done
+          # Fails the step when all three attempts fail (a loop's own exit status would hide that).
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 10
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           sudo update-alternatives --set php /usr/bin/php8.2
           sudo a2enmod rewrite headers expires env cgi actions alias
           ls -l /usr/lib/cgi-bin/
@@ -498,10 +506,13 @@ jobs:
           extensions: pdo_mysql, mbstring, openssl, ctype, json, iconv
           coverage: none
 
-      - name: Confirm PHP 8.2 and its extensions
+      - name: Install the MariaDB client, then confirm PHP 8.2 and its extensions
         run: |
-          sudo apt-get update
-          sudo apt-get install -y mariadb-client
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           php -v
           php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json|iconv)$'
           php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") && version_compare(PHP_VERSION, "8.3.0", "<") ? 0 : 1);'
