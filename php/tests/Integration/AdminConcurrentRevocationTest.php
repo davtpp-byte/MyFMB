@@ -146,8 +146,12 @@ final class AdminConcurrentRevocationTest
             $results = [self::finish($runs[0]), self::finish($runs[1])];
             @unlink($barrier);
 
-            sort($results);
-            Assert::same(['admin-last-usable', 'admin-revoked'], $results, "round {$round}: exactly one revocation succeeds");
+            // Exactly one request removes an administrator. The other is refused, either because removing the other
+            // administrator would leave none usable ("admin-last-usable"), or because the other request is itself the
+            // administrator just removed and no longer usable when it acquires the locks ("admin-actor-unavailable").
+            $refused = array_values(array_diff($results, ['admin-revoked']));
+            Assert::same(1, count(array_keys($results, 'admin-revoked')), "round {$round}: exactly one revocation succeeds, got " . implode(',', $results));
+            Assert::true(count($refused) === 1 && in_array($refused[0], ['admin-last-usable', 'admin-actor-unavailable'], true), "round {$round}: the other request is refused, got " . implode(',', $results));
             Assert::same(1, AdminAdministrators::listing()['usable'], "round {$round}: one usable administrator remains");
             $removed = (self::role($a) === 'CUSTOMER' ? 1 : 0) + (self::role($b) === 'CUSTOMER' ? 1 : 0);
             Assert::same(1, $removed, "round {$round}: exactly one administrator was removed");
