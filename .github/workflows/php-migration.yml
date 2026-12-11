@@ -445,7 +445,10 @@ jobs:
         run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8081 apache
 
       - name: "Maintenance gate (on, 503 for FMB only, root and sibling untouched, off again)"
-        run: bash php/tests/layout/maintenance-gate-check.sh http://127.0.0.1:8081 /var/www/fmb-host
+        run: |
+          # make-host.sh ran under sudo, so the copied .htaccess is root-owned. The check replaces that one file (and restores it).
+          sudo chown "$USER" /var/www/fmb-host/public_html/fmb.com/.htaccess
+          bash php/tests/layout/maintenance-gate-check.sh http://127.0.0.1:8081 /var/www/fmb-host
 
       - name: Install browser-flow dependencies (locked)
         working-directory: php/tests/browser

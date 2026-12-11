@@ -16,7 +16,8 @@ FOLDER="$HOST/public_html/fmb.com"
 SAVED="$(mktemp)"
 cp "$FOLDER/.htaccess" "$SAVED"
 restore() { cp "$SAVED" "$FOLDER/.htaccess"; cmp -s "$SAVED" "$FOLDER/.htaccess" || { echo "RESTORE FAILED" >&2; exit 1; }; }
-trap restore EXIT
+# Any exit, including an unexpected one under set -e, restores the file and is reported as an annotation.
+trap 'rc=$?; restore; if [ "$rc" -ne 0 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=maintenance-gate::check stopped with exit $rc before the end (see the step log)"; fi; exit "$rc"' EXIT
 
 fail() {
   echo "FAIL $1" >&2
