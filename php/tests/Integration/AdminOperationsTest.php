@@ -91,6 +91,16 @@ final class AdminOperationsTest
         Assert::same('authenticator-unavailable', AdminOps::resetAuthenticator($pending));
         Assert::same(1, (int) Db::one('SELECT mfa_enabled AS m FROM users WHERE id = ?', [$pending])['m'], 'pending customer untouched');
         Assert::same('authenticator-unavailable', AdminOps::resetAuthenticator(999_999_999));
+
+        // An administrator with an enrolled authenticator is never a reset target, and their row is left unchanged.
+        $otherAdmin = Support::user('ADMIN', 'APPROVED', true);
+        Db::run("UPDATE users SET totp_secret_encrypted = 'x', totp_last_used_step = 5, mfa_failed_attempts = 2 WHERE id = ?", [$otherAdmin]);
+        Assert::same('authenticator-unavailable', AdminOps::resetAuthenticator($otherAdmin), 'administrator target refused');
+        $admRow = Db::one('SELECT mfa_enabled, totp_secret_encrypted, totp_last_used_step, mfa_failed_attempts FROM users WHERE id = ?', [$otherAdmin]);
+        Assert::same(1, (int) $admRow['mfa_enabled'], 'administrator MFA untouched');
+        Assert::same('x', $admRow['totp_secret_encrypted'], 'administrator secret untouched');
+        Assert::same(5, (int) $admRow['totp_last_used_step'], 'administrator replay step untouched');
+        Assert::same(2, (int) $admRow['mfa_failed_attempts'], 'administrator counters untouched');
     }
 
     public function testDeletingAnEntryRebuildsTheRunningBalance(): void

@@ -109,7 +109,7 @@ final class AdminOps
         $updated = Db::run(
             "UPDATE users SET mfa_enabled = 0, totp_secret_encrypted = NULL, totp_last_used_step = NULL,
                     mfa_pending_secret_encrypted = NULL, mfa_pending_expires_at = NULL, mfa_failed_attempts = 0, mfa_locked_until = NULL
-             WHERE id = ? AND enrollment_status = 'APPROVED' AND mfa_enabled = 1",
+             WHERE id = ? AND role = 'CUSTOMER' AND enrollment_status = 'APPROVED' AND mfa_enabled = 1",
             [$userId]
         )->rowCount();
         return $updated === 1 ? 'authenticator-reset' : 'authenticator-unavailable';
