@@ -1068,10 +1068,10 @@ try {
     return !!r && !r.hidden === want;
   }, { timeout: 20000 }, shown); };
   /** Sign in as the enrolled customer, through the real verify page: chooser, then the authenticator code. */
-  async function signInWithAuthenticator(p, identifier, secret) {
+  async function signInWithAuthenticator(p, identifier, secret, password = CUSTOMER_PASSWORD) {
     page = p;
     await p.bringToFront();
-    await signIn(identifier, CUSTOMER_PASSWORD);
+    await signIn(identifier, password);
     await failIfStillOnLogin();
     await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
     await page.click('[data-testid=mfa-method-authenticator]');
@@ -1208,7 +1208,7 @@ try {
   });
 
   await step('administrators section lists the signed-in administrator and the eligible customer', async () => {
-    await signInWithAuthenticator(adminP, ADMIN.email, adminSecret);
+    await signInWithAuthenticator(adminP, ADMIN.email, adminSecret, adminPw);
     page = adminP;
     await go('/admin?view=administrators');
     await expectText('Administrators');
