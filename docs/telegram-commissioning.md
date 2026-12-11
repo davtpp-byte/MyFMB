@@ -101,6 +101,19 @@ Exit status: `0` verified, `1` refused or failed, `2` bad arguments.
 
 If the outcome is not `verified`, do not repeat the run until the cause is understood. Record the report lines.
 
+## Webhook authentication (header check)
+
+Telegram sends the header **`X-Telegram-Bot-Api-Secret-Token`** on every webhook request. Its value is the
+`secret_token` given to `setWebhook`, which must equal `TELEGRAM_WEBHOOK_SECRET` (at least 32 characters).
+The endpoint checks this header before it reads the request body:
+
+- A request with the header missing, short, different, or with extra characters is refused with **403** and records
+  nothing. No update is processed and no button is acted on.
+- A request with the correct header passes the gate. Only then is the body read and processed.
+- Telegram's bot API does not return the secret in `getWebhookInfo`, so `telegram-register-webhook.php` cannot confirm
+  the secret it registered. The gate is tested in `TelegramWebhookGateTest` (missing, wrong, prefix and extended
+  headers are refused without a record; the correct header passes).
+
 ## Step 5. Controlled end-to-end test (before recurring processing)
 
 1. Set `TELEGRAM_MODE=live` in `.env`. Run `/admin/telegram` and confirm no problem codes remain.
