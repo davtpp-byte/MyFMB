@@ -73,6 +73,7 @@ function trackNavigation(p) {
 }
 let page;
 let includeSecret = null;
+let adminSecret = null;
 async function sidewaysScroll(page) {
   // What a person can actually do: scroll the page sideways, and find content cut off outside any scroll container.
   const before = await page.evaluate(() => window.scrollX);
@@ -254,6 +255,7 @@ try {
   await step('admin signs in with password and enrols an authenticator', async () => {
     await signIn(ADMIN.email, ADMIN.password);
     await enrolAuthenticator();
+    adminSecret = lastTotp.secret;
     expect(page.url().endsWith('/dashboard'), `expected dashboard, got ${page.url()}`);
     expect(!(await page.$('[data-fictional-banner]')), 'the replacement banner must not appear on any page');
     await page.screenshot({ path: path.join(out, 'admin-dashboard.png'), fullPage: true });
@@ -1150,6 +1152,255 @@ try {
     await pause(2500);
     expect(idleA.url().endsWith('/dashboard'), `a stale stamp must not expire the session on load, got ${idleA.url()}`);
     expect(!(await warningShown(idleA)), 'no warning from a stale stamp when the server session is still valid');
+  });
+
+  // ---- administrator management and own MFA (runs last; signs people in again, so no earlier session is relied on) ----
+  // Each code is taken from a 30-second step later than any previous code for the same secret (freshTotp is monotonic),
+  // so a replayed code is never submitted. Step-up limits: the main administrator makes five step-ups in total (within
+  // the five-per-window limit); the promoted administrator makes its own own-MFA changes within theirs.
+  const codeFor = (secretBuf) => { lastTotp.secret = secretBuf; return freshTotp(); };
+  const logoutHere = async () => {
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`form[action="${APP}/logout"] button`)]);
+  };
+  const adminPw = ADMIN.password;
+  const adminRow = (id, action) => `[data-admin-row="${id}"] form[action$="${action}"]`;
+  const youId = () => page.$$eval('[data-admin-row]', (rows) => {
+    const r = rows.find((x) => x.textContent.includes('· you'));
+    return r ? r.getAttribute('data-admin-row') : null;
+  });
+  const ownSection = () => page.$eval('[data-testid=admin-own-mfa]', (el) => el.textContent.replace(/\s+/g, ' '));
+  let reenabledSecret = null;
+
+  const adminP = await newCustomerPage();
+  const customerP = await newCustomerPage();
+  let promoted = null;
+  let optOutP = null;
+  let reenabledP = null;
+
+  await step('customer refusal: a customer is refused the administrators section', async () => {
+    await signInWithAuthenticator(customerP, EMAIL_INCLUDE, includeSecret);
+    page = customerP;
+    const r = await page.goto(BASE + '/admin?view=administrators', { waitUntil: 'load' });
+    expect(r.status() === 403, `customer should get 403, got ${r.status()}`);
+    expect(!(await bodyText()).includes('Usable administrators'), 'the section must not render for a customer');
+  });
+
+  await step('administrators section lists the signed-in administrator and the eligible customer', async () => {
+    await signInWithAuthenticator(adminP, ADMIN.email, adminSecret);
+    page = adminP;
+    await go('/admin?view=administrators');
+    await expectText('Administrators');
+    const usable = await page.$eval('[data-testid=admin-usable-count]', (el) => el.textContent.trim());
+    expect(/Usable administrators: [1-9]/.test(usable), `usable count text: ${usable}`);
+    const row = await page.$eval(`[data-customer-row="${ids.include}"]`, (el) => el.textContent.replace(/\s+/g, ' '));
+    expect(row.includes('Eligible'), `customer should be eligible, row says: ${row}`);
+    await page.screenshot({ path: path.join(out, 'admin-administrators.png'), fullPage: true });
+  });
+
+  await step('promotion with a wrong password is refused, changes nothing, and the customer stays signed in', async () => {
+    page = adminP;
+    await go('/admin?view=administrators');
+    const f = `[data-customer-row="${ids.include}"] form[action$="/admin/administrators/grant"]`;
+    await page.type(`${f} input[name=password]`, 'not-the-password-1');
+    await page.type(`${f} input[name=totpCode]`, '000000');
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    const n = await notice();
+    expect(n.includes('Your password was not accepted'), `notice: ${n}`);
+    expect(!(await page.$(`[data-admin-row="${ids.include}"]`)), 'the customer must not be an administrator');
+    page = customerP;
+    await go('/dashboard');
+    expect(page.url().endsWith('/dashboard'), `customer should still be signed in, got ${page.url()}`);
+  });
+
+  await step('promotion with the password and a fresh code makes the customer an administrator; their session ends', async () => {
+    page = adminP;
+    await go('/admin?view=administrators');
+    const f = `[data-customer-row="${ids.include}"] form[action$="/admin/administrators/grant"]`;
+    await page.type(`${f} input[name=password]`, adminPw);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(adminSecret));
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    const n = await notice();
+    expect(n.includes('Administrator access granted'), `notice: ${n}`);
+    expect(await page.$(`[data-admin-row="${ids.include}"]`), 'the new administrator is listed');
+    page = customerP;
+    await go('/dashboard');
+    expect(page.url().includes('/login'), `the promoted person's old session must end, got ${page.url()}`);
+  });
+
+  await step('the new administrator signs in with password and code and reaches the section', async () => {
+    promoted = await newCustomerPage();
+    await signInWithAuthenticator(promoted, EMAIL_INCLUDE, includeSecret);
+    page = promoted;
+    await go('/admin?view=administrators');
+    await expectText('Administrators');
+    expect(await page.$('[data-testid=admin-own-mfa]'), 'own sign-in protection section is shown');
+  });
+
+  await step('revocation removes administrator access, and that administrator\'s session ends', async () => {
+    page = adminP;
+    await go('/admin?view=administrators');
+    const f = adminRow(ids.include, '/admin/administrators/revoke');
+    await page.type(`${f} input[name=password]`, adminPw);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(adminSecret));
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    const n = await notice();
+    expect(n.includes('Administrator access removed'), `notice: ${n}`);
+    page = promoted;
+    await go('/admin?view=administrators');
+    expect(page.url().includes('/login'), `the revoked administrator's session must end, got ${page.url()}`);
+  });
+
+  await step('promotion again, after revocation, restores the administrator', async () => {
+    page = adminP;
+    await go('/admin?view=administrators');
+    const f = `[data-customer-row="${ids.include}"] form[action$="/admin/administrators/grant"]`;
+    await page.type(`${f} input[name=password]`, adminPw);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(adminSecret));
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    expect((await notice()).includes('Administrator access granted'), 'promotion again should be granted');
+    promoted = await newCustomerPage();
+    await signInWithAuthenticator(promoted, EMAIL_INCLUDE, includeSecret);
+    page = promoted;
+    await go('/admin?view=administrators');
+    expect(page.url().includes('/admin'), `administrator area expected, got ${page.url()}`);
+  });
+
+  await step('turning MFA off: a wrong password is refused and the protection stays on', async () => {
+    page = promoted;
+    await go('/admin?view=administrators');
+    const f = 'form[action$="/admin/account/mfa/disable"]';
+    await page.type(`${f} input[name=password]`, 'not-the-password-1');
+    await page.type(`${f} input[name=totpCode]`, '000000');
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    expect((await notice()).includes('Your password was not accepted'), 'a wrong password must be refused');
+    expect((await ownSection()).includes('Authenticator protection is on'), 'protection must still be on');
+  });
+
+  await step('turning MFA off with the password and a fresh code signs the administrator out', async () => {
+    page = promoted;
+    await go('/admin?view=administrators');
+    const f = 'form[action$="/admin/account/mfa/disable"]';
+    await page.type(`${f} input[name=password]`, CUSTOMER_PASSWORD);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(includeSecret));
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    expect(page.url().includes('/login'), `expected sign-in after disabling, got ${page.url()}`);
+    await go('/dashboard');
+    expect(page.url().includes('/login'), `the old session must not reach the dashboard, got ${page.url()}`);
+  });
+
+  await step('after turning MFA off, sign-in is password-only and reaches the administrator area', async () => {
+    optOutP = await newCustomerPage();
+    page = optOutP;
+    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `password-only sign-in expected, got ${page.url()}`);
+    await go('/admin?view=administrators');
+    expect((await ownSection()).includes('by your choice'), 'the opt-out must show in the section');
+  });
+
+  await step('starting to turn MFA back on shows the enrollment; abandoning it leaves the password-only preference', async () => {
+    page = optOutP;
+    await go('/admin?view=administrators');
+    const f = 'form[action$="/admin/account/mfa/enable/start"]';
+    await page.type(`${f} input[name=password]`, CUSTOMER_PASSWORD);
+    await submitAndWait(`${f} button`);
+    expect((await notice()).includes('Scan the code below'), 'enrollment should start');
+    expect(await page.$('img[alt="Authenticator setup QR code"]'), 'the QR code is shown');
+    // Abandon: leave without entering a code, sign out, and sign in again with the password only.
+    await go('/dashboard');
+    await logoutHere();
+    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `still password-only after abandoning, got ${page.url()}`);
+    await go('/admin?view=administrators');
+    const t = await ownSection();
+    expect(t.includes('by your choice'), 'the opt-out is unchanged after abandoning');
+    expect(!t.includes('Authenticator protection is on'), 'abandoning must not turn MFA on');
+  });
+
+  await step('a verified code from the enrollment turns MFA back on', async () => {
+    page = optOutP;
+    await go('/admin?view=administrators');
+    const f = 'form[action$="/admin/account/mfa/enable/verify"]';
+    expect(await page.$(f), 'the verification form is open (the pending enrollment is still there)');
+    const secretText = await page.$eval('[data-testid=admin-own-mfa] p.font-mono', (el) => el.textContent.replace(/\s+/g, ''));
+    reenabledSecret = base32Decode(secretText);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(reenabledSecret));
+    await submitAndWait(`${f} button`);
+    const n = await notice();
+    expect(n.includes('back on'), `notice: ${n}`);
+    expect((await ownSection()).includes('Authenticator protection is on for your account'), 'protection is on');
+  });
+
+  await step('after the verified re-enable, sign-in asks for an authenticator code again', async () => {
+    await logoutHere();
+    reenabledP = await newCustomerPage();
+    page = reenabledP;
+    await signIn(EMAIL_INCLUDE, CUSTOMER_PASSWORD);
+    expect(page.url().includes('/mfa/verify') || page.url().includes('/mfa'), `a code must be required, got ${page.url()}`);
+    await page.waitForSelector('[data-testid=mfa-method-authenticator]', { timeout: 15000 });
+    await page.click('[data-testid=mfa-method-authenticator]');
+    await page.waitForSelector('#mfa-code', { visible: true, timeout: 10000 });
+    await page.type('#mfa-code', await codeFor(reenabledSecret));
+    await page.click(sel('form[action="/mfa/verify"] button[type=submit]'));
+    await page.waitForFunction(() => /\/dashboard$/.test(location.pathname) || !!document.querySelector('[role=alert]'), { timeout: 25000, polling: 250 }).catch(() => {});
+    expect(page.url().endsWith('/dashboard'), `the verified code should sign in, got ${page.url()}`);
+  });
+
+  await step('phone-width screen: the administrators section fits without sideways scrolling', async () => {
+    page = reenabledP;
+    await page.setViewport({ width: 390, height: 844 });
+    await go('/admin?view=administrators');
+    const sw = await sidewaysScroll(page);
+    const docWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(docWidth <= 1, `document is ${docWidth}px wider than the screen`);
+    expect(sw.scrolled <= 1, `user can scroll sideways by ${sw.scrolled}px`);
+    expect(sw.cutOff === 0, `${sw.cutOff} element(s) cut off outside a scroll container`);
+    await page.screenshot({ path: path.join(out, 'admin-administrators-phone.png'), fullPage: true });
+    await page.setViewport({ width: 1280, height: 900 });
+  });
+
+  await step('the main administrator turns MFA off for their own account, then signs in with the password only', async () => {
+    page = adminP;
+    await go('/admin?view=administrators');
+    const f = 'form[action$="/admin/account/mfa/disable"]';
+    await page.type(`${f} input[name=password]`, adminPw);
+    await page.type(`${f} input[name=totpCode]`, await codeFor(adminSecret));
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    expect(page.url().includes('/login'), `expected sign-out after disabling, got ${page.url()}`);
+    const again = await newCustomerPage();
+    page = again;
+    await signIn(ADMIN.email, adminPw);
+    expect(page.url().includes('/admin') && !page.url().includes('/mfa'), `password-only sign-in expected, got ${page.url()}`);
+    await go('/admin?view=administrators');
+    expect((await ownSection()).includes('by your choice'), 'the opt-out must show');
+    optOutP = again;
+  });
+
+  await step('self-revocation: the opted-out administrator removes their own access with the password only', async () => {
+    page = optOutP;
+    await go('/admin?view=administrators');
+    const id = await youId();
+    expect(id, 'the signed-in administrator is marked "you"');
+    const f = adminRow(id, '/admin/administrators/revoke');
+    await page.type(`${f} input[name=password]`, adminPw);
+    await page.type(`${f} input[name=totpCode]`, '000000');
+    await page.click(`${f} input[name=confirm]`);
+    await submitAndWait(`${f} button`);
+    expect(page.url().includes('/login'), `self-revocation should end the session, got ${page.url()}`);
+  });
+
+  await step('demotion cleared the opt-out: the former administrator must now set up MFA as a customer', async () => {
+    const back = await newCustomerPage();
+    page = back;
+    await signIn(ADMIN.email, adminPw);
+    expect(page.url().includes('/mfa/setup'), `customer MFA setup expected, got ${page.url()}`);
+    await page.screenshot({ path: path.join(out, 'demoted-admin-mfa-setup.png'), fullPage: true });
   });
 
 } finally {

@@ -532,11 +532,13 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
   </div>
   <p class="mt-3 text-[11.5px] text-gray-700" data-testid="admin-usable-count">Usable administrators: <?= (int) $administrators['usable'] ?>. The last usable administrator cannot be removed.</p>
   <?php
-  $adminForm = static function (string $action, int $userId, string $button, string $intro) use ($csrf): string {
+  // An administrator who turned MFA off signs in and confirms with the password only; the server ignores the code then.
+  $codeNeeded = empty($administrators['self']['optedOut']);
+  $adminForm = static function (string $action, int $userId, string $button, string $intro) use ($csrf, $codeNeeded): string {
       return '<form method="post" action="' . e(url($action)) . '" class="mt-2 grid gap-2 sm:grid-cols-2">'
           . '<input type="hidden" name="_csrf" value="' . e($csrf) . '"><input type="hidden" name="userId" value="' . $userId . '">'
           . '<label class="block text-[12px] font-semibold text-bank-navy">Your password<input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
-          . '<label class="block text-[12px] font-semibold text-bank-navy">Authenticator code<input name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
+          . '<label class="block text-[12px] font-semibold text-bank-navy">Authenticator code<input name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" ' . ($codeNeeded ? 'required ' : '') . 'autocomplete="one-time-code" class="mt-1 w-full rounded border border-bank-line px-3 py-2 font-normal"></label>'
           . '<label class="flex items-center gap-2 text-[12px] text-gray-700 sm:col-span-2"><input type="checkbox" name="confirm" value="yes" required> ' . e($intro) . '</label>'
           . '<button class="rounded bg-bank-navy px-4 py-2 text-[12px] font-semibold text-white hover:bg-bank-navyDark sm:col-span-2">' . e($button) . '</button>'
           . '</form>';
