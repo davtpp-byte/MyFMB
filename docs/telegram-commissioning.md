@@ -64,19 +64,42 @@ Record the counts in the commissioning log before continuing.
 2. Open `/admin/telegram`. The problem list must be empty except for `mode-off`. If it shows any other code, fix that
    setting before continuing.
 
-## Step 4. Register the webhook (gap: no in-app tool)
+## Step 4. Register the webhook (one-time CLI helper, run by a temporary cron entry)
 
-The application has no button or script that calls Telegram's `setWebhook`. The registration call needs the bot token
-in the request. Without Terminal, the only route is a browser request to `api.telegram.org`, which places the token in
-the address bar and browser history. **This is a genuine blocker for a Terminal-free commissioning. Do not do it that way
-without choosing a method first.** Options to decide: an operator-run request from a machine you control, or a
-purpose-built, one-time admin tool that reads the token from `.env` and never displays it. The second needs
-development and its own tests.
+Registration uses `php/bin/telegram-register-webhook.php`. It is not run by installation, migration or setup, and it
+refuses to run over HTTP.
 
-The registration must set:
-- `url` = `https://acctfolder.click/fmb.com/telegram/webhook`
-- `secret_token` = the value of `TELEGRAM_WEBHOOK_SECRET`
-- `allowed_updates` = `["callback_query"]`
+What it does:
+- Reads the bot token, webhook secret, origin and folder from `~/fmb-app/config/.env`. It accepts no values on the
+  command line and none from the browser.
+- Derives the endpoint: `APP_BASE_URL` + `FMB_BASE_PATH` + `/telegram/webhook`. For this installation that is
+  `https://acctfolder.click/fmb.com/telegram/webhook`.
+- Calls `setWebhook` over HTTPS with certificate and host verification. It requests `callback_query` updates only.
+- Calls `getWebhookInfo` and reports `verified` only when Telegram reports that exact URL.
+- Keeps queued updates by default. Queued updates are dropped only with `--drop-pending`, which you should not use
+  unless you have decided to discard them.
+- Prints a sanitized report: fixed words, counts and HTTP status codes. It never prints the token, the secret, a
+  token-bearing URL, or a response body.
+
+Exit status: `0` verified, `1` refused or failed, `2` bad arguments.
+
+**One-time procedure (cPanel → Cron Jobs):**
+
+1. Confirm `TELEGRAM_MODE=off` and the configuration problem list on `/admin/telegram` shows only `mode-off`.
+2. Add one cron entry, scheduled for one specific minute (choose a minute a few minutes ahead, so you can remove it in
+   time). Use the PHP 8.2 CLI path verified in `php/release/INSTALL-cPanel.txt`, section 8:
+
+   `/usr/local/bin/ea-php82 $HOME/fmb-app/bin/telegram-register-webhook.php --confirm >$HOME/fmb-app/storage/telegram-registration-report.txt 2>&1`
+
+   Do not add `--drop-pending` unless you have decided to discard queued updates.
+3. When the scheduled minute has passed, open `~/fmb-app/storage/telegram-registration-report.txt` in File Manager.
+   Check: `outcome=verified`, `endpoint=https://acctfolder.click/fmb.com/telegram/webhook`, `url_matches=yes`,
+   `queued_updates=preserved`.
+4. **Remove the cron entry immediately** after reading the report. A cron entry left running would repeat the
+   registration every minute.
+5. Delete `telegram-registration-report.txt`.
+
+If the outcome is not `verified`, do not repeat the run until the cause is understood. Record the report lines.
 
 ## Step 5. Controlled end-to-end test (before recurring processing)
 
