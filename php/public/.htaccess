@@ -1,0 +1,39 @@
+# FMB web folder (Apache 2.4, cPanel MultiPHP). Installed as ~/public_html/fmb.com/ (served at /fmb.com/).
+# Requires mod_rewrite, mod_headers and mod_expires, and AllowOverride with FileInfo (for these rules).
+# The rules are written to work in a subfolder: patterns match the path below this folder, and the
+# application keeps its own paths (FMB_BASE_PATH). Only real files in this folder are served directly;
+# every other request is routed to index.php, so deep links such as /accounts/12 survive a refresh.
+# This file does not change the parent folder's rules. Parent restrictions still apply (see the install guide).
+
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Optional HTTPS enforcement (uncomment after SSL/TLS is installed in cPanel):
+  # RewriteCond %{HTTPS} off
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Never serve dotfiles or source/config-like files from this folder.
+  RewriteCond %{REQUEST_URI} !/\.well-known/
+  RewriteRule (^|/)\. - [F,L]
+  RewriteRule \.(sql|env|log|md|ini|lock|bak|orig)$ - [F,L]
+
+  # Deep links and refreshes go to the front controller. Real files and folders are served as they are.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+# Static assets: cached for an hour (deploys replace the CSS in place).
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 1 hour"
+  ExpiresByType image/svg+xml "access plus 1 week"
+  ExpiresByType image/jpeg "access plus 1 week"
+</IfModule>

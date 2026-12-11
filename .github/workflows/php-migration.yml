@@ -1,0 +1,596 @@
+name: PHP migration checks
+
+# Verifies the PHP/Apache/MariaDB application. Node is used only to build the stylesheet;
+# everything that runs in production (PHP, Apache rewrite rules, CLI tools) is exercised here.
+on:
+  push:
+    branches: ["**"]
+    paths: ["php/**", ".github/workflows/php-migration.yml"]
+  pull_request:
+    paths: ["php/**", ".github/workflows/php-migration.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests and lint (PHP 8.3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        run: |
+          # Retried for transient Ubuntu archive failures (apt exit 100). The step still fails after the last attempt.
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
+          php -v
+      - name: Lint every PHP file
+        run: |
+          # Every file must pass php -l. The exit status is collected per file and the step fails if any file fails.
+          # The output of a failing file is printed (and annotated with its path) so the error is readable in the check run.
+          fail=0
+          count=0
+          while IFS= read -r -d '' f; do
+            count=$((count + 1))
+            if ! out=$(php -l "$f" 2>&1); then
+              fail=1
+              echo "$out"
+              echo "::error file=$f,title=Syntax error::$(printf '%s' "$out" | head -c 300 | tr '\n' ' ')"
+            fi
+          done < <(find php -name '*.php' -print0)
+          echo "Linted $count PHP files"
+          if [ "$count" -eq 0 ]; then echo "No PHP files found: refusing to pass an empty lint"; exit 1; fi
+          exit "$fail"
+      - name: Static import check (unresolved class references fail the build)
+        run: python3 php/tests/static-imports.py
+      - name: Unit tests (golden parity tests must run and pass)
+        run: bash php/tests/require-tests.sh
+
+  integration:
+    name: Integration, Apache and CLI (MariaDB 11.4)
+    runs-on: ubuntu-24.04
+    needs: unit
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      FMB_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=fmb_test_ci;charset=utf8mb4"
+      FMB_TEST_USER: root
+      FMB_TEST_PASSWORD: ci-root-password
+      FMB_TEST_CONCURRENCY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PHP and Apache (mod_php, rewrite, headers, expires, env)
+        run: |
+          # Retried for transient Ubuntu archive failures (apt exit 100). The step still fails after three attempts.
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-mysql php8.3-mbstring mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
+          sudo a2enmod rewrite headers expires env
+          php -v
+
+      - name: Create CI configuration (generated at runtime, never committed)
+        run: |
+          # Lives under /var/www (not /tmp): Ubuntu's Apache unit uses PrivateTmp, so Apache cannot
+          # see /tmp. Outside the web root (/var/www/fmb-site/public is the only served folder).
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs
+          sudo chmod 777 /var/www/fmb-logs
+          KEY="$(openssl rand -base64 32)"
+          cat > /tmp/fmb-ci.env <<EOF
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=fmb_ci
+          DB_USER=root
+          DB_PASSWORD=ci-root-password
+          APP_ENCRYPTION_KEY=${KEY}
+          FMB_COOKIE_SECURE=false
+          FMB_LOG_DIR=/var/www/fmb-logs
+          EOF
+          sudo install -m 644 /tmp/fmb-ci.env /var/www/fmb-env/fmb-ci.env
+          rm -f /tmp/fmb-ci.env
+          echo "FMB_ENV_FILE=/var/www/fmb-env/fmb-ci.env" >> "$GITHUB_ENV"
+
+      - name: Create a fresh schema with the CLI migrator (idempotent)
+        run: |
+          mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_ci CHARACTER SET utf8mb4; CREATE DATABASE IF NOT EXISTS fmb_test_ci CHARACTER SET utf8mb4;"
+          php php/bin/migrate.php --status
+          php php/bin/migrate.php
+          php php/bin/migrate.php
+          php php/bin/migrate.php --status
+
+      - name: First-administrator setup refuses weak input, then succeeds once
+        run: |
+          set -e
+          # Too-short password: refused, nothing created.
+          if printf 'short\nshort\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin; then echo "should refuse short password"; exit 1; fi
+          # Mismatched confirmation: refused.
+          if printf 'Long-enough-password-1\nDifferent-password-2\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin; then echo "should refuse mismatch"; exit 1; fi
+          # Valid one-time creation.
+          printf 'Long-enough-password-1\nLong-enough-password-1\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin
+          # A second run must refuse: the first administrator already exists.
+          if printf 'Another-long-password-2\nAnother-long-password-2\n' | php php/bin/create-admin.php --email=second@example.test --first=X --last=Y; then echo "second admin must not be created"; exit 1; fi
+          mysql -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT role, enrollment_status, mfa_enabled FROM users"
+          test "$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT COUNT(*) FROM users WHERE role='ADMIN'")" = "1"
+          # The stored hash must not be the plaintext password.
+          ! mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT password_hash FROM users" | grep -q 'Long-enough-password-1'
+
+      - name: One-time setup runner (fresh install only, runs once, keeps an existing key)
+        run: MYSQL_ROOT_PASSWORD=ci-root-password bash php/tests/setup/setup-once-check.sh 127.0.0.1 3306
+
+      - name: Integration tests (real MariaDB)
+        run: bash php/tests/require-tests.sh --integration
+
+      - name: Clean-install rehearsal on an empty database (CI service only)
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/clean-install.sh
+
+      - name: Migration 0005 rehearsal on a disposable four-migration copy
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0005.sh
+
+      - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
+        run: |
+          # Serve a copy of the release tree from a path Apache can traverse (the runner's home
+          # directory is not readable by the web-server user). Same layout as a cPanel deploy:
+          # public/ is the document root and app/ sits beside it, outside the web root.
+          # /var/www is the Ubuntu default web root (allowed by its stock apache2.conf); /tmp is
+          # private to the Apache service unit on Ubuntu.
+          sudo rm -rf /var/www/fmb-site && sudo mkdir -p /var/www/fmb-site
+          sudo cp -r php/public php/app /var/www/fmb-site/
+          sudo chmod -R a+rX /var/www/fmb-site
+          WEBROOT="/var/www/fmb-site/public"
+          sudo tee /etc/apache2/sites-available/fmb.conf >/dev/null <<EOF
+          Listen 8080
+          <VirtualHost *:8080>
+            DocumentRoot ${WEBROOT}
+            SetEnv FMB_ENV_FILE /var/www/fmb-env/fmb-ci.env
+            <Directory ${WEBROOT}>
+              AllowOverride All
+              Require all granted
+            </Directory>
+            ErrorLog \${APACHE_LOG_DIR}/fmb-error.log
+          </VirtualHost>
+          EOF
+          sudo a2dissite 000-default || true
+          sudo a2ensite fmb
+          sudo systemctl restart apache2
+          sleep 2
+          curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/login
+
+      - name: HTTP smoke tests against Apache
+        run: bash php/tests/http-smoke.sh http://127.0.0.1:8080
+
+      - name: Release folders build from the commit and serve in the subfolder layout (router)
+        run: |
+          bash php/tools/build-release.sh HEAD
+          HOST="$RUNNER_TEMP/fmb-host"
+          bash php/tests/layout/make-host.sh "$HOST" dist/fmb-app dist/fmb.com
+          # The same database as the other checks, with the subfolder settings on this server's own port.
+          grep -v -e '^FMB_BASE_PATH=' -e '^APP_BASE_URL=' /var/www/fmb-env/fmb-ci.env > "$RUNNER_TEMP/fmb-artifact.env"
+          printf 'FMB_BASE_PATH=/fmb.com\nAPP_BASE_URL=http://127.0.0.1:8083\n' >> "$RUNNER_TEMP/fmb-artifact.env"
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-artifact.env" FMB_HOST_DIR="$HOST" \
+            setsid nohup php -S 127.0.0.1:8083 -t "$HOST/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/artifact-server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8083/fmb.com/login && break; sleep 1; done
+          bash php/tests/layout/subpath-check.sh http://127.0.0.1:8083 router || { cat "$RUNNER_TEMP/artifact-server.log"; exit 1; }
+          pkill -f "php -S 127.0.0.1:8083" || true
+
+      - name: Worker CLI runs safely with nothing due, and an overlapping run exits cleanly
+        run: |
+          set -e
+          php php/bin/worker.php
+          php php/bin/worker.php
+          # Hold the lock in one process while a second run starts: the second must exit 0 without posting.
+          php -r 'require "php/app/bootstrap.php"; $h = fopen(FMB_APP_ROOT."/../storage/locks/worker.lock","c"); flock($h, LOCK_EX); sleep(4);' &
+          sleep 1
+          php php/bin/worker.php | grep -q "Another worker run is active"
+          wait
+
+      - name: Browser fixtures (CI database only)
+        run: |
+          set -e
+          FMB_E2E_SEED=1 php php/tests/browser/seed.php
+
+      - name: Enable the Telegram simulator for browser flows (CI only, FMB_ENVIRONMENT=test)
+        run: |
+          set -e
+          ADMIN_ID="$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT id FROM users WHERE role='ADMIN' LIMIT 1")"
+          test -n "$ADMIN_ID"
+          SECRET="$(openssl rand -hex 24)"
+          # Simulated delivery only: mock mode is allowed because FMB_ENVIRONMENT=test. Production rejects it.
+          sudo tee -a /var/www/fmb-env/fmb-ci.env >/dev/null <<EOF
+          FMB_ENVIRONMENT=test
+          TELEGRAM_MODE=mock
+          TELEGRAM_ADMIN_USER_ID=900000001
+          TELEGRAM_ADMIN_CHAT_ID=900000001
+          TELEGRAM_ADMIN_DB_USER_ID=${ADMIN_ID}
+          TELEGRAM_WEBHOOK_SECRET=${SECRET}
+          EOF
+          # Apache caches settings per process: restart so the new keys are read.
+          sudo systemctl restart apache2
+          sleep 2
+          curl -sS -o /dev/null -w 'login %{http_code}\n' http://127.0.0.1:8080/login
+          # The cron command queues notifications for the pending fixtures and records them as simulated.
+          php php/bin/worker.php
+          mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT status, COUNT(*) FROM admin_notifications GROUP BY status"
+          test "$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT COUNT(*) FROM admin_notifications WHERE status = 'MOCK_SENT'")" -ge 1
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows (headless Chrome against Apache)
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8080
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+        run: node flows.mjs
+
+      - name: Upload browser screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Apache error log (for diagnosis)
+        if: always()
+        run: sudo tail -n 50 /var/log/apache2/fmb-error.log | sed 's/^/::warning title=apache-error-log::/' || true
+
+  mysql80:
+    name: Integration on MySQL 8.0.46 (PHP 8.2 CLI, the host's versions)
+    runs-on: ubuntu-24.04
+    needs: unit
+    services:
+      mysql:
+        image: mysql:8.0.46
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password"
+          --health-interval=5s --health-timeout=5s --health-retries=40
+    env:
+      FMB_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=fmb_test_ci;charset=utf8mb4"
+      FMB_TEST_USER: root
+      FMB_TEST_PASSWORD: ci-root-password
+      FMB_TEST_CONCURRENCY: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # PHP 8.2 CLI from the setup-php action (no PPA: add-apt-repository also fetches a signing key
+      # from a keyserver, one more network dependency). The MySQL client comes from the Ubuntu archive.
+      - name: Install PHP 8.2 CLI (the domain's version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json, iconv
+          tools: none
+
+      - name: Install the MySQL 8 client (Ubuntu archive, retried)
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y mysql-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
+          php -v
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json|iconv)$'
+
+      - name: Confirm the server is MySQL 8.0
+        run: |
+          V="$(mysql -h127.0.0.1 -uroot -pci-root-password -N -e 'SELECT VERSION()')"
+          echo "server: $V"
+          case "$V" in 8.0.*) ;; *) echo "expected MySQL 8.0, got $V"; exit 1;; esac
+
+      - name: Create CI configuration (generated at runtime, never committed)
+        run: |
+          # Lives under /var/www (not /tmp): Ubuntu's Apache unit uses PrivateTmp, so Apache cannot
+          # see /tmp. Outside the web root (/var/www/fmb-site/public is the only served folder).
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs
+          sudo chmod 777 /var/www/fmb-logs
+          KEY="$(openssl rand -base64 32)"
+          cat > /tmp/fmb-ci.env <<EOF
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=fmb_ci
+          DB_USER=root
+          DB_PASSWORD=ci-root-password
+          APP_ENCRYPTION_KEY=${KEY}
+          FMB_COOKIE_SECURE=false
+          FMB_LOG_DIR=/var/www/fmb-logs
+          EOF
+          sudo install -m 644 /tmp/fmb-ci.env /var/www/fmb-env/fmb-ci.env
+          rm -f /tmp/fmb-ci.env
+          echo "FMB_ENV_FILE=/var/www/fmb-env/fmb-ci.env" >> "$GITHUB_ENV"
+
+
+      - name: Create the CI databases and run the migrations twice (second run changes nothing)
+        run: |
+          mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_ci CHARACTER SET utf8mb4; CREATE DATABASE IF NOT EXISTS fmb_test_ci CHARACTER SET utf8mb4;"
+          php php/bin/migrate.php --status
+          php php/bin/migrate.php
+          php php/bin/migrate.php
+          php php/bin/migrate.php --status
+
+      - name: First administrator, command line (refusals and one creation)
+        run: |
+          set -e
+          if printf 'short\nshort\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin; then exit 1; fi
+          printf 'Long-enough-password-1\nLong-enough-password-1\n' | php php/bin/create-admin.php --email=ops@example.test --first=Ops --last=Admin
+          if printf 'Another-long-password-2\nAnother-long-password-2\n' | php php/bin/create-admin.php --email=second@example.test --first=X --last=Y; then exit 1; fi
+          test "$(mysql -N -h127.0.0.1 -uroot -pci-root-password fmb_ci -e "SELECT COUNT(*) FROM users WHERE role='ADMIN'")" = "1"
+
+      - name: One-time setup runner (fresh install only, runs once, keeps an existing key)
+        run: MYSQL_ROOT_PASSWORD=ci-root-password bash php/tests/setup/setup-once-check.sh 127.0.0.1 3306
+
+      - name: Integration tests on MySQL 8.0
+        run: bash php/tests/require-tests.sh --integration
+
+      - name: Clean-install rehearsal on an empty MySQL 8.0 database
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/clean-install.sh
+
+      - name: Migration 0005 rehearsal on a disposable four-migration copy
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0005.sh
+
+      - name: Temporary preflight page refuses without the token and reports no secrets
+        run: |
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/preflight/preflight-check.sh dist/fmb-app /var/www/fmb-env/fmb-ci.env 8084
+
+      - name: Read-only setup diagnostic reports phases and codes only (MySQL 8.0)
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/diag/diagnose-check.sh dist/fmb-app /var/www/fmb-env/fmb-ci.env
+
+  subpath-apache:
+    name: Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4)
+    runs-on: ubuntu-24.04
+    needs: unit
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PHP and Apache
+        run: |
+          # PHP 8.2 as CGI, the way the cPanel handler works: Apache hands .php files to the
+          # application/x-httpd-ea-php82 handler named in the owner's root .htaccess (mapped below with Action).
+          # The packager's own repository over HTTPS (the same builds as ppa:ondrej/php). add-apt-repository
+          # fetches its signing key from a keyserver, which failed in CI (apt exit 100); the key is downloaded here instead.
+          sudo curl -fsSL --retry 5 --retry-all-errors -o /usr/share/keyrings/sury-php.gpg https://packages.sury.org/php/apt.gpg
+          echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/sury-php.list >/dev/null
+          # Fails the step when all three attempts fail (a loop's own exit status would hide that).
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y apache2 php8.2-cgi php8.2-cli php8.2-mysql php8.2-mbstring mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 10
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
+          sudo update-alternatives --set php /usr/bin/php8.2
+          sudo a2enmod rewrite headers expires env cgi actions alias
+          ls -l /usr/lib/cgi-bin/
+          php -v
+
+      - name: Build the release folders and the cPanel-style host (private app beside public_html)
+        run: |
+          bash php/tools/build-release.sh HEAD
+          sudo bash php/tests/layout/make-host.sh /var/www/fmb-host dist/fmb-app dist/fmb.com
+          sudo chown -R "$USER" /var/www/fmb-host/fmb-app/storage
+          sudo mkdir -p /var/www/fmb-env /var/www/fmb-logs-sub
+          sudo chmod 777 /var/www/fmb-logs-sub
+
+      - name: Create the CI database and configuration with the release's own commands
+        run: |
+          bash php/tests/layout/ci-setup.sh fmb_sub_ci /var/www/fmb-host/fmb-app "$RUNNER_TEMP/fmb-sub.env" /var/www/fmb-logs-sub http://127.0.0.1:8081 /fmb.com
+          sudo install -m 644 "$RUNNER_TEMP/fmb-sub.env" /var/www/fmb-env/fmb-sub.env
+
+      - name: Apache serves public_html on port 8081 with AllowOverride All (the folder's own .htaccess applies)
+        run: |
+          sudo tee /etc/apache2/sites-available/fmb-sub.conf >/dev/null <<'CONF'
+          Listen 8081
+          <VirtualHost *:8081>
+            DocumentRoot /var/www/fmb-host/public_html
+            SetEnv FMB_ENV_FILE /var/www/fmb-env/fmb-sub.env
+            # The handler named in the owner's root .htaccess, as the cPanel server provides it: PHP 8.2 CGI.
+            ScriptAlias /cgi-bin/ /usr/lib/cgi-bin/
+            Action application/x-httpd-ea-php82 /cgi-bin/php8.2
+            <Directory /usr/lib/cgi-bin>
+              Require all granted
+            </Directory>
+            <Directory /var/www/fmb-host/public_html>
+              AllowOverride All
+              Require all granted
+            </Directory>
+            ErrorLog ${APACHE_LOG_DIR}/fmb-sub-error.log
+          </VirtualHost>
+          CONF
+          sudo a2ensite fmb-sub
+          sudo systemctl restart apache2
+          sleep 2
+          curl -sS -o /dev/null -w 'folder login %{http_code}\n' http://127.0.0.1:8081/fmb.com/login
+
+      - name: Subfolder HTTP checks under Apache (direct visits, refresh, login, cookies, private files, siblings)
+        run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8081 apache
+
+      - name: "Maintenance gate (on, 503 for FMB only, root and sibling untouched, off again)"
+        run: |
+          # make-host.sh ran under sudo, so the copied .htaccess is root-owned. The check replaces that one file (and restores it).
+          sudo chown "$USER" /var/www/fmb-host/public_html/fmb.com/.htaccess
+          bash php/tests/layout/maintenance-gate-check.sh http://127.0.0.1:8081 /var/www/fmb-host
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows on the subfolder layout (headless Chrome against Apache)
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8081/fmb.com
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-sub.env
+        run: node flows.mjs
+
+      - name: Upload browser screenshots and results (subfolder)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output-subfolder
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Apache error log (subfolder, for diagnosis)
+        if: always()
+        run: sudo tail -n 50 /var/log/apache2/fmb-sub-error.log | sed 's/^/::warning title=apache-error-log::/' || true
+
+      - name: Apache subfolder application log (for diagnosis)
+        if: failure()
+        run: |
+          for f in /var/www/fmb-logs-sub/*; do [ -f "$f" ] && sudo tail -n 30 "$f"; done | sed 's/^/::warning title=sub-app-log::/' || true
+
+  php82:
+    name: Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4)
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      MYSQL_ROOT_PASSWORD: ci-root-password
+      FMB_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=fmb_test_ci;charset=utf8mb4"
+      FMB_TEST_USER: root
+      FMB_TEST_PASSWORD: ci-root-password
+      FMB_TEST_CONCURRENCY: "1"
+      REHEARSAL_ROOT_PASSWORD: ci-root-password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.2 (the domain's current version)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, mbstring, openssl, ctype, json, iconv
+          coverage: none
+
+      - name: Install the MariaDB client, then confirm PHP 8.2 and its extensions
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y mariadb-client; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
+          php -v
+          php -m | grep -E '^(PDO|pdo_mysql|mbstring|openssl|ctype|json|iconv)$'
+          php -r 'exit(version_compare(PHP_VERSION, "8.2.0", ">=") && version_compare(PHP_VERSION, "8.3.0", "<") ? 0 : 1);'
+
+      - name: Lint every PHP file under 8.2
+        run: find php -name '*.php' -print0 | xargs -0 -n1 php -l | grep -v 'No syntax errors' && exit 1 || true
+
+      - name: Unit tests under 8.2 (golden parity tests must run and pass)
+        run: bash php/tests/require-tests.sh
+
+      - name: Create the CI test databases
+        run: mysql -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE IF NOT EXISTS fmb_test_ci CHARACTER SET utf8mb4"
+
+      - name: Integration tests under 8.2 (real MariaDB)
+        run: bash php/tests/require-tests.sh --integration
+
+      - name: Clean-install rehearsal under 8.2
+        run: bash php/tests/rehearsal/clean-install.sh
+
+      - name: Migration 0005 rehearsal on a disposable four-migration copy
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0005.sh
+
+      - name: Build the release folders and the subfolder host
+        run: |
+          bash php/tools/build-release.sh HEAD
+          bash php/tests/layout/make-host.sh "$RUNNER_TEMP/fmb-host" dist/fmb-app dist/fmb.com
+          mkdir -p "$RUNNER_TEMP/fmb-logs"
+
+      - name: Create the CI database and configuration (PHP 8.2 CLI)
+        run: bash php/tests/layout/ci-setup.sh fmb_r82_ci "$RUNNER_TEMP/fmb-host/fmb-app" "$RUNNER_TEMP/fmb-82.env" "$RUNNER_TEMP/fmb-logs" http://127.0.0.1:8082 /fmb.com
+
+      - name: Start the subfolder server under PHP 8.2 (built-in server with the layout router)
+        run: |
+          FMB_ENV_FILE="$RUNNER_TEMP/fmb-82.env" FMB_HOST_DIR="$RUNNER_TEMP/fmb-host" \
+            setsid nohup php -S 127.0.0.1:8082 -t "$RUNNER_TEMP/fmb-host/public_html" php/tests/layout/router.php > "$RUNNER_TEMP/server82.log" 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8082/fmb.com/login && break; sleep 1; done
+          curl -sS -o /dev/null -w 'folder login %{http_code}\n' http://127.0.0.1:8082/fmb.com/login
+
+      - name: Subfolder HTTP checks under PHP 8.2
+        run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8082 router
+
+      - name: Install browser-flow dependencies (locked)
+        working-directory: php/tests/browser
+        run: npm ci --no-audit --no-fund
+
+      - name: Browser flows on the subfolder layout under PHP 8.2
+        working-directory: php/tests/browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FMB_BASE_URL: http://127.0.0.1:8082/fmb.com
+          FMB_E2E_ADMIN_PASSWORD: Long-enough-password-1
+          FMB_ENV_FILE: ${{ runner.temp }}/fmb-82.env
+        run: node flows.mjs
+
+      - name: PHP 8.2 server log (for diagnosis)
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP/server82.log" | sed 's/^/::warning title=php82-server-log::/' || true
+
+      - name: PHP 8.2 application log (for diagnosis)
+        if: failure()
+        run: |
+          for f in "$RUNNER_TEMP/fmb-logs"/*; do [ -f "$f" ] && tail -n 30 "$f"; done | sed 's/^/::warning title=php82-app-log::/' || true
+
+      - name: Upload browser screenshots and results (PHP 8.2)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-flow-output-php82
+          path: |
+            php/tests/browser/out/*.png
+            php/tests/browser/out/results.json
+          if-no-files-found: warn
+          retention-days: 7
