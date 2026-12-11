@@ -119,7 +119,7 @@ The browser smoke test is restricted to the isolated local-preview database, use
 
 - Turning MFA off needs the current password and a fresh, unused code. It ends all sessions and open sign-in challenges, so the administrator must sign in again. It is audited as `admin.mfa_disable`.
 - While opted out, sign-in is password only, and only for that administrator. Other accounts and other administrators still need MFA.
-- Starting or abandoning re-enablement does not change the preference. Re-enabling requires a verified code for the new enrollment; only then does MFA become required again (`admin.mfa_enable`).
+- Starting or abandoning re-enablement does not change the preference. Re-enabling requires a verified code for the new enrollment; only then does MFA become required again (`admin.mfa_enable`). The verified enrollment is activated in one locked transaction. Re-enabling ends every session and sign-in challenge of the account, clears the browser session, and the administrator signs in again with a password and a code.
 - Making someone an administrator does not grant the opt-out. Removing administrator access clears it and returns the account to normal customer MFA.
 - Sensitive administrator actions need the password alone while opted out, and the password plus a fresh code otherwise.
 - Lost-authenticator recovery is separate and is not a bypass of this opt-out.
