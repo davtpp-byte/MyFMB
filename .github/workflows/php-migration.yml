@@ -21,8 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Set up PHP
         run: |
-          sudo apt-get update
-          sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring
+          # Retried for transient Ubuntu archive failures (apt exit 100). The step still fails after the last attempt.
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y php8.3-cli php8.3-mysql php8.3-mbstring; then break; fi
+            echo "apt attempt $attempt failed; retrying"; sleep 15
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
           php -v
       - name: Lint every PHP file
         run: |
