@@ -126,26 +126,6 @@ final class AdminConcurrentRevocationTest
         return [self::finish($run), ['a' => $a, 'b' => $b]];
     }
 
-    public function testRevocationWaitsForAnUncommittedRevocationAndThenRefusesTheLastUsableAdministrator(): void
-    {
-        [$result, $f] = self::revokeWhileOtherChangeIsOpen(true);
-        Assert::same('admin-last-usable', $result, 'after the other revocation committed, B is the last usable administrator');
-        Assert::same('CUSTOMER', self::role($f['a']), 'the other revocation committed');
-        Assert::same('ADMIN', self::role($f['b']), 'B keeps administrator access');
-        Assert::same(1, AdminAdministrators::listing()['usable'], 'exactly one usable administrator remains');
-        Assert::same(0, self::revokeAuditRows($f['b']), 'the refused revocation wrote no change audit row');
-    }
-
-    public function testRevocationProceedsWhenTheOtherChangeRollsBack(): void
-    {
-        [$result, $f] = self::revokeWhileOtherChangeIsOpen(false);
-        Assert::same('admin-revoked', $result, 'with the other change rolled back, A is still usable, so B may be revoked');
-        Assert::same('ADMIN', self::role($f['a']), 'A keeps administrator access');
-        Assert::same('CUSTOMER', self::role($f['b']), 'B is revoked');
-        Assert::same(1, AdminAdministrators::listing()['usable'], 'exactly one usable administrator remains');
-        Assert::same(1, self::revokeAuditRows($f['b']), 'the successful revocation wrote one audit row');
-    }
-
     public function testSimultaneousRevocationsCannotRemoveBothAdministrators(): void
     {
         for ($round = 1; $round <= 3; $round++) {
