@@ -4,6 +4,7 @@
 # <host-dir> is the host copy built by make-host.sh (it contains public_html/fmb.com and public_html/sibling).
 # Order: normal FMB -> gate ON -> FMB 503 on every path -> domain root and sibling unchanged -> gate OFF -> FMB normal.
 # The normal .htaccess is saved and restored byte-for-byte. Any failure exits non-zero and the trap restores the file.
+# Failures are written as ::error annotations (readable in the check run), with the status line and headers of the request.
 set -euo pipefail
 BASE="${1:?base url}"; HOST="${2:?host dir}"
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -17,10 +18,21 @@ cp "$FOLDER/.htaccess" "$SAVED"
 restore() { cp "$SAVED" "$FOLDER/.htaccess"; cmp -s "$SAVED" "$FOLDER/.htaccess" || { echo "RESTORE FAILED" >&2; exit 1; }; }
 trap restore EXIT
 
+fail() {
+  echo "FAIL $1" >&2
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=maintenance-gate::$1"; fi
+  exit 1
+}
+
 status() { curl -sS -o /dev/null -w '%{http_code}' "$1"; }
 expect() {
-  local got; got="$(status "$1")"
-  if [ "$got" != "$2" ]; then echo "FAIL $1 expected $2 got $got" >&2; exit 1; fi
+  local got
+  got="$(status "$1")"
+  if [ "$got" != "$2" ]; then
+    echo "--- response headers for $1 (got $got):"
+    curl -sS -o /dev/null -D - "$1" | tr -d '\r' | head -20
+    fail "$1 expected $2 got $got"
+  fi
   echo "ok $2 $1"
 }
 
@@ -32,7 +44,8 @@ expect "$BASE/fmb.com/" 503
 expect "$BASE/fmb.com/login" 503
 expect "$BASE/fmb.com/accounts/1" 503
 expect "$BASE/fmb.com/assets/app.css" 503
-curl -sS -D - -o /dev/null "$BASE/fmb.com/login" | grep -qi '^Retry-After: 3600' && echo "ok Retry-After present" || { echo "FAIL Retry-After missing" >&2; exit 1; }
+curl -sS -D - -o /dev/null "$BASE/fmb.com/login" | tr -d '\r' > "$SAVED.hdr"
+if grep -qi '^Retry-After: 3600' "$SAVED.hdr"; then echo "ok Retry-After present"; else cat "$SAVED.hdr"; fail "Retry-After missing on the 503 response"; fi
 expect "$BASE/" 200
 expect "$BASE/sibling/" 200
 expect "$BASE/sibling/deep/route/" 200
