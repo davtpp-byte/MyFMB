@@ -251,6 +251,15 @@ These are the administrators who have turned their authenticator protection off.
 
 **Code tests and checks.** The new tests are `AdminMfaLockoutTest` (4 integration tests: a future lockout refuses turning MFA off and re-enabling, with the session, lockout, counters and secrets left unchanged; an expired lockout no longer blocks and counters are still not cleared; a future lockout wins over a wrong password). They are listed in `php/tests/require-tests.sh`. The maintenance gate is checked under Apache by `php/tests/layout/maintenance-gate-check.sh` in the subfolder job, which also confirms the root and sibling folder are unaffected.
 
-**CI results for the final code commit:** see the subsection below, which is filled in only from the check runs of that commit.
+**CI results for the final code commit `aacca87b2cb773d7489f27420f7b36fce7e927e4`** (GitHub Actions, check runs read through the API). Each job name is reported by two workflows (PHP migration checks, and visual parity), so there are 12 check runs. All 12 succeeded:
+
+- Unit tests and lint (PHP 8.3), including `php -l` on every PHP file and `require-tests.sh`: success.
+- Integration, Apache and CLI (MariaDB 11.4), including the four `AdminMfaLockoutTest` tests, the browser flows and the migration rehearsals: success.
+- Integration on MySQL 8.0.46 (PHP 8.2 CLI, the host's versions): success.
+- Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4), including the maintenance gate check (gate on: 503 for FMB, root and sibling 200; gate off: FMB 200 again) and the subfolder browser flows: success.
+- Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4): success.
+- Original vs PHP screenshots (desktop 1440x900, mobile 390x844): success.
+
+Earlier runs on `29b0eb8` and `43e79ce` failed in the maintenance gate step. The cause was the CI host's root-owned copy of `.htaccess` (the host was built under sudo), which the check could not overwrite. `aacca87` takes ownership of that one file in CI. No deployable file changed between `407b24f` and `aacca87`, so the ZIP built from `407b24f` is the package for `aacca87`.
 
 Migration 0005 rehearsal (`tests/rehearsal/migration-0005.sh`) runs in CI against a disposable database only, through the migrator. The phpMyAdmin procedure in section 7 applies the same statement and the same tracking row by hand, and no CI job runs that manual path. Nothing was run on the host.
