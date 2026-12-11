@@ -15,7 +15,9 @@ use Throwable;
  * - Turning MFA back on is a verified enrollment. Starting it (password) changes nothing about the preference. Only a
  *   verified code sets mfa_enabled = 1 and clears the opt-out. An abandoned enrollment leaves the opt-out in place.
  * - Lost-authenticator recovery is separate and is not provided here.
- * - Temporary MFA lockouts (mfa_locked_until) are not changed by this class.
+ * - Temporary MFA lockouts are enforced, not changed. While mfa_locked_until is in the future, turning MFA off and
+ *   starting or completing a re-enable are refused ('mfa-locked') before any password or code is checked. Failed
+ *   attempts and the lockout time are never cleared by these actions. Lockouts end only when their time passes.
  */
 final class AdminAccountMfa
 {
@@ -38,10 +40,17 @@ final class AdminAccountMfa
     {
         return Db::one(
             'SELECT id, role, enrollment_status, access_locked, mfa_enabled, admin_mfa_optout, password_hash,
-                    totp_secret_encrypted, totp_last_used_step, mfa_pending_secret_encrypted, mfa_pending_expires_at
+                    totp_secret_encrypted, totp_last_used_step, mfa_pending_secret_encrypted, mfa_pending_expires_at,
+                    mfa_locked_until
              FROM users WHERE id = ? FOR UPDATE',
             [$adminId]
         );
+    }
+
+    /** True while a temporary MFA lockout is in force. Read from the locked row, so it cannot change mid-action. */
+    private static function lockedOut(array $row): bool
+    {
+        return $row['mfa_locked_until'] !== null && Db::ts((string) $row['mfa_locked_until']) > time();
     }
 
     /** An approved, unlocked administrator. */
@@ -84,23 +93,27 @@ final class AdminAccountMfa
     /** Turns MFA off for the administrator's own account. */
     public static function disable(int $adminId, string $password, string $code): string
     {
-        $row = self::row($adminId);
-        if (!self::eligible($row)) {
-            return 'mfa-account-unavailable';
-        }
-        if ((int) $row['mfa_enabled'] !== 1) {
-            return 'mfa-not-enabled';
-        }
-        $refused = self::confirm($adminId, $row, $password, $code, true);
-        if ($refused !== null) {
-            return $refused;
-        }
         try {
-            return Db::transaction(function () use ($adminId): string {
+            return Db::transaction(function () use ($adminId, $password, $code): string {
+                // The account row is locked for the whole change: a lockout, a secret and a counter are all read consistently.
+                $row = self::lockedRow($adminId);
+                if (!self::eligible($row)) {
+                    return 'mfa-account-unavailable';
+                }
+                if ((int) $row['mfa_enabled'] !== 1) {
+                    return 'mfa-not-enabled';
+                }
+                if (self::lockedOut($row)) {
+                    return 'mfa-locked';
+                }
+                $refused = self::confirm($adminId, $row, $password, $code, true);
+                if ($refused !== null) {
+                    return $refused;
+                }
+                // Lockout fields (mfa_failed_attempts, mfa_locked_until) are deliberately left as they are.
                 $updated = Db::run(
                     "UPDATE users SET mfa_enabled = 0, admin_mfa_optout = 1, totp_secret_encrypted = NULL,
-                            totp_last_used_step = NULL, mfa_pending_secret_encrypted = NULL, mfa_pending_expires_at = NULL,
-                            mfa_failed_attempts = 0, mfa_locked_until = NULL
+                            totp_last_used_step = NULL, mfa_pending_secret_encrypted = NULL, mfa_pending_expires_at = NULL
                      WHERE id = ? AND role = 'ADMIN' AND enrollment_status = 'APPROVED' AND access_locked = 0 AND mfa_enabled = 1",
                     [$adminId]
                 )->rowCount();
@@ -128,6 +141,9 @@ final class AdminAccountMfa
                 $row = self::lockedRow($adminId);
                 if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
                     return 'mfa-account-unavailable';
+                }
+                if (self::lockedOut($row)) {
+                    return 'mfa-locked';
                 }
                 $refused = self::confirm($adminId, $row, $password, '', false);
                 if ($refused !== null) {
@@ -163,6 +179,9 @@ final class AdminAccountMfa
                 if (!self::eligible($row) || (int) $row['admin_mfa_optout'] !== 1 || (int) $row['mfa_enabled'] !== 0) {
                     return 'mfa-account-unavailable';
                 }
+                if (self::lockedOut($row)) {
+                    return 'mfa-locked';
+                }
                 $pendingCipher = $row['mfa_pending_secret_encrypted'];
                 if ($pendingCipher === null || Db::ts((string) $row['mfa_pending_expires_at']) <= time()) {
                     return 'mfa-enrollment-expired';
@@ -175,8 +194,7 @@ final class AdminAccountMfa
                 // Activate only the enrollment that was verified above: the stored ciphertext must still be that value.
                 $updated = Db::run(
                     "UPDATE users SET totp_secret_encrypted = mfa_pending_secret_encrypted, mfa_pending_secret_encrypted = NULL,
-                            mfa_pending_expires_at = NULL, mfa_enabled = 1, admin_mfa_optout = 0, totp_last_used_step = ?,
-                            mfa_failed_attempts = 0, mfa_locked_until = NULL
+                            mfa_pending_expires_at = NULL, mfa_enabled = 1, admin_mfa_optout = 0, totp_last_used_step = ?
                      WHERE id = ? AND role = 'ADMIN' AND enrollment_status = 'APPROVED' AND access_locked = 0
                        AND mfa_enabled = 0 AND admin_mfa_optout = 1 AND mfa_pending_secret_encrypted = ?",
                     [$step, $adminId, $pendingCipher]

@@ -615,6 +615,7 @@ final class AdminController
                 'stepup-password' => ['text' => 'Your password was not accepted. Nothing was changed.', 'error' => true],
                 'stepup-code' => ['text' => 'The authenticator code was not accepted, or it was already used. Wait for the next code. Nothing was changed.', 'error' => true],
                 'mfa-disabled' => ['text' => 'Authenticator protection is now off for your account. Your sessions were ended. You will sign in with your password only.', 'error' => false],
+                'mfa-locked' => ['text' => 'Too many incorrect codes. Try again in a few minutes. Nothing was changed.', 'error' => true],
                 'mfa-not-enabled' => ['text' => 'Authenticator protection is already off for your account. Nothing was changed.', 'error' => true],
                 'mfa-account-unavailable' => ['text' => 'This change is not available for your account. Nothing was changed.', 'error' => true],
                 'mfa-enrollment-started' => ['text' => 'Scan the code below with your authenticator app, then enter a current code. MFA is required again only after that.', 'error' => false],

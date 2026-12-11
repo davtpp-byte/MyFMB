@@ -444,6 +444,9 @@ jobs:
       - name: Subfolder HTTP checks under Apache (direct visits, refresh, login, cookies, private files, siblings)
         run: bash php/tests/layout/subpath-check.sh http://127.0.0.1:8081 apache
 
+      - name: "Maintenance gate (on, 503 for FMB only, root and sibling untouched, off again)"
+        run: bash php/tests/layout/maintenance-gate-check.sh http://127.0.0.1:8081 /var/www/fmb-host
+
       - name: Install browser-flow dependencies (locked)
         working-directory: php/tests/browser
         run: npm ci --no-audit --no-fund

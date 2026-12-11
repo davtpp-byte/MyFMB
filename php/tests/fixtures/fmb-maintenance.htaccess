@@ -1,0 +1,9 @@
+# FMB MAINTENANCE GATE (copy into ~/public_html/fmb.com/ as the file named .htaccess ONLY during the window).
+# It answers every request in the FMB folder with 503 and touches nothing else.
+# It does not apply to the domain root, the root .htaccess, or any sibling folder: they have their own files.
+Header always set Retry-After "3600"
+ErrorDocument 503 "<!doctype html><meta charset=utf-8><title>Maintenance</title><p>FMB is briefly unavailable for maintenance. Please try again later.</p>"
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^ - [R=503,L]
+</IfModule>
