@@ -86,7 +86,7 @@ Set these securely in the runtime environment when live integration is authorize
 - `APP_BASE_URL` — trusted HTTPS app origin, not a request-derived host
 - `WORKFLOW_WORKER_SECRET` — separate random value, at least 32 characters
 
-The admin first starts the private bot chat. Register a Telegram webhook through the official Bot API `setWebhook` method with URL `<APP_BASE_URL>/api/telegram/webhook`, `secret_token` matching the webhook secret and `allowed_updates=["callback_query"]`. Do not put credentials in URLs, logs or source files. The bot API itself necessarily uses its private token in its server-to-server endpoint path; application errors never log that URL.
+The admin first starts the private bot chat. Register a Telegram webhook through the official Bot API `setWebhook` method with URL `<APP_BASE_URL><FMB_BASE_PATH>/telegram/webhook (the route is POST /telegram/webhook; see docs/telegram-commissioning.md)`, `secret_token` matching the webhook secret and `allowed_updates=["callback_query"]`. Do not put credentials in URLs, logs or source files. The bot API itself necessarily uses its private token in its server-to-server endpoint path; application errors never log that URL.
 
 Only the configured private sender/chat can invoke actions. Buttons use random opaque database IDs, expire after 24 hours and are single-use. Final operations recheck request state and app permissions. Telegram never receives full account numbers, TOTP codes, microdeposit amounts or passwords. Enrollment/product approval offers an explicit history choice. Authenticator resets and external-account verification stay dashboard-only.
 
