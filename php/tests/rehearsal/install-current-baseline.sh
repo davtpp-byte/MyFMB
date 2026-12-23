@@ -145,9 +145,11 @@ while IFS= read -r f; do
 done < <(find "$S/fmb-app" "$S/public_html" -name '*.php' | sort)
 [ "$LINT_FAIL" = "0" ] || fail "an installed PHP file does not lint"
 echo "  every installed PHP file lints"
+# The migrator lists pending files only: "No pending migrations" means the hand-written tracking row for 0006 is right.
 $PHP_BIN "$S/fmb-app/bin/migrate.php" --status > "$S/status.txt"; cat "$S/status.txt"
-grep -q "0006_account_outgoing_holds.sql" "$S/status.txt" || fail "status does not list 0006"
+grep -q "^No pending migrations\.$" "$S/status.txt" || fail "the migrator still lists pending migrations after 0006"
 $PHP_BIN "$S/fmb-app/bin/migrate.php" > "$S/migrate-again.txt"; cat "$S/migrate-again.txt"
+grep -q "^Database is up to date\.$" "$S/migrate-again.txt" || fail "a second migrator run changed the database"
 [ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations")" = "6" ] || fail "expected 6 recorded migrations"
 [ "$(mysql_q "SELECT COUNT(*) FROM account_outgoing_holds")" = "0" ] || fail "no hold may exist after install"
 [ "$(mysql_q "SELECT COUNT(*) FROM users WHERE admin_mfa_optout <> 0")" = "0" ] || fail "no opt-out may appear"

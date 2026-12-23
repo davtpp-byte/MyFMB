@@ -17,7 +17,6 @@ SHA="$(sha256sum "$TMP/$BASENAME" | cut -d' ' -f1)"
 COMMIT_FULL="$(git rev-parse --verify "${COMMIT}^{commit}")"
 cat > "$TMP/README.txt" <<TXT
 Migration package: $BASENAME
-Commit: $COMMIT_FULL
 Destination: ~/fmb-app/app/migrations/$BASENAME
 SHA-256 of the file: $SHA
 Dependency: the migrations before it must already be recorded on the host (see INSTALL-INCREMENT.md).
@@ -36,5 +35,5 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         z.write(n, n)
 PY
 )
-echo "build-migration-zip: $OUTDIR/$NAME.zip ok (sha256 of the file $SHA, commit $COMMIT_FULL)"
+echo "build-migration-zip: $OUTDIR/$NAME.zip ok (sha256 of the file $SHA)"
 sha256sum "$OUTDIR/$NAME.zip"

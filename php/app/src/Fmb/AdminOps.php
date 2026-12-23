@@ -164,7 +164,7 @@ final class AdminOps
             return 'activity-unavailable';
         }
         try {
-            Db::transaction(function () use ($actorId, $accountId, $ids): void {
+            Db::transaction(function () use ($actorId, $customerId, $accountId, $ids): void {
                 $marks = implode(',', array_fill(0, count($ids), '?'));
                 $probe = Db::all("SELECT id, account_id, reference FROM transactions WHERE id IN ({$marks})", $ids);
                 if (count($probe) !== count($ids)) {
