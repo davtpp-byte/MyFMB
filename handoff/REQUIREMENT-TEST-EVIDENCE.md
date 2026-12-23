@@ -1,6 +1,6 @@
 # Requirement-to-test evidence: hold review findings and the Task C packages
 
-Code tip for the packages: `c5166568306e5467d25bfadb5807dce3cbeb6105`. Code package `fmb-increment-code.zip` SHA-256 `999e7acaa310ba9df5e29e695a45aeb94d988ed7f5ab1225e9fc2c499b35374c`. Migration package `fmb-migration-0006.zip` SHA-256 `8151687a714e6a6d4a8c8f6e763fb834097bbace255e99cf6cc5ac576e8c6b7e`.
+Code tip for the packages: `390d9126f2d996b934bc7e5162e625a50bc4b89e`. Code package `fmb-increment-code.zip` SHA-256 `c4bca768f8b0fe4ef77fe8b0f83c341c462451ee94cbfc51638881a6a3ae4cef`. Migration package `fmb-migration-0006.zip` SHA-256 `b4ca8be53b45e18afcd82ed6210aa1f11546bdaaf5b69b568267514386bed80d`.
 
 Test names below are the exact method names. Each one is listed in `php/tests/require-tests.sh`, which fails CI if a listed test is missing or does not report `ok`. The CI result column is filled from the workflow run for the code tip.
 
@@ -28,15 +28,27 @@ Existing concurrency and ordering coverage from earlier work (still registered):
 
 ## C. Browser coverage
 
-The browser flows (`php/tests/browser/flows.mjs`) run on the subfolder layout under Apache and PHP 8.2 in CI. They cover the administrator and customer paths registered before this change, and the Telegram simulator steps (approval in the queue, no Approve or Reject buttons in notifications). **This change does not add browser steps for the new hold screens** (the overdue acknowledgment, the multi-reason banner and the account-set refusal). Those are covered by the integration tests above, not by a browser step. This is an open gap, not a passing check.
+The browser flows (`php/tests/browser/flows.mjs`) run in CI on the subfolder layout under Apache (PHP 8.2 CGI and CLI servers). The hold and bulk-delete steps added in this change are:
+
+- administrator places a single-account hold (desktop); the held state and reason show;
+- the customer sees the hold, its reason, and that credits are still accepted (desktop);
+- phone width: the customer banner and the administrator hold section fit without sideways scrolling;
+- phone width: the administrator releases the hold with a remark; the banner clears for the customer;
+- bulk delete (desktop): submit disabled with nothing selected, the count follows the boxes, the two chosen entries are removed (checked by their transaction IDs);
+- bulk delete (desktop): a selection with an entry no longer on the account is refused as a whole;
+- bulk delete (phone): the list fits, two entries are selected and removed (checked by ID);
+- customer refusal of the administrators section; the administrators list; promotion with a wrong password is refused.
+
+The browser steps do **not** cover the overdue-acknowledgment refusal, the all-accounts set-change refusal, or the lockout refusal of holds. Those are covered only by the integration tests in section A (and the concurrency tests in section B). They are not browser-tested.
 
 ## D. Packages, install simulation, and CI
 
-- Code package: 39 files, built from `f4e0384` to `c5166568306e5467d25bfadb5807dce3cbeb6105`. The build refuses deletions and migrations (`EXCLUDE_MIGRATIONS=1`).
+- Code package: 19 deployable files, built from `407b24f` (the installed increment) to `390d9126f2d996b934bc7e5162e625a50bc4b89e`, with `EXCLUDE_MIGRATIONS=1`. The build refuses deletions and migrations. The four live Telegram files are in it; `HttpTransport.php` changes one comment line only.
 - Migration package: `0006_account_outgoing_holds.sql`, additive, empty table, unchanged in this round.
-- Install simulation (CI): CI run 51430717857 on c5166568306e5467d25bfadb5807dce3cbeb6105: all five PHP jobs success (Unit tests and lint, Full suite PHP 8.2, Integration Apache and CLI, Subfolder layout under Apache, Integration MySQL 8.0); visual parity run 51430717914 success.
+- Install simulation (CI): PHP migration checks run 51442389433 at 390d912: unit and lint (8.3) success; full suite 8.2 success (incl. browser flows); integration Apache/CLI success (incl. install simulation and browser flows); integration MySQL 8.0 success; subfolder Apache failed at the maintenance-gate step only (install document; fixed in the document commit). Visual parity runs 51442382300 and 51442389425 success..
 - Maintenance gate, subfolder layout, browser flows, unit and integration suites: the workflow jobs listed in the CI run.
+- Visual parity (original vs PHP, desktop 1440x900 and mobile 390x844) is a separate workflow; see the CI run text.
 
 ## E. Tests registered in this round
 
-`AccountHoldsTest`: seven new tests (of its 17), `AccountHoldsConcurrencyTest`: two (new file), `AdminOperationsTest`: one new (of its 13). Each is registered in `php/tests/require-tests.sh`; the registered names were checked against the methods in the files.
+`AccountHoldsTest`: seven new tests (of its 17), `AccountHoldsConcurrencyTest`: two (new file), `AdminOperationsTest`: one new (of its 13). `HoldNoticesTest` (unit, new file): three tests; every hold code returned by `AccountHolds.php` and the admin controller has notice text. Each is registered in `php/tests/require-tests.sh` (unit list for `HoldNoticesTest`, integration list for the others); the registered names were checked against the methods in the files.
