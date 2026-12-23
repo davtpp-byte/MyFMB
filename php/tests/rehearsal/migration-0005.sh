@@ -27,7 +27,7 @@ ENVF="$(mktemp)"
 chmod 600 "$ENVF"
 trap 'rm -rf "$T"; rm -f "$ENVF"' EXIT
 cp -r "$APP/app" "$T/app"; cp -r "$APP/bin" "$T/bin"
-rm -f "$T/app/migrations/0005_admin_mfa_optout.sql"
+rm -f "$T/app/migrations/0005_admin_mfa_optout.sql" "$T/app/migrations/0006_account_outgoing_holds.sql"
 cat > "$ENVF" <<ENV
 DB_HOST=$DB_HOST
 DB_PORT=3306
