@@ -102,7 +102,7 @@ final class AccountHoldsTest
         Assert::same('PROCESSING', Support::status('pay_held_sched'));
         Assert::same('hold-placed', self::hold($this->admin, $user, 'single', $account));
 
-        Payments::postDue(new DateTimeImmutable('2026-12-08 21:00:00', new DateTimeZone('UTC')));
+        Payments::postDue(new DateTimeImmutable('2026-12-08 22:00:00', new DateTimeZone('UTC')));
         Assert::same('PROCESSING', Support::status('pay_held_sched'), 'the scheduled debit is not paid while held');
         Assert::same(100_000, Support::balance($account), 'balance unchanged');
         $row = Db::one('SELECT posting_error, scheduled_for FROM transactions WHERE id = ?', [$id]);

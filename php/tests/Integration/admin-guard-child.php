@@ -28,8 +28,12 @@ if (($spec['session'] ?? true) === true) {
     Session::start((int) $spec['actorId']);
 }
 $session = Session::current();
-// A real request carries strings only: Http::post() returns null for anything else, so the values are cast here.
-$post = array_map(static fn ($v): string => (string) $v, (array) ($spec['post'] ?? []));
+// A real request carries strings (and arrays of strings for checkbox lists): the values are cast here to match.
+$post = [];
+foreach ((array) ($spec['post'] ?? []) as $key => $value) {
+    // A checkbox list arrives as name[] => array of strings, exactly as PHP builds it from a real form.
+    $post[$key] = is_array($value) ? array_map(static fn ($item): string => (string) $item, $value) : (string) $value;
+}
 $get = array_map(static fn ($v): string => (string) $v, (array) ($spec['get'] ?? []));
 $post['_csrf'] = $spec['csrf'] === 'bogus' || $session === null ? 'not-the-token' : $session['csrf_token'];
 $isQueue = $spec['action'] === 'queue';
