@@ -84,6 +84,8 @@ echo "  usable administrators still $before_rule; the incomplete administrator i
 step "6. the migrator is idempotent"
 out="$($PHP_BIN "$T/bin/migrate.php")"; echo "$out"
 echo "$out" | grep -q "up to date" || fail "second migrate should change nothing"
-[ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations")" = "5" ] || fail "expected 5 recorded migrations"
+EXPECTED_MIGRATIONS="$(ls "$APP/app/migrations"/*.sql | wc -l | tr -d ' ')"
+[ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations")" = "$EXPECTED_MIGRATIONS" ] || fail "expected $EXPECTED_MIGRATIONS recorded migrations (one per file in app/migrations)"
+[ "$(mysql_q "SELECT COUNT(*) FROM schema_migrations WHERE version = '0006_account_outgoing_holds.sql'")" = "1" ] || fail "0006 must be recorded exactly once"
 echo
 echo "MIGRATION 0005 REHEARSAL: all checks passed"
