@@ -938,53 +938,66 @@ try {
     }
   });
 
-  await step('simulator: Normal mode, confirmed, posts the deposit and the balance rises by exactly that amount', async () => {
+  // Notifications-only Telegram: the notification carries no approval buttons. Approval happens in the administrator
+  // queue, so the three deposits are approved and declined there, and the ledger is checked after each action.
+  const noApprovalButtons = async (d) => {
+    await go(`/dev/telegram?item=${d.notificationId}`);
+    const labels = await page.$$eval('[data-sim-message] button', (els) => els.map((el) => el.textContent.trim()));
+    expect(!labels.some((t) => /Approve|Reject/.test(t)), `notification must carry no approval buttons (notifications-only), got ${JSON.stringify(labels)}`);
+  };
+
+  await step('notifications-only: the Telegram notification for a pending deposit carries no Approve or Reject buttons', async () => {
+    page = adminPage;
+    await noApprovalButtons(deposits.normal);
+  });
+
+  await step('approval queue: Normal mode, approve posts the deposit and the balance rises by exactly that amount', async () => {
     const d = deposits.normal;
     const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
     expect(before.legs.length === 0 || before.legs.every((l) => l.status === 'PENDING_APPROVAL'), 'deposit is still pending before approval');
     page = adminPage;
-    await go(`/dev/telegram?item=${d.notificationId}`);
-    await simButton('Approve', '[data-sim-message]');
-    await simButton('Normal mode', '[data-sim-reply]');
-    await simButton('Confirm: approve and post now', '[data-sim-reply]');
-    expect((await replyText()).includes('approved and posted'), `reply was "${await replyText()}"`);
+    await go('/admin?view=approvals');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-group="ref:${d.reference}"] button[value=approve]`)]);
+    expect((await notice()).includes('Approved and posted. Balances updated.'), `notice was "${await notice()}"`);
     const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
     expect(after.total - before.total === d.cents, `balance must rise by ${d.cents}, rose by ${after.total - before.total}`);
     expect(after.legs.length === 1 && after.legs[0].amount === d.cents && after.legs[0].status === 'COMPLETED' && after.legs[0].posted === 1, `posted leg expected, got ${JSON.stringify(after.legs)}`);
 
-    // A repeated press of the same approval does nothing a second time.
-    await go(`/dev/telegram?item=${d.notificationId}`);
-    await simButton('Approve', '[data-sim-message]');
-    expect((await replyText()).includes('already been reviewed'), `repeat press reply was "${await replyText()}"`);
+    // The approved group has left the queue, so it cannot be approved a second time.
+    await go('/admin?view=approvals');
+    expect(!(await page.$(`article[data-group="ref:${d.reference}"]`)), 'approved group leaves the queue');
     const again = ledger(['state', EMAIL_INCLUDE, d.reference]);
-    expect(again.total === after.total && again.legs.length === 1, 'a repeated approval must change nothing');
+    expect(again.total === after.total && again.legs.length === 1, 'nothing changes on a repeated visit');
   });
 
-  await step('simulator: Real-life mode, a chosen date and confirmation schedule the deposit; the balance waits for posting', async () => {
+  await step('approval queue: Real-life mode, a chosen date schedules the deposit; the balance waits for posting', async () => {
     const d = deposits.realLife;
     const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
     page = adminPage;
-    await go(`/dev/telegram?item=${d.notificationId}`);
-    await simButton('Approve', '[data-sim-message]');
-    await simButton('Real-life mode', '[data-sim-reply]');
-    await simButton(/^\d{4}-\d{2}-\d{2} \(simulated\)$/, '[data-sim-reply]');
-    await simButton('Confirm scheduled approval', '[data-sim-reply]');
-    expect((await replyText()).includes('Processing; expected to post'), `reply was "${await replyText()}"`);
+    await go('/admin?view=approvals');
+    // Session-only mode switch (its own form), then the group's date and approval.
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=mode][value=REAL_LIFE]')]);
+    await go('/admin?view=approvals');
+    const article = `article[data-group="ref:${d.reference}"]`;
+    const minDate = await page.$eval(`${article} input[name=posting_date]`, (el) => el.min);
+    await page.$eval(`${article} input[name=posting_date]`, (el, v) => { el.value = v; }, minDate);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`${article} button[value=approve]`)]);
+    expect((await notice()).includes('Scheduled. Balances change only when the posting time arrives.'), `reply was "${await notice()}"`);
     const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
     expect(after.total === before.total, `balance must not move before posting, moved by ${after.total - before.total}`);
     expect(after.legs.length === 1 && after.legs[0].status === 'PROCESSING' && after.legs[0].scheduled === 1 && after.legs[0].posted === 0, `scheduled leg expected, got ${JSON.stringify(after.legs)}`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[name=mode][value=NORMAL]')]);
   });
 
-  await step('simulator: rejecting, confirmed, declines the deposit and nothing moves', async () => {
+  await step('approval queue: declining, confirmed by the queue, leaves the deposit declined and nothing moves', async () => {
     const d = deposits.reject;
     const before = ledger(['state', EMAIL_INCLUDE, d.reference]);
     page = adminPage;
-    await go(`/dev/telegram?item=${d.notificationId}`);
-    await simButton('Reject', '[data-sim-message]');
-    await simButton('Confirm rejection', '[data-sim-reply]');
-    expect((await replyText()).includes('Payment rejected. No balance change was made.'), `reply was "${await replyText()}"`);
+    await go('/admin?view=approvals');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`article[data-group="ref:${d.reference}"] button[value=reject]`)]);
+    expect((await notice()).includes('Payment declined.'), `notice was "${await notice()}"`);
     const after = ledger(['state', EMAIL_INCLUDE, d.reference]);
-    expect(after.total === before.total, 'a rejected deposit must not move any balance');
+    expect(after.total === before.total, 'a declined deposit must not move any balance');
     expect(after.legs.length === 1 && after.legs[0].status === 'REJECTED', `rejected leg expected, got ${JSON.stringify(after.legs)}`);
   });
 
