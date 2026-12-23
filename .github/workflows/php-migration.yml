@@ -143,6 +143,11 @@ jobs:
           REHEARSAL_ROOT_PASSWORD: ci-root-password
         run: bash php/tests/rehearsal/migration-0005.sh
 
+      - name: Migration 0006 rehearsal on a disposable five-migration copy (outgoing-funds holds)
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0006.sh
+
       - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
         run: |
           # Serve a copy of the release tree from a path Apache can traverse (the runner's home
@@ -356,6 +361,11 @@ jobs:
           REHEARSAL_ROOT_PASSWORD: ci-root-password
         run: bash php/tests/rehearsal/migration-0005.sh
 
+      - name: Migration 0006 rehearsal on a disposable five-migration copy (outgoing-funds holds)
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0006.sh
+
       - name: Temporary preflight page refuses without the token and reports no secrets
         run: |
           bash php/tools/build-release.sh HEAD
@@ -542,6 +552,11 @@ jobs:
         env:
           REHEARSAL_ROOT_PASSWORD: ci-root-password
         run: bash php/tests/rehearsal/migration-0005.sh
+
+      - name: Migration 0006 rehearsal on a disposable five-migration copy (outgoing-funds holds)
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/migration-0006.sh
 
       - name: Build the release folders and the subfolder host
         run: |
