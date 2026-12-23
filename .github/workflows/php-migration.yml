@@ -155,6 +155,15 @@ jobs:
           REHEARSAL_ROOT_PASSWORD: ci-root-password
         run: bash php/tests/rehearsal/install-current-baseline.sh
 
+      - name: Upload the install simulation reports (sanitised, no environment file)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-simulation-reports
+          path: /tmp/fmb-install-sim-out
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
         run: |
           # Serve a copy of the release tree from a path Apache can traverse (the runner's home

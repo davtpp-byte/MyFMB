@@ -24,15 +24,22 @@ MAINT_PORT=8099
 
 case "$HOST_DB$TEST_DB" in *_ci*_ci) ;; *) echo "refusing: database names must end in _ci" >&2; exit 2;; esac
 S="$(mktemp -d)"
+OUT="${SIM_OUT:-/tmp/fmb-install-sim-out}"
 SERVER_PID=""
 cleanup() {
+  # Only the reports leave the scratch folder: never the environment file (it holds the database password and the key).
+  mkdir -p "$OUT"
+  for f in migrate-baseline.txt status.txt migrate-again.txt unit.txt integration.txt server.log changed.txt; do
+    [ -f "$S/$f" ] && cp "$S/$f" "$OUT/$f"
+  done
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   mysql -h "$DB_HOST" -uroot -p"$ROOT_PW" -e "DROP DATABASE IF EXISTS \`$HOST_DB\`; DROP DATABASE IF EXISTS \`$TEST_DB\`;" 2>/dev/null || true
   rm -rf "$S"
 }
 trap cleanup EXIT
+trap 'echo "::error title=Install simulation::stopped at line $LINENO (see the reports in the artifact)"' ERR
 step() { echo; echo "== $*"; }
-fail() { echo "INSTALL SIMULATION FAILED: $*" >&2; exit 1; }
+fail() { echo "::error title=Install simulation::$*"; echo "INSTALL SIMULATION FAILED: $*" >&2; exit 1; }
 mysql_q() { mysql -N -h "$DB_HOST" -uroot -p"$ROOT_PW" "$HOST_DB" -e "$1"; }
 hash_of() { sha256sum "$1" | cut -d' ' -f1; }
 
