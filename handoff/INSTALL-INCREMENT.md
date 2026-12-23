@@ -3,10 +3,11 @@
 This is the ONLY installation document for the update from the release commit `f4e0384`. Read all of it before changing the host.
 
 - Base (what the host runs now): `f4e0384e5149174cbb3e99f467cb2ce3a914b1e1`
-- Code tip these packages are built from: `407b24f4c21f7677c930290c818bbc9e383f2a2c`
+- Code tip these packages are built from: `bd4a04e2ce0047b70ac96bb8d3b22345e7234ca5`
 - Access needed: cPanel **File Manager**, **phpMyAdmin**, and **Cron Jobs**. Nothing else. No Terminal, no SSH, no `git apply`.
 - Packages are ZIPs of replacement files, on branch `arena/097dfb49-myfmb` of `davtpp-byte/MyFMB`, in the `handoff/` folder:
-  `fmb-migration-0005.zip`, `fmb-increment-code.zip`, and this document (`INSTALL-INCREMENT.md`).
+  `fmb-migration-0005.zip`, `fmb-migration-0006.zip`, `fmb-increment-code.zip`, and this document (`INSTALL-INCREMENT.md`).
+- Task C in this update: bulk delete of selected account activity (administrator queue), outgoing-funds holds on a single account or on all of a customer's existing accounts (with a customer-visible reason and a release remark), enforced on every debit path, and the additive migration `0006` for the holds table.
 
 Scope of this update, in one line: the presentation and homepage changes, administrator management, the administrator's own MFA opt-out and its re-enable (which now ends every session and refuses while a temporary lockout is active), the Telegram registration helper (not run by this install), and one additive database column. Also in this document: the FMB-only maintenance gate (section 4) and private archive destinations (section 5).
 
@@ -14,15 +15,17 @@ Scope of this update, in one line: the presentation and homepage changes, admini
 
 | Order | Package | Contents | SHA-256 of the ZIP |
 |---|---|---|---|
-| 1 | `fmb-migration-0005.zip` | One additive schema file, `0005_admin_mfa_optout.sql`: adds `users.admin_mfa_optout` (`TINYINT(1) NOT NULL DEFAULT 0`). | `89ffb9d555b9f86b1e2fda928741b06219a6f473df8772fc2342e6aa55978148` |
-| 2 | `fmb-increment-code.zip` | 26 deployable files at their cPanel destinations (section 9). Plus a README, a SHA256SUMS list and a package.patch, which are reference files and are not copied to the host. | `54fc95d4300d544c1e47d2aab0d21a8985d6aee95bc84c36f04d6ca5c49c894a` |
+| 1 | `fmb-migration-0005.zip` | One additive schema file, `0005_admin_mfa_optout.sql`: adds `users.admin_mfa_optout`. Unchanged from the earlier package. | `89ffb9d555b9f86b1e2fda928741b06219a6f473df8772fc2342e6aa55978148` |
+| 2 | `fmb-migration-0006.zip` | One additive schema file, `0006_account_outgoing_holds.sql`: creates the empty table `account_outgoing_holds`. No existing row is changed. | `5d93fe5cc48721d44699cad99d220614e509e44dfb10640bbc5397d40903f43a` |
+| 3 | `fmb-increment-code.zip` | 39 deployable files at their cPanel destinations (section 9). The ZIP contains a README, a SHA256SUMS list and a package.patch, which are reference files and are not copied to the host. It does not contain PACKAGE-ORDER.md; use this document for the order. | `a3f250267a3c099fd8372ec9e2348aed19649f17cdac88711308b7b6b240df7d` |
 
-Step 1 must complete before step 2. The new code reads `users.admin_mfa_optout`. Neither package runs a migration, a setup script, a worker, or a webhook. Neither package deletes a file.
+Steps 1 and 2 must complete before step 3. The new code reads `users.admin_mfa_optout` and the table `account_outgoing_holds`. Neither package runs a migration, a setup script, a worker, or a webhook. Neither package deletes a file.
 
 ## 2. Superseded and withdrawn packages (do not use)
 
 | Package | Status | Why |
 |---|---|---|
+| `fmb-increment-code.zip` with SHA-256 `54fc95d4300d544c1e47d2aab0d21a8985d6aee95bc84c36f04d6ca5c49c894a` (tip `407b24f`) | **Superseded. Do not install.** | Replaced by the Task C increment. It lacks the Task C changes (holds, bulk delete). |
 | `fmb-increment-code.zip` with SHA-256 `97277682303d4d297885454b238428dd2091445ed81c3072371dd6ee47d29b48` | **Superseded. Do not install.** | Built before the re-enable hardening. Its `AdminAccountMfa.php`, `AdminController.php`, `AuthController.php` and `login.php` are older than the current files. If you downloaded it, delete it from your computer. |
 | `fmb-increment-code.zip` with SHA-256 `33114e8de1119ba081c862a4e546392b6b6d98e86e66bb31e579f88d3663b0c0` (tip `50066fe`) | **Superseded. Do not install.** | The earlier build of this same file name. It lacks the lockout enforcement on MFA changes (`AdminAccountMfa.php`, `AdminController.php`). Replaced by the package in section 1. Delete the old download from your computer. |
 | `fmb-acctfolder-release.zip` (`f4e0384`) | Baseline only | The release the host already runs. Not an update package. Do not install it over the host for this update. |
@@ -155,10 +158,22 @@ The migrator that ships with the app runs from a command line. This host procedu
    - `SELECT version FROM schema_migrations WHERE version LIKE '0005%';` returns exactly one row.
    - `SELECT COUNT(*) FROM users WHERE admin_mfa_optout <> 0;` returns `0`. Existing accounts keep their behaviour. No account gains the opt-out by this step.
 
+## 7b. Migration 0006 (phpMyAdmin only)
+
+Same method as section 7. Do this only after section 7 is complete.
+
+1. **File Manager:** extract `fmb-migration-0006.zip`. Copy `fmb-app/app/migrations/0006_account_outgoing_holds.sql` to `~/fmb-app/app/migrations/`. Nothing executes this file automatically.
+2. **phpMyAdmin:** select the FMB database, open the **SQL** tab, and run the `CREATE TABLE` statement from that file (the text from `CREATE TABLE account_outgoing_holds` to `COLLATE=utf8mb4_unicode_ci;`, inclusive). Do not include the comment lines.
+3. **Check after step 2** (read only): `SHOW TABLES LIKE 'account_outgoing_holds';` returns one row. If it is present, run once, in the same tab: `INSERT INTO schema_migrations (version) VALUES ('0006_account_outgoing_holds.sql');`
+4. **If something fails:** a "Table already exists" error means the table is there; do not run the `CREATE` again. Check whether the tracking row exists (`SELECT version FROM schema_migrations WHERE version LIKE '0006%';`) and run only the `INSERT` if it does not. Any other error: nothing changed; record the message and stop.
+5. **Final checks** (read only): `SELECT COUNT(*) FROM account_outgoing_holds;` returns `0`. `SELECT version FROM schema_migrations WHERE version LIKE '0006%';` returns exactly one row.
+
+**Rollback of 0006:** `DROP TABLE account_outgoing_holds;` in phpMyAdmin, only while the table is empty, plus removing the tracking row. The code package must be rolled back first (section 10), because the code reads this table.
+
 ## 8. Code package
 
 1. **File Manager:** extract `fmb-increment-code.zip` into a staging folder in your home directory, for example `~/fmb-increment-staging`. Do not extract it into `~/fmb-app` or `public_html`.
-2. Copy each of the 26 files from the staging folder to its destination in section 9 (the path after the two spaces). Replace the existing files and add the new ones. Do not copy the README, SHA256SUMS or package.patch files. Do not delete any file. Do not touch `.env`, `storage/`, or `storage/setup/DONE`.
+2. Copy each of the 39 files from the staging folder to its destination in section 9 (the path after the two spaces). Replace the existing files and add the new ones. Do not copy the README, SHA256SUMS or package.patch files. Do not delete any file. Do not touch `.env`, `storage/`, or `storage/setup/DONE`.
    - cPanel File Manager has no standard SHA-256 tool. The hashes in section 9 are for your records and for any checksum tool you have. If you compare any file and it differs, stop and use the backup.
 3. Hard-refresh the browser (Ctrl+F5) so `app.css` and `shell.js` are fetched again.
 4. **Worker:** only if section 4, step 2 recorded a worker line, remove the `#` from that line in Cron Jobs. If none was recorded, do nothing.
@@ -183,34 +198,52 @@ Each line is a SHA-256 hash followed by the destination. The `~/fmb-app/` and `~
 bf7a08ff2fc754d380e2ea4f8bf1f5c117432a949bdca564be4e85e999d0fabd  ~/fmb-app/app/migrations/0005_admin_mfa_optout.sql
 ```
 
+### fmb-migration-0006.zip
+```
+071122e6f26c02099e96cf183481e2757a022e480958eb90a75683960efda6b4  ~/fmb-app/app/migrations/0006_account_outgoing_holds.sql
+```
+
 ### fmb-increment-code.zip
 ```
-c155d8da31dda64c2b96a2e9b3a7c0ff1b45dc6995b342bf607e4202f15a69b8  ~/fmb-app/app/routes.php
+02beb306be97c341e351d53bef74c7f335461cb2c5c443f729877ff22fcd8bb4  ~/fmb-app/app/routes.php
+392b2075f815a8f33248baeecd598d32ba52419e3c3d8b819b5d4dbe85921888  ~/fmb-app/app/src/Fmb/AccountHolds.php
 79f44cbbf0fcf69202c5616f3ebdd1eda7ec54bef6b41da1131fc6b82a9b0e3d  ~/fmb-app/app/src/Fmb/AdminAccountMfa.php
 95df1bb51be972d73e86dd9e10f943b2bfe030c13e73321cbbabcc7022a02d2d  ~/fmb-app/app/src/Fmb/AdminAdministrators.php
-dfa0d98291cbd641f798267b7049c1069fb0313db632742bf9a8470ab2b2f135  ~/fmb-app/app/src/Fmb/AdminOps.php
+bac9704d174d1dffcba9b5e7c209f19f59d02cbf310f1255bccc1b791d6ca9c4  ~/fmb-app/app/src/Fmb/AdminOps.php
 54065f0f3570ac9602355b583a85e63d74f2e929869043a4cbbf0b32567c8577  ~/fmb-app/app/src/Fmb/Auth.php
-92eeb4c565872deb3bce055337cbf24ff8adb5d4313d3751a1f97a8e25a9ff18  ~/fmb-app/app/src/Fmb/Controllers/AdminController.php
+9d064cc343608a0ac6fd1b208edd3b82e8f3c3d702e21aecd1eb3fd3c7b0e9b2  ~/fmb-app/app/src/Fmb/BillPay.php
+1e8f9c824aea1138bbfff4cfd4c931b387d989c71d1863019fa87cd6459f4b53  ~/fmb-app/app/src/Fmb/Controllers/AdminController.php
 edf69b97aa31c15621657ab8ce301dacebb296483613a40942a7eef92361e5bf  ~/fmb-app/app/src/Fmb/Controllers/AuthController.php
 bb6741996c336f500edaf383fbda389f22eb778b089bee2d9f5262231f643589  ~/fmb-app/app/src/Fmb/Controllers/DashboardController.php
 2b24a0393db5c8f16e41f02cd887ecaf5fd5071495bfbc3a04b9f5768950d0ed  ~/fmb-app/app/src/Fmb/Controllers/HomeController.php
+5f23e23ba785c9ac6593e713588beab6db36dd07a109121e057c7df4193f8abe  ~/fmb-app/app/src/Fmb/Controllers/TelegramController.php
 55b6a053f0c5f20261ed19f68bf7ea43f170bae4fb3c685b0f4d9300e709abd6  ~/fmb-app/app/src/Fmb/Guard.php
 785fcb9770b8436a46bd8c603f05eabc67f4140b2fdd942792890930cd458284  ~/fmb-app/app/src/Fmb/Icons.php
 d9e2140b6d26e1c3296c84730a8d714fa46c81c4f80e8d499d19ea955faccc16  ~/fmb-app/app/src/Fmb/Ledger.php
+f4e4ce2ee8243db08660752b6fcc657bb107c0d4ca4c37b32fde543587be5d0c  ~/fmb-app/app/src/Fmb/LinkedAccounts.php
+be61729a52dedb27daba06fe0e0cbc4a2d3dd80da95dc7bf55e82354f1d27926  ~/fmb-app/app/src/Fmb/MoneyRequests.php
+289ce2c7d332f6b94eb3f4245708ec4499b8bc0a13bb80d22d889e4e871ff503  ~/fmb-app/app/src/Fmb/Notices.php
+143679a5a18e366ca786500dd0ad04bfa17a4e61d3d22be0c5b4fb5160e3c01f  ~/fmb-app/app/src/Fmb/PaymentException.php
+989818a84fca339f34433680a3f0aa466387a988334cad50731259812f816f8c  ~/fmb-app/app/src/Fmb/Payments.php
 5eb4d51f034eff20c71dcbfb4561d0e81bba94346ba4025f994233060c0c2909  ~/fmb-app/app/src/Fmb/Telegram/BotApi.php
 b70c2f198cb363225e6162dff42280060a5caeca30dd388b48be17c8182db364  ~/fmb-app/app/src/Fmb/Telegram/CurlBotApi.php
+e453910608d2bc7404fa690617f96fadcf69ce0b26adb1efe1a3276d8aca415e  ~/fmb-app/app/src/Fmb/Telegram/HttpTransport.php
+00050ed2f8afb0110eb0387dd02a9dd1da1487d6d7ad3a50327e8d6754b2b968  ~/fmb-app/app/src/Fmb/Telegram/Outbox.php
+072678f34ceddbf1dc7941dd27a2f896bb313a0838c544c43206192eecdd7643  ~/fmb-app/app/src/Fmb/Telegram/Transport.php
 ef601fd0f82475bcffbb5e0cc791de803d9b4ce9d0a4e11cd9dc7c4c342464ef  ~/fmb-app/app/src/Fmb/Telegram/WebhookRegistration.php
-8f5d2fcc30580280e08adedb6422f810bbd3abc5ddeed05c4dcc08fbcdda8cce  ~/fmb-app/app/views/admin/queue.php
+53edf091463bcfb6579cb188116b2ed918a80dcc21d9e672e3ef19bf3c73a96d  ~/fmb-app/app/src/Fmb/Transfers.php
+bb6c935677702f0674b544562372fbd87a0fd7c64e16dc8a4487cbbd38567667  ~/fmb-app/app/views/admin/queue.php
 4c172462064178b60d293e86f6f7152fcad450c91f469d868040aaf23795f854  ~/fmb-app/app/views/auth/login.php
 204631a1c2df4e4b3c00de051d7da9dbcd43dba588b572ae678f0cc24af082f2  ~/fmb-app/app/views/dashboard/index.php
 6277c2eb546cae158131d58171018302202637a059d2e88bebbde9492b26ff6f  ~/fmb-app/app/views/home/landing.php
+e4839695ce0f212b0baa3759f23f6728f8b3b22e6e6ea3cac13a27039269f278  ~/fmb-app/app/views/layout.php
 30c9bbff0f1f27316287b8a8bf9c3e1d9cc7cb4b382b89837df6049d188b88f4  ~/fmb-app/app/views/transactions/receipt.php
 eab310bcabedcb176baa9315d5d586de51c75dd3905da8fc97c53d066d9fdd90  ~/fmb-app/app/views/transfers/index.php
 eb8b641eeeb09ffcf1f9ca15264bd43897d4d904dc8eedca7058d7d733b4ca7c  ~/fmb-app/bin/telegram-register-webhook.php
-4249f74ad14b1c54b370e72a474fbf2d7023b583910db92e55d0e317ad1ddeb4  ~/public_html/fmb.com/assets/app.css
+65a107a438f2b8aa330ace9bebd4011c1a4d814fbbb1822d46b06959b1850537  ~/public_html/fmb.com/assets/app.css
 a34392ea525135469a27dac8fd11e1001e1ef4b9011ed1cbf57fa3f12e829b18  ~/public_html/fmb.com/assets/hero-couple.jpg
 b0cde967b3e415cfe14cf840b870f4c81e44d8f1b0ffe6171da4616f279a02dc  ~/public_html/fmb.com/assets/promo-advisor.jpg
-8b3da3467f143d9450f7b6b024f692f1598ff12826496faf45337e6c5301c968  ~/public_html/fmb.com/assets/shell.js
+29d051541c0bf73eb805777919b08e7230604dd8d3a95765588ba1c6f6b05569  ~/public_html/fmb.com/assets/shell.js
 ```
 
 ## 10. Rollback handling
@@ -242,7 +275,7 @@ These are the administrators who have turned their authenticator protection off.
 
 ## 11. Verification evidence
 
-**Install simulation** (scratch folder built from `f4e0384`, never the host), run on the code tip `407b24f4c21f7677c930290c818bbc9e383f2a2c` with `handoff/fmb-increment-code.zip` (SHA-256 `54fc95d4300d544c1e47d2aab0d21a8985d6aee95bc84c36f04d6ca5c49c894a`):
+**Manifest check** (code tip `bd4a04e2ce0047b70ac96bb8d3b22345e7234ca5`, increment ZIP SHA-256 `a3f250267a3c099fd8372ec9e2348aed19649f17cdac88711308b7b6b240df7d`): every line of the code manifest was compared with the file inside the ZIP; 39 entries, 0 failures. The earlier install simulation (over `407b24f`, ZIP `54fc95d4…`) is superseded and not repeated here.
 
 - Manifest entries checked: 27 (26 code files and `0005_admin_mfa_optout.sql`), failures 0.
 - Existing files replaced: 16. New files added: 11.
@@ -251,7 +284,16 @@ These are the administrators who have turned their authenticator protection off.
 
 **Code tests and checks.** The new tests are `AdminMfaLockoutTest` (4 integration tests: a future lockout refuses turning MFA off and re-enabling, with the session, lockout, counters and secrets left unchanged; an expired lockout no longer blocks and counters are still not cleared; a future lockout wins over a wrong password). They are listed in `php/tests/require-tests.sh`. The maintenance gate is checked under Apache by `php/tests/layout/maintenance-gate-check.sh` in the subfolder job, which also confirms the root and sibling folder are unaffected.
 
-**CI results for the final code commit `aacca87b2cb773d7489f27420f7b36fce7e927e4`** (GitHub Actions, check runs read through the API). Each job name is reported by two workflows (PHP migration checks, and visual parity), so there are 12 check runs. All 12 succeeded:
+**CI results for the final code commit `bd4a04e2ce0047b70ac96bb8d3b22345e7234ca5`** (GitHub Actions, run `51400139809`, read through the API):
+
+- Unit tests and lint (PHP 8.3): success.
+- Integration on MySQL 8.0.46 (PHP 8.2 CLI): success.
+- Integration, Apache and CLI (MariaDB 11.4), including the browser flows and the migration rehearsals for 0005 and 0006: success.
+- Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4): success.
+- Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4): success.
+- Visual parity (`visual-parity.yml`, run `51400128356`): Original vs PHP screenshots (desktop 1440x900, mobile 390x844): success.
+
+A duplicate run for the same commit (`51400127107`) failed once in the Full suite job at "Initialize containers" (`Failed to initialize container mariadb:11.4`), a runner-side start-up error before any test ran. It is not a test failure, and the same commit passed the Full suite in run `51400139809`.
 
 - Unit tests and lint (PHP 8.3), including `php -l` on every PHP file and `require-tests.sh`: success.
 - Integration, Apache and CLI (MariaDB 11.4), including the four `AdminMfaLockoutTest` tests, the browser flows and the migration rehearsals: success.

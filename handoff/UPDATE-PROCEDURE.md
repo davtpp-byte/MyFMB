@@ -1,5 +1,5 @@
 > **SUPERSEDED FOR UPDATES.** Do not use this procedure or any ZIP named in it to update the host.
-> Use `handoff/INSTALL-INCREMENT.md`, which lists the two packages to install (`fmb-migration-0005.zip`, then `fmb-increment-code.zip`), their SHA-256 values and the install order.
+> Use `handoff/INSTALL-INCREMENT.md`, which lists the three packages to install (`fmb-migration-0005.zip`, then `fmb-migration-0006.zip`, then `fmb-increment-code.zip`), their SHA-256 values and the install order.
 > `fmb-acctfolder-release.zip` (f4e0384) is the baseline the host already runs. It is kept for reference and for a fresh install only; it is not an update package.
 > The earlier single-purpose packages (`fmb-admin-management.zip`, `fmb-homepage-package.zip`, `fmb-presentation-patch.zip`) are withdrawn: their files are contained in the increment.
 
