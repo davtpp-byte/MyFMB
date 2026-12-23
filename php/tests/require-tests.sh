@@ -60,6 +60,9 @@ if [ -z "$mode" ]; then
     'FmbTest\ReceiptReferenceTest::testTheRecordIdIsAlwaysAString'
     'FmbTest\StatementOrderTest::testOlderRowsComeFirst'
     'FmbTest\StatementOrderTest::testTransferLegsWithOneTimestampKeepTheOriginalOrder'
+    'FmbTest\HoldNoticesTest::testEveryHoldCodeHasANoticeText'
+    'FmbTest\HoldNoticesTest::testSuccessAndErrorNoticesAreMarkedCorrectly'
+    'FmbTest\HoldNoticesTest::testQueryIsRestoredAfterLookup'
   )
 else
   required=(
@@ -153,9 +156,6 @@ else
     'FmbTest\AdminOperationsTest::testOnlyLegitimateReferencesLinkCounterparts'
     'FmbTest\AdminOperationsTest::testSelectionValidationRejectsEmptyDuplicateAndOversizedLists'
     'FmbTest\AccountHoldsTest::testSingleAccountHoldRefusesInternalTransfersOutOfThatAccountOnly'
-    'FmbTest\HoldNoticesTest::testEveryHoldCodeHasANoticeText'
-    'FmbTest\HoldNoticesTest::testSuccessAndErrorNoticesAreMarkedCorrectly'
-    'FmbTest\HoldNoticesTest::testQueryIsRestoredAfterLookup'
     'FmbTest\AccountHoldsTest::testHeldAccountCanStillReceiveCredits'
     'FmbTest\AccountHoldsTest::testBillPayIsRefusedWhileHeld'
     'FmbTest\AccountHoldsTest::testApprovalOfAnAlreadySubmittedDebitIsRefusedAtFinalApproval'

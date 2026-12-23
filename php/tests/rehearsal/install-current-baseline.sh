@@ -6,7 +6,7 @@
 #               (notifications-only controller and outbox, cURL transport, HttpTransport autoload fix) and migration 0005
 #   preflight = migrations 0001-0005 recorded, the holds table absent, the two Telegram files as expected, no secrets printed
 #   step 7b   = migration 0006: the file copied, its CREATE TABLE run, the tracking row inserted, the table verified
-#   step 8    = the code package (built from f4e0384 to HEAD) copied file by file, each file's SHA-256 verified
+#   step 8    = the code package (built from 407b24f to HEAD) copied file by file, each file's SHA-256 verified
 #   checks    = every installed PHP file lints, the migrator reports nothing to do, the changed files equal the manifest,
 #               the site answers over HTTP, and the installed copy passes the unit and integration suites
 # Usage: REHEARSAL_ROOT_PASSWORD=... bash php/tests/rehearsal/install-current-baseline.sh
