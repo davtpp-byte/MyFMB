@@ -279,7 +279,7 @@ final class AdminController
         if ((string) Http::post('confirm') !== 'yes') {
             Http::redirect($back . '&notice=activity-confirm');
         }
-        $code = AdminOps::deleteActivities((int) $admin['id'], $accountId, $ids);
+        $code = AdminOps::deleteActivities((int) $admin['id'], $customerId, $accountId, $ids);
         if ($code !== 'activity-deleted') {
             self::audit((int) $admin['id'], 'activity.refused', 'account:' . $accountId, $code . ' count=' . count($ids));
         }
@@ -313,7 +313,8 @@ final class AdminController
             $accountId,
             (string) Http::post('holdReason'),
             (string) Http::post('password'),
-            trim((string) Http::post('totpCode'))
+            trim((string) Http::post('totpCode')),
+            (string) Http::post('accountSet')
         );
         Http::redirect($back . '&notice=' . $code);
     }
@@ -341,7 +342,9 @@ final class AdminController
             $accountId,
             (string) Http::post('holdRemark'),
             (string) Http::post('password'),
-            trim((string) Http::post('totpCode'))
+            trim((string) Http::post('totpCode')),
+            (string) Http::post('overdueSet'),
+            (string) Http::post('overdueAck') === 'yes'
         );
         Http::redirect($back . '&notice=' . $code);
     }
@@ -706,6 +709,10 @@ final class AdminController
                 'authenticator-unavailable' => ['text' => 'That user may already have an active reset or no authenticator to reset.', 'error' => false],
                 'activity-deleted' => ['text' => 'The selected entries were removed and the account balance was rebuilt from remaining posted activity.', 'error' => false],
                 'activity-confirm' => ['text' => 'Confirm deletion before removing activity. This cannot be undone.', 'error' => true],
+                'hold-overdue-ack' => ['text' => 'This account has scheduled payments that are already overdue. They will post after the hold is released. Review the list, tick the acknowledgment and release again. Nothing was released.', 'error' => true],
+                'hold-accounts-changed' => ['text' => "The customer's accounts changed since the preview. Nothing was placed. Review the list and confirm again.", 'error' => true],
+                'hold-admin-locked' => ['text' => 'Your administrator sign-in is under a temporary MFA lockout. Holds cannot be placed or released until it ends. Nothing changed.', 'error' => true],
+                'hold-admin-ineligible' => ['text' => 'Your administrator access no longer allows this change. Nothing changed.', 'error' => true],
                 'activity-unavailable' => ['text' => 'Some selected entries are no longer on this account. Nothing was deleted. Refresh the list and try again.', 'error' => true],
                 'activity-selection' => ['text' => 'Select between 1 and 100 entries from the list. Nothing was deleted.', 'error' => true],
                 'error' => ['text' => 'No balance change was made. Please review the item and try again.', 'error' => true],

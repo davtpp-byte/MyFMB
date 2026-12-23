@@ -231,6 +231,9 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
             <li class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 py-1.5">
               <span><?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?></span>
               <span class="font-semibold <?= $ha['held'] ? 'text-bank-red' : 'text-gray-600' ?>"><?= $ha['held'] ? 'Outgoing payments on hold' : 'Active' ?></span>
+              <?php if ($ha['held']): $shown = \Fmb\AccountHolds::activeHold($ha['id']); ?>
+                <span class="w-full text-[11px] text-gray-600">Customer-visible reason: <?= e($shown['reason'] ?? '') ?></span>
+              <?php endif; ?>
             </li>
           <?php endforeach; ?>
         </ul>
@@ -238,6 +241,7 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
         <form method="post" action="<?= e(url('/admin/holds/place')) ?>" class="space-y-3" data-hold-form>
           <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
           <input type="hidden" name="customerId" value="<?= (int) $customerId ?>">
+          <input type="hidden" name="accountSet" value="<?= e(\Fmb\AccountHolds::fingerprint(array_column($holdAccounts, 'id'))) ?>">
           <fieldset class="space-y-2 text-[12px]">
             <legend class="mb-1 text-xs font-bold text-bank-navy">Apply to</legend>
             <label class="flex items-center gap-2"><input type="radio" name="scope" value="single" checked class="accent-[#b3202e]">
@@ -281,6 +285,19 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
             <input type="hidden" name="accountId" value="<?= (int) $ha['id'] ?>">
             <p class="text-[12px] font-semibold text-gray-800">Release hold on <?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?></p>
             <p class="text-[11px] text-gray-500">Customer-visible reason: <?= e($activeHold['reason'] ?? '') ?></p>
+            <?php $overdue = \Fmb\AccountHolds::overdueDebits((int) $ha['id']); ?>
+            <?php if ($overdue !== []): ?>
+              <div class="rounded border border-amber-400 bg-amber-50 p-2 text-[11px] text-amber-900">
+                <p class="font-semibold">Warning: <?= count($overdue) ?> scheduled debit(s) on this account are already overdue. They will post at the next posting run after this hold is released.</p>
+                <ul class="mt-1 list-inside list-disc">
+                  <?php foreach ($overdue as $od): ?>
+                    <li>Entry #<?= (int) $od['id'] ?>: <?= e(number_format(abs($od['amount']) / 100, 2)) ?> due <?= e(substr($od['scheduled_for'], 0, 10)) ?></li>
+                  <?php endforeach; ?>
+                </ul>
+                <input type="hidden" name="overdueSet" value="<?= e(\Fmb\AccountHolds::fingerprint(array_column($overdue, 'id'))) ?>">
+                <label class="mt-2 flex items-center gap-1.5"><input type="checkbox" name="overdueAck" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> I acknowledge these overdue debits and that they will post after release.</label>
+              </div>
+            <?php endif; ?>
             <label class="block text-xs font-bold text-bank-navy">Release remark (required, 1–1000 characters)
               <textarea name="holdRemark" required maxlength="1000" rows="2" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal"></textarea>
             </label>

@@ -159,7 +159,7 @@ final class AdminWriteRefusalTest
     public function testLedgerStaysConsistentAfterDeletingAnEntry(): void
     {
         $f = self::fixture();
-        Assert::same('activity-deleted', AdminOps::deleteActivities($f['admin'], $f['account'], [$f['txn']]));
+        Assert::same('activity-deleted', AdminOps::deleteActivities($f['admin'], Support::ownerOf($f['account']), $f['account'], [$f['txn']]));
         self::assertLedgerConsistent('after deleting a completed entry');
         Assert::same(0, Support::balance($f['account']), 'the target balance is rebuilt from the remaining completed entries (none remain)');
     }

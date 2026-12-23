@@ -70,6 +70,8 @@ jobs:
       FMB_TEST_CONCURRENCY: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the install simulation builds the live baseline from earlier commits
 
       - name: Install PHP and Apache (mod_php, rewrite, headers, expires, env)
         run: |
@@ -147,6 +149,11 @@ jobs:
         env:
           REHEARSAL_ROOT_PASSWORD: ci-root-password
         run: bash php/tests/rehearsal/migration-0006.sh
+
+      - name: Install simulation of the current live baseline (scratch folder, disposable databases, installed copy tested)
+        env:
+          REHEARSAL_ROOT_PASSWORD: ci-root-password
+        run: bash php/tests/rehearsal/install-current-baseline.sh
 
       - name: Configure Apache to serve php/public (AllowOverride All, production .htaccess)
         run: |

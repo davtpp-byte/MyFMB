@@ -118,7 +118,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = 75000 WHERE id = ?', [$account]);
 
         // Deletes the first deposit (100000). The remaining entries are -30000 and +5000, so the rebuilt balance is -25000.
-        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$middle]));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($account), $account, [$middle]));
         Assert::same(-25000, Support::balance($account), 'account balance is the sum of the remaining entries');
         $after = array_map(static fn (array $r): int => (int) $r['balance_after'], Db::all('SELECT balance_after FROM transactions WHERE account_id = ? ORDER BY created_at, id', [$account]));
         Assert::same([-30000, -25000], $after, 'running balances rebuilt in date order');
@@ -139,7 +139,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = -20000 WHERE id = ?', [$from]);
         Db::run('UPDATE accounts SET balance = 20000 WHERE id = ?', [$to]);
 
-        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $from, [$leg]));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($from), $from, [$leg]));
         Assert::same(0, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE reference = ?', [$ref])['n'], 'both legs removed');
         Assert::same(0, Support::balance($from), 'source balance restored');
         Assert::same(0, Support::balance($to), 'destination balance restored');
@@ -150,7 +150,7 @@ final class AdminOperationsTest
         Support::reset();
         $user = Support::user();
         $account = Support::account($user, 12345);
-        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $account, [987_654_321]));
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($account), $account, [987_654_321]));
         Assert::same(12345, Support::balance($account), 'balance untouched');
     }
 
@@ -173,7 +173,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = 42000 WHERE id = ?', [$account]);
         $before = (int) Db::one('SELECT COUNT(*) AS n FROM admin_audit_events WHERE action = ?', ['activity.delete'])['n'];
 
-        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$a, $b]));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($account), $account, [$a, $b]));
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$c])['n'], 'unselected entry kept');
         Assert::same(2000, Support::balance($account), 'balance rebuilt once from the remaining entry');
         $after = (int) Db::one('SELECT COUNT(*) AS n FROM admin_audit_events WHERE action = ?', ['activity.delete'])['n'];
@@ -190,7 +190,7 @@ final class AdminOperationsTest
         $foreign = self::insertEntry($theirs, 1000, null, '2026-11-01 10:00:00');
         Db::run('UPDATE accounts SET balance = 1000 WHERE id IN (?, ?)', [$mine, $theirs]);
 
-        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $mine, [$ownA, $foreign]));
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($mine), $mine, [$ownA, $foreign]));
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$ownA])['n'], 'owned entry kept');
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$foreign])['n'], 'foreign entry kept');
         Assert::same(1000, Support::balance($mine), 'balance untouched');
@@ -203,7 +203,7 @@ final class AdminOperationsTest
         $kept = self::insertEntry($account, 1000, null, '2026-11-01 09:00:00');
         Db::run('UPDATE accounts SET balance = 1000 WHERE id = ?', [$account]);
 
-        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $account, [$kept, 987_654_321]));
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($account), $account, [$kept, 987_654_321]));
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$kept])['n'], 'present entry kept when another is missing');
     }
 
@@ -218,7 +218,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = -500 WHERE id = ?', [$account]);
         Db::run('UPDATE accounts SET balance = 500 WHERE id = ?', [$other]);
 
-        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$selected]));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), Support::ownerOf($account), $account, [$selected]));
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$unlinked])['n'], 'a reference outside the generator format does not link');
         Assert::false(AdminOps::isLinkedReference('bp_1234'), 'short bill pay reference is not a link');
         Assert::true(AdminOps::isLinkedReference('BP_0123456789AB'), 'bill pay reference links');
@@ -235,5 +235,18 @@ final class AdminOperationsTest
         Assert::same(null, AdminOps::parseActivitySelection(['9999999999999999999']));
         Assert::same(null, AdminOps::parseActivitySelection(array_map('strval', range(1, 101))));
         Assert::same([7, 8], AdminOps::parseActivitySelection(['7', '8']));
+    }
+
+    public function testActivityDeleteRefusesAnAccountThatBelongsToAnotherCustomer(): void
+    {
+        $owner = Support::user();
+        $account = Support::account($owner, 100_000);
+        $other = Support::user();
+        Support::account($other, 0);
+        $tx = Support::pending($account, -1_000, 'activity_owner_1');
+        Db::run("UPDATE transactions SET status = 'COMPLETED' WHERE id = ?", [$tx]);
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $other, $account, [$tx]), 'the page customer must own the account');
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$tx])['n'], 'nothing deleted');
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $owner, $account, [$tx]), 'the owning customer is accepted');
     }
 }

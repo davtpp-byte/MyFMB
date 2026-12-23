@@ -59,6 +59,13 @@ final class Support
         return (int) Db::pdo()->lastInsertId();
     }
 
+    /** The customer that owns an account, or 0 when the account does not exist. */
+    public static function ownerOf(int $accountId): int
+    {
+        $row = Db::one('SELECT user_id FROM accounts WHERE id = ?', [$accountId]);
+        return $row === null ? 0 : (int) $row['user_id'];
+    }
+
     public static function account(int $userId, int $balanceCents, string $type = 'CHECKING'): int
     {
         Db::run('INSERT INTO accounts (user_id, type, name, account_number, routing_number, balance) VALUES (?, ?, ?, ?, ?, ?)', [

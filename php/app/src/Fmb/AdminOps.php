@@ -158,9 +158,9 @@ final class AdminOps
      *
      * @param list<int> $ids
      */
-    public static function deleteActivities(int $actorId, int $accountId, array $ids): string
+    public static function deleteActivities(int $actorId, int $customerId, int $accountId, array $ids): string
     {
-        if ($ids === [] || count($ids) > self::ACTIVITY_BATCH_LIMIT || $accountId <= 0) {
+        if ($ids === [] || count($ids) > self::ACTIVITY_BATCH_LIMIT || $accountId <= 0 || $customerId <= 0) {
             return 'activity-unavailable';
         }
         try {
@@ -182,6 +182,13 @@ final class AdminOps
                 sort($accountIds);
                 foreach ($accountIds as $lockId) {
                     Db::run('SELECT id FROM accounts WHERE id = ? FOR UPDATE', [$lockId])->fetchAll();
+                }
+
+                // The account must belong to the customer whose page the administrator is working on. Checked under
+                // the account lock, so the ownership cannot change between the check and the delete.
+                $owner = Db::one('SELECT user_id FROM accounts WHERE id = ? FOR UPDATE', [$accountId]);
+                if ($owner === null || (int) $owner['user_id'] !== $customerId) {
+                    throw new \RuntimeException('activity-unavailable');
                 }
 
                 // Re-read under the locks. A row that changed since the probe makes the whole batch stale.
