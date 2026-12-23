@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FmbTest;
 
+require_once __DIR__ . '/Support.php';
+
 use DateTimeImmutable;
 use DateTimeZone;
 use Fmb\AccountHolds;
