@@ -179,14 +179,11 @@ final class Outbox
      */
     public static function message(string $kind, string $target, string $text, DateTimeImmutable $now): array
     {
-        $buttons = [];
-        if (in_array($kind, self::ACTIONABLE, true)) {
-            $buttons[] = [
-                Callbacks::button('Approve', $kind, $target, 'choose', $now),
-                Callbacks::button('Reject', $kind, $target, 'reject-review', $now),
-            ];
-        }
-        $buttons[] = [Callbacks::link('Open admin dashboard', Config::dashboardUrl($kind === 'posting-error' ? 'scheduled' : 'approvals'))];
+        // Notifications only: decisions are made after signing in to the dashboard.
+        $buttons = [[Callbacks::link(
+            'Open admin dashboard',
+            Config::dashboardUrl($kind === 'posting-error' ? 'scheduled' : 'approvals')
+        )]];
         return ['text' => $text, 'buttons' => $buttons];
     }
 
