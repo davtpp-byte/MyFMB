@@ -25,6 +25,9 @@ MAINT_PORT=8099
 case "$HOST_DB$TEST_DB" in *_ci*_ci) ;; *) echo "refusing: database names must end in _ci" >&2; exit 2;; esac
 S="$(mktemp -d)"
 OUT="${SIM_OUT:-/tmp/fmb-install-sim-out}"
+mkdir -p "$OUT"
+# The run log is sanitised by construction: no step prints the environment file, the key or the root password.
+exec > >(tee "$OUT/run.log") 2>&1
 SERVER_PID=""
 cleanup() {
   # Only the reports leave the scratch folder: never the environment file (it holds the database password and the key).
@@ -37,7 +40,7 @@ cleanup() {
   rm -rf "$S"
 }
 trap cleanup EXIT
-trap 'echo "::error title=Install simulation::stopped at line $LINENO (see the reports in the artifact)"' ERR
+trap 'echo "::error title=Install simulation::stopped at line $LINENO: $BASH_COMMAND"' ERR
 step() { echo; echo "== $*"; }
 fail() { echo "::error title=Install simulation::$*"; echo "INSTALL SIMULATION FAILED: $*" >&2; exit 1; }
 mysql_q() { mysql -N -h "$DB_HOST" -uroot -p"$ROOT_PW" "$HOST_DB" -e "$1"; }
@@ -52,7 +55,8 @@ cp -a "$BASE_DIR/src/php/app" "$S/fmb-app/app"
 cp -a "$BASE_DIR/src/php/bin" "$S/fmb-app/bin"
 cp -a "$BASE_DIR/src/php/public" "$S/public_html/fmb.com"
 for f in $TG_FILES; do
-  git show "$NOTIF_COMMIT:$f" > "$S/fmb-app/${f#php/app/}"
+  mkdir -p "$(dirname "$S/fmb-app/app/${f#php/app/}")"
+  git show "$NOTIF_COMMIT:$f" > "$S/fmb-app/app/${f#php/app/}"
 done
 git show "$NOTIF_COMMIT:php/app/migrations/0005_admin_mfa_optout.sql" > "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql"
 [ "$(hash_of "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql")" = "$MIG0005_SHA" ] || fail "migration 0005 does not match the documented hash"
@@ -102,7 +106,7 @@ echo "  users.admin_mfa_optout present (0005 applied)"
 echo "  account_outgoing_holds absent (0006 not yet applied)"
 for f in $TG_FILES; do
   want="$(git show "$NOTIF_COMMIT:$f" | sha256sum | cut -d' ' -f1)"
-  have="$(hash_of "$S/fmb-app/${f#php/app/}")"
+  have="$(hash_of "$S/fmb-app/app/${f#php/app/}")"
   [ "$want" = "$have" ] || PRE_FAIL=1
   echo "  live Telegram file matches the notifications-only build: ${f##*/}"
 done
