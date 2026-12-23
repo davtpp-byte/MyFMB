@@ -217,6 +217,90 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
   </div>
 
   <?php if ($customerId > 0): ?>
+    <?php $holdAccounts = \Fmb\AccountHolds::accountsFor($customerId); ?>
+    <div class="mt-6 border-b border-gray-300 pb-2 pt-3">
+      <h2 class="text-[18px] font-bold text-bank-navy">Outgoing-funds hold</h2>
+      <p class="mt-0.5 text-[11.5px] text-gray-500">Stops payments and transfers out of an account. The customer can still sign in and receive credits. There is no automatic expiry.</p>
+    </div>
+    <div class="rounded border border-gray-300 bg-white p-4 shadow-panel sm:p-5">
+      <?php if ($holdAccounts === []): ?>
+        <p class="text-[11px] text-gray-500">This customer has no accounts.</p>
+      <?php else: ?>
+        <ul class="mb-4 space-y-1 text-[12px]">
+          <?php foreach ($holdAccounts as $ha): ?>
+            <li class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 py-1.5">
+              <span><?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?></span>
+              <span class="font-semibold <?= $ha['held'] ? 'text-bank-red' : 'text-gray-600' ?>"><?= $ha['held'] ? 'Outgoing payments on hold' : 'Active' ?></span>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+
+        <form method="post" action="<?= e(url('/admin/holds/place')) ?>" class="space-y-3" data-hold-form>
+          <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+          <input type="hidden" name="customerId" value="<?= (int) $customerId ?>">
+          <fieldset class="space-y-2 text-[12px]">
+            <legend class="mb-1 text-xs font-bold text-bank-navy">Apply to</legend>
+            <label class="flex items-center gap-2"><input type="radio" name="scope" value="single" checked class="accent-[#b3202e]">
+              <span>One account:</span>
+              <select name="accountId" class="rounded border border-gray-300 p-1.5 text-[12px]">
+                <?php foreach ($holdAccounts as $ha): ?>
+                  <option value="<?= (int) $ha['id'] ?>" <?= (int) $ha['id'] === $selectedAccountId ? 'selected' : '' ?>><?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </label>
+            <label class="flex items-center gap-2"><input type="radio" name="scope" value="all" class="accent-[#b3202e]"> All this customer's accounts (<?= count($holdAccounts) ?> existing)</label>
+          </fieldset>
+          <div class="rounded border border-gray-200 bg-gray-50 p-2 text-[11px] text-gray-600">
+            <p class="font-semibold text-gray-700">Preview: accounts that the "All" option would hold</p>
+            <ul class="mt-1 list-inside list-disc">
+              <?php foreach ($holdAccounts as $ha): ?>
+                <li><?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?><?= $ha['held'] ? ' (already on hold, unchanged)' : '' ?></li>
+              <?php endforeach; ?>
+            </ul>
+          </div>
+          <label class="block text-xs font-bold text-bank-navy">Reason shown to the customer (1–1000 characters)
+            <textarea name="holdReason" required maxlength="1000" rows="2" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal"></textarea>
+          </label>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <label class="block text-xs font-bold text-bank-navy">Your password
+              <input type="password" name="password" required autocomplete="current-password" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal">
+            </label>
+            <label class="block text-xs font-bold text-bank-navy">Authenticator code (required unless you opted out of MFA)
+              <input type="text" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal">
+            </label>
+          </div>
+          <label class="flex items-center gap-1.5 text-[11px] text-gray-700"><input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> I confirm the outgoing-funds hold for the selected accounts.</label>
+          <button class="h-9 rounded bg-[#b3202e] px-4 text-[12px] font-semibold text-white hover:bg-[#9a1c27]">Place hold</button>
+        </form>
+
+        <?php foreach ($holdAccounts as $ha): if (!$ha['held']) { continue; } ?>
+          <?php $activeHold = \Fmb\AccountHolds::activeHold($ha['id']); ?>
+          <form method="post" action="<?= e(url('/admin/holds/release')) ?>" class="mt-5 space-y-2 border-t border-gray-200 pt-4">
+            <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+            <input type="hidden" name="customerId" value="<?= (int) $customerId ?>">
+            <input type="hidden" name="accountId" value="<?= (int) $ha['id'] ?>">
+            <p class="text-[12px] font-semibold text-gray-800">Release hold on <?= e($ha['name']) ?> · ••••<?= e(substr($ha['account_number'], -4)) ?></p>
+            <p class="text-[11px] text-gray-500">Customer-visible reason: <?= e($activeHold['reason'] ?? '') ?></p>
+            <label class="block text-xs font-bold text-bank-navy">Release remark (required, 1–1000 characters)
+              <textarea name="holdRemark" required maxlength="1000" rows="2" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal"></textarea>
+            </label>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="block text-xs font-bold text-bank-navy">Your password
+                <input type="password" name="password" required autocomplete="current-password" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal">
+              </label>
+              <label class="block text-xs font-bold text-bank-navy">Authenticator code (required unless you opted out of MFA)
+                <input type="text" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mt-1 block w-full rounded border border-gray-300 p-2 text-sm font-normal">
+              </label>
+            </div>
+            <label class="flex items-center gap-1.5 text-[11px] text-gray-700"><input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> I confirm releasing this hold.</label>
+            <button class="h-9 rounded border border-gray-400 bg-white px-4 text-[12px] font-semibold text-bank-navy hover:bg-gray-50">Release hold</button>
+          </form>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($customerId > 0): ?>
     <div class="mt-6 border-b border-gray-300 pb-2 pt-3">
       <h2 class="text-[18px] font-bold text-bank-navy">Account activity</h2>
       <p class="mt-0.5 text-[11.5px] text-gray-500">Review and remove entries from a customer account.</p>

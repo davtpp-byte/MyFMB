@@ -212,6 +212,10 @@ final class Payments
             if ($account['enrollment_status'] !== 'APPROVED') {
                 throw new PaymentException('enrollment-pending');
             }
+            if ($delta < 0) {
+                // Outgoing-funds hold: every debit, immediate or scheduled, is refused. Credits are still accepted.
+                AccountHolds::assertNotHeld($accountId);
+            }
             $balance = (int) $account['balance'];
             $held = $reserve ? self::reservedCents($accountId) : 0;
             if ($delta < 0 && $balance - $held < -$delta) {

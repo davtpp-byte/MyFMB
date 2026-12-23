@@ -72,6 +72,7 @@ final class BillPay
             if ($account === null || $account['status'] !== 'ACTIVE') {
                 throw new PaymentException('account');
             }
+            AccountHolds::assertNotHeld((int) $account['id']);
             if (Payments::availableCents((int) $account['id']) < $amount) {
                 throw new PaymentException('insufficient');
             }

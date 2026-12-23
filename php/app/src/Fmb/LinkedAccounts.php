@@ -176,6 +176,7 @@ final class LinkedAccounts
             if ($account === null || $account['status'] !== 'ACTIVE') {
                 throw new PaymentException('account');
             }
+            AccountHolds::assertNotHeld((int) $account['id']);
             $destination = Db::one(
                 "SELECT institution_name, account_mask FROM external_accounts WHERE id = ? AND user_id = ? AND status = 'VERIFIED'",
                 [(int) $destinationId, $userId]

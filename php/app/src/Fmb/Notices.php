@@ -64,6 +64,14 @@ final class Notices
         'product-card-exists' => ['That account already has a debit card.', true],
         'enrollment-pending' => ['The customer enrollment is not approved.', true],
         'telegram-unavailable' => ['Telegram is not configured for this environment.', true],
+        'account-held' => ['Outgoing payments are on hold for this account. Nothing was paid or moved. Deposits and credits are still accepted.', true],
+        'hold-placed' => ['Outgoing-funds hold placed. The customer can still sign in and receive credits.', false],
+        'hold-released' => ['Outgoing-funds hold released. Outgoing payments are allowed again.', false],
+        'hold-reason' => ['Enter a customer-visible reason of 1 to 1000 characters. Nothing was changed.', true],
+        'hold-remark' => ['Enter a remark of 1 to 1000 characters to release the hold. Nothing was changed.', true],
+        'hold-account' => ['That account is not available for this customer. Nothing was changed.', true],
+        'hold-unavailable' => ['That account has no active hold. Nothing was changed.', true],
+        'hold-confirm' => ['Confirm the hold before it is applied. Nothing was changed.', true],
     ];
 
     /** @return array{text:string,error:bool}|null */

@@ -50,6 +50,7 @@ final class Transfers
             if ($from['status'] !== 'ACTIVE' || $to['status'] !== 'ACTIVE') {
                 throw new PaymentException('account');
             }
+            AccountHolds::assertNotHeld((int) $from['id']);
             $available = (int) $from['balance'] - Payments::reservedCents((int) $from['id']);
             if ($available < $amount) {
                 throw new PaymentException('insufficient');
@@ -134,6 +135,7 @@ final class Transfers
             if ($from === null || $from['status'] !== 'ACTIVE') {
                 throw new PaymentException('account');
             }
+            AccountHolds::assertNotHeld((int) $from['id']);
             if (Payments::availableCents((int) $from['id']) < $amount) {
                 throw new PaymentException('insufficient');
             }

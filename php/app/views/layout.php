@@ -170,6 +170,12 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . e(Csrf::token()) . '"
 
     <main class="flex-1">
       <div class="mx-auto max-w-[1180px] px-3 pb-28 pt-4 sm:px-4 md:py-7 md:pb-7">
+        <?php $holdReason = ($signedIn && empty($isAdmin)) ? \Fmb\AccountHolds::customerNotice((int) $user['id']) : null; ?>
+        <?php if ($holdReason !== null): ?>
+          <div role="status" class="mb-4 border-l-4 border-y border-r border-bank-red bg-red-50 px-4 py-2.5 text-[13px] text-bank-red">
+            <strong>Outgoing payments are on hold on one of your accounts.</strong> <?= e($holdReason) ?> Deposits and credits are still accepted.
+          </div>
+        <?php endif; ?>
         <?php if (!empty($flash)): ?>
           <div role="status" class="mb-4 border-l-4 border-y border-r px-4 py-2.5 text-[13px] <?= $flash['error'] ? 'border-bank-red bg-red-50 text-bank-red' : 'border-emerald-600 bg-emerald-50 text-emerald-800' ?>"><?= e($flash['text']) ?></div>
         <?php endif; ?>

@@ -77,6 +77,7 @@ final class MoneyRequests
             if ($from === null || $from['status'] !== 'ACTIVE') {
                 throw new PaymentException('account');
             }
+            AccountHolds::assertNotHeld((int) $from['id']);
             $amount = (int) $request['amount'];
             if (Payments::availableCents((int) $from['id']) < $amount) {
                 throw new PaymentException('insufficient');

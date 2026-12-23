@@ -80,6 +80,8 @@ $router->add('POST', '/admin/customers/unlock', [AdminController::class, 'unlock
 $router->add('POST', '/admin/customers/enroll', [AdminController::class, 'enrollCustomer']);
 $router->add('POST', '/admin/authenticator/reset', [AdminController::class, 'resetAuthenticator']);
 $router->add('POST', '/admin/activity/delete', [AdminController::class, 'deleteActivity']);
+$router->add('POST', '/admin/holds/place', [AdminController::class, 'placeHold']);
+$router->add('POST', '/admin/holds/release', [AdminController::class, 'releaseHold']);
 $router->add('POST', '/admin/external', [AdminController::class, 'external']);
 $router->add('POST', '/admin/products', [AdminController::class, 'product']);
 $router->add('POST', '/admin/administrators/grant', [AdminController::class, 'grantAdministrator']);

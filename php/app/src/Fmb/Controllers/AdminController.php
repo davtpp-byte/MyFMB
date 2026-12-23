@@ -5,6 +5,7 @@ namespace Fmb\Controllers;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Fmb\AccountHolds;
 use Fmb\AdminAdministrators;
 use Fmb\AdminAccountMfa;
 use Fmb\Qr;
@@ -282,6 +283,66 @@ final class AdminController
         if ($code !== 'activity-deleted') {
             self::audit((int) $admin['id'], 'activity.refused', 'account:' . $accountId, $code . ' count=' . count($ids));
         }
+        Http::redirect($back . '&notice=' . $code);
+    }
+
+    /**
+     * Outgoing-funds hold. Scope is one account or every existing account of the customer. The customer can still sign
+     * in and receive credits. Requires a customer-visible reason, confirmation, and the sensitive-admin step-up.
+     */
+    public static function placeHold(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $customerId = (int) Http::post('customerId');
+        $accountId = (int) Http::post('accountId');
+        $back = '/admin?view=customers' . ($customerId > 0 ? '&customer=' . $customerId : '') . ($accountId > 0 ? '&account=' . $accountId : '');
+        if ($customerId <= 0) {
+            Http::redirect('/admin?view=customers&notice=customer-unavailable');
+        }
+        if ((string) Http::post('confirm') !== 'yes') {
+            Http::redirect($back . '&notice=hold-confirm');
+        }
+        $code = AccountHolds::place(
+            (int) $admin['id'],
+            $customerId,
+            (string) Http::post('scope'),
+            $accountId,
+            (string) Http::post('holdReason'),
+            (string) Http::post('password'),
+            trim((string) Http::post('totpCode'))
+        );
+        Http::redirect($back . '&notice=' . $code);
+    }
+
+    /** Releases the hold on one account of the customer. Requires a remark, confirmation and the step-up. */
+    public static function releaseHold(): void
+    {
+        $admin = Guard::requireAdmin();
+        Guard::requireCsrf();
+        if (($admin['access_locked'] ?? 0) == 1) {
+            Http::abort(403);
+        }
+        $customerId = (int) Http::post('customerId');
+        $accountId = (int) Http::post('accountId');
+        $back = '/admin?view=customers' . ($customerId > 0 ? '&customer=' . $customerId : '') . ($accountId > 0 ? '&account=' . $accountId : '');
+        if ($customerId <= 0 || $accountId <= 0) {
+            Http::redirect('/admin?view=customers&notice=hold-account');
+        }
+        if ((string) Http::post('confirm') !== 'yes') {
+            Http::redirect($back . '&notice=hold-confirm');
+        }
+        $code = AccountHolds::release(
+            (int) $admin['id'],
+            $customerId,
+            $accountId,
+            (string) Http::post('holdRemark'),
+            (string) Http::post('password'),
+            trim((string) Http::post('totpCode'))
+        );
         Http::redirect($back . '&notice=' . $code);
     }
 
