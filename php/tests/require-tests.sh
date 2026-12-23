@@ -188,7 +188,7 @@ else
     'FmbTest\AdminSecurityTest::testResetRefusesInvalidAndIneligibleTargetsWithoutChangingOthers'
     'FmbTest\AdminWriteRefusalTest::testEveryAdminWriteIsRefusedForCustomersVisitorsAndBadCsrf'
     'FmbTest\AdminWriteRefusalTest::testAllowedLockRequestWithValidTokenChangesState'
-    'FmbTest\AdminWriteRefusalTest::testActivityDeleteWithAnotherAccountIdTouchesOnlyTheEntrysOwnAccount'
+    'FmbTest\AdminWriteRefusalTest::testActivityDeleteWithAForeignAccountIdRefusesTheBatch'
     'FmbTest\AdminWriteRefusalTest::testLedgerStaysConsistentAfterDeletingAnEntry'
   )
 fi
