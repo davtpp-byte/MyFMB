@@ -134,7 +134,7 @@ final class AdminGuardsTest
         $admin = self::admin();
         $account = Support::account(Support::user(), 5000);
         $txn = Support::pending($account, -1000, 'pay_guard_2', 'ACH');
-        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
+        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['customerId' => Support::ownerOf($account), 'transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(0, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'entry removed');
     }
 }

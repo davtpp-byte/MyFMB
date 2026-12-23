@@ -29,7 +29,7 @@ final class AdminWriteRefusalTest
                 'firstName' => 'Mallory', 'lastName' => 'Refusal', 'email' => 'mallory-refusal@example.test',
                 'username' => 'mallory_refusal', 'phone' => '5550100', 'password' => 'correct horse battery', 'historyChoice' => 'NONE',
             ],
-            'deleteActivity' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes'],
+            'deleteActivity' => ['customerId' => Support::ownerOf($account), 'transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes'],
             'lock' => ['userId' => $target, 'lockReason' => 'Suspicious sign-in activity under review', 'confirm' => 'yes'],
             'unlock' => ['userId' => $target],
             'setMode' => ['mode' => 'REAL_LIFE'],
