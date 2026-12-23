@@ -1,7 +1,9 @@
 #!/bin/bash
 # Installation simulation for the CURRENT LIVE BASELINE, in a scratch folder with disposable databases (CI service only).
 # Nothing here touches a host. It rebuilds the live state from commits, then performs the steps of INSTALL-INCREMENT.md:
-#   baseline  = f4e0384 deployable code, with the two notifications-only Telegram files from 27ca3c0 and migration 0005
+#   baseline  = the release f4e0384 with the cumulative increment installed before this update (the 27 deployable changes
+#               of f4e0384..407b24f, taken from the tree of 407b24f), the four live Telegram files from 27ca3c0
+#               (notifications-only controller and outbox, cURL transport, HttpTransport autoload fix) and migration 0005
 #   preflight = migrations 0001-0005 recorded, the holds table absent, the two Telegram files as expected, no secrets printed
 #   step 7b   = migration 0006: the file copied, its CREATE TABLE run, the tracking row inserted, the table verified
 #   step 8    = the code package (built from f4e0384 to HEAD) copied file by file, each file's SHA-256 verified
@@ -16,10 +18,10 @@ DB_HOST="${REHEARSAL_DB_HOST:-127.0.0.1}"
 ROOT_PW="${REHEARSAL_ROOT_PASSWORD:?set REHEARSAL_ROOT_PASSWORD (CI service only)}"
 HOST_DB="fmb_sim_ci"
 TEST_DB="fmb_test_sim_ci"
-BASE_COMMIT="f4e0384e5149174cbb3e99f467cb2ce3a914b1e1"
-NOTIF_COMMIT="27ca3c0"
+BASE_COMMIT="407b24f4c21f7677c930290c818bbc9e383f2a2c"   # the cumulative increment over the release f4e0384 (27 changes)
+NOTIF_COMMIT="27ca3c0074b52a8ee8aea71318700b368d6c74b4"  # the live Telegram hotfix files (notifications-only, cURL, autoload)
 MIG0005_SHA="bf7a08ff2fc754d380e2ea4f8bf1f5c117432a949bdca564be4e85e999d0fabd"
-TG_FILES="php/app/src/Fmb/Controllers/TelegramController.php php/app/src/Fmb/Telegram/Outbox.php"
+TG_FILES="php/app/src/Fmb/Controllers/TelegramController.php php/app/src/Fmb/Telegram/Outbox.php php/app/src/Fmb/Telegram/Transport.php php/app/src/Fmb/Telegram/HttpTransport.php"
 MAINT_PORT=8099
 
 case "$HOST_DB$TEST_DB" in *_ci*_ci) ;; *) echo "refusing: database names must end in _ci" >&2; exit 2;; esac
@@ -58,8 +60,7 @@ for f in $TG_FILES; do
   mkdir -p "$(dirname "$S/fmb-app/app/${f#php/app/}")"
   git show "$NOTIF_COMMIT:$f" > "$S/fmb-app/app/${f#php/app/}"
 done
-git show "$NOTIF_COMMIT:php/app/migrations/0005_admin_mfa_optout.sql" > "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql"
-[ "$(hash_of "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql")" = "$MIG0005_SHA" ] || fail "migration 0005 does not match the documented hash"
+[ "$(hash_of "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql")" = "$MIG0005_SHA" ] || fail "migration 0005 in the baseline tree does not match the documented hash"
 echo "baseline built: code from $BASE_COMMIT, Telegram pair from $NOTIF_COMMIT, migration 0005"
 
 ENVF="$S/fmb-sim.env"
@@ -147,8 +148,10 @@ echo "  $INSTALLED"
 # Changed set: compare the snapshot of fmb-app and public_html with the installed tree.
 python3 php/tests/rehearsal/install_sim.py changed "$S/snap-code-before" "$S/fmb-app" | sed 's#^#fmb-app/#' > "$S/changed.txt"
 python3 php/tests/rehearsal/install_sim.py changed "$S/snap-public-before" "$S/public_html/fmb.com" | sed 's#^#public_html/fmb.com/#' >> "$S/changed.txt"
-# The notifications-only pair is already in the baseline (identical bytes), so the manifest may list it without changing it.
-python3 php/tests/rehearsal/install_sim.py check-manifest "$CODE_ZIP" "$S/changed.txt" "$S/snap-code-before" "$S/snap-public-before" "fmb-app/app/src/Fmb/Controllers/TelegramController.php fmb-app/app/src/Fmb/Telegram/Outbox.php"
+# The four live Telegram files are already in the baseline (identical bytes), so the manifest may list them without changing them.
+IDENTICAL_OK=""
+for f in $TG_FILES; do IDENTICAL_OK="$IDENTICAL_OK fmb-app/app/${f#php/app/}"; done
+python3 php/tests/rehearsal/install_sim.py check-manifest "$CODE_ZIP" "$S/changed.txt" "$S/snap-code-before" "$S/snap-public-before" "$IDENTICAL_OK"
 
 step "7. Post-install checks"
 LINT_FAIL=0

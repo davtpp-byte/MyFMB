@@ -1196,9 +1196,172 @@ try {
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(`form[action="${APP}/logout"] button`)]);
   };
   const adminPw = ADMIN.password;
+  // ---- outgoing-funds holds and bulk activity deletion: desktop and phone, in the administrator console ----
+  // Runs before the administration checks. The administrator's step-up limit (5 per 15 minutes) is counted per
+  // administrator, and the administration checks below use four of those. The wait below starts from this section's
+  // first step-up, so the administration checks begin in a fresh window.
+  const holdAdminP = await newCustomerPage();
+  const holdCustomerP = await newCustomerPage();
+  const HOLD_REASON = 'Identity review (browser check)';
+  const HOLD_REMARK = 'Identity confirmed (browser check)';
+  const holdUrl = `/admin?view=customers&customer=${ids.include}`;
+  const FORM_HOLD = 'form[action$="/admin/holds/place"]';
+  const FORM_RELEASE = 'form[action$="/admin/holds/release"]';
+  const FORM_ACT = 'form[action$="/admin/activity/delete"]';
+  let firstStepUpAt = 0;
+  const stepUpStamp = () => { if (!firstStepUpAt) firstStepUpAt = Date.now(); };
+  /** Fails when the current page cannot be used on a phone without sideways scrolling or cut-off content. */
+  const phoneFits = async (label) => {
+    const sw = await sidewaysScroll(page);
+    const docWidth = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(docWidth <= 1, `${label}: document is ${docWidth}px wider than the screen`);
+    expect(sw.scrolled <= 1, `${label}: user can scroll sideways by ${sw.scrolled}px`);
+    expect(sw.cutOff === 0, `${label}: ${sw.cutOff} element(s) cut off outside a scroll container`);
+  };
+  const rowCount = () => page.$$eval(`${FORM_ACT} [data-activity-check]`, (els) => els.length);
+  const countText = () => page.$eval(`${FORM_ACT} [data-activity-count]`, (el) => el.textContent.trim());
+
+  await step('holds and activity checks: the administrator and the customer sign in for these checks', async () => {
+    await signInWithAuthenticator(holdAdminP, ADMIN.email, adminSecret, adminPw);
+    await signInWithAuthenticator(holdCustomerP, EMAIL_INCLUDE, includeSecret);
+  });
+
+  let heldAccount = null;
+  await step('administrator places an outgoing-funds hold on one account (desktop); the held state and the reason show', async () => {
+    page = holdAdminP;
+    await page.setViewport({ width: 1280, height: 900 });
+    await go(holdUrl);
+    await expectText('Outgoing-funds hold');
+    heldAccount = await page.$eval(`${FORM_HOLD} select[name=accountId]`, (el) => el.value);
+    expect(/^\d+$/.test(heldAccount), `an account is selectable, got ${heldAccount}`);
+    await page.type(`${FORM_HOLD} textarea[name=holdReason]`, HOLD_REASON);
+    await page.type(`${FORM_HOLD} input[name=password]`, adminPw);
+    await page.type(`${FORM_HOLD} input[name=totpCode]`, await codeFor(adminSecret));
+    await page.click(`${FORM_HOLD} input[name=confirm]`);
+    stepUpStamp();
+    await submitAndWait(`${FORM_HOLD} button`);
+    const n = await notice();
+    expect(n.includes('Hold placed'), `notice: ${n}`);
+    const t = await bodyText();
+    expect(t.includes('Outgoing payments on hold'), 'the held account is labelled');
+    expect(t.includes(`Customer-visible reason: ${HOLD_REASON}`), 'the administrator sees the customer-visible reason');
+    await page.screenshot({ path: path.join(out, 'hold-placed-desktop.png'), fullPage: true });
+  });
+
+  await step('the customer sees the hold on that account, its reason, and that credits are still accepted (desktop)', async () => {
+    page = holdCustomerP;
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
+    const t = await bodyText();
+    expect(t.includes('Outgoing payments are on hold on'), 'the hold banner shows');
+    expect(t.includes(HOLD_REASON), 'the customer sees the reason');
+    expect(t.includes('Deposits and credits are still accepted'), 'the credits sentence shows');
+    await page.screenshot({ path: path.join(out, 'hold-banner-desktop.png'), fullPage: true });
+  });
+
+  await step('phone width: the customer hold banner and the administrator hold section fit without sideways scrolling', async () => {
+    page = holdCustomerP;
+    await page.setViewport({ width: 390, height: 844 });
+    await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
+    expect((await bodyText()).includes('Outgoing payments are on hold on'), 'the banner shows on a phone');
+    await phoneFits('customer dashboard');
+    await page.screenshot({ path: path.join(out, 'hold-banner-phone.png'), fullPage: true });
+    page = holdAdminP;
+    await page.setViewport({ width: 390, height: 844 });
+    await go(holdUrl);
+    await expectText('Outgoing-funds hold');
+    await phoneFits('administrator hold section');
+    await page.screenshot({ path: path.join(out, 'hold-admin-phone.png'), fullPage: true });
+  });
+
+  await step('phone width: the administrator releases the hold; a remark is required; the banner clears for the customer', async () => {
+    page = holdAdminP;
+    await go(holdUrl);
+    expect(await page.$eval(`${FORM_RELEASE} textarea[name=holdRemark]`, (el) => el.required), 'the release remark is required');
+    await page.type(`${FORM_RELEASE} textarea[name=holdRemark]`, HOLD_REMARK);
+    await page.type(`${FORM_RELEASE} input[name=password]`, adminPw);
+    await page.type(`${FORM_RELEASE} input[name=totpCode]`, await codeFor(adminSecret));
+    // Overdue scheduled debits (if any) must be acknowledged before release; the checkbox is rendered only then.
+    if (await page.$(`${FORM_RELEASE} input[name=overdueAck]`)) await page.click(`${FORM_RELEASE} input[name=overdueAck]`);
+    await page.click(`${FORM_RELEASE} input[name=confirm]`);
+    stepUpStamp();
+    await submitAndWait(`${FORM_RELEASE} button`);
+    const n = await notice();
+    expect(n.includes('Hold released'), `notice: ${n}`);
+    page = holdCustomerP;
+    await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
+    expect(!(await bodyText()).includes('Outgoing payments are on hold on'), 'the banner must clear after release');
+  });
+
+  await step('bulk delete (desktop): the submit is disabled with nothing selected, the count follows the boxes, and the chosen entries are removed', async () => {
+    page = holdAdminP;
+    await page.setViewport({ width: 1280, height: 900 });
+    await go(`${holdUrl}&account=${heldAccount}`);
+    await page.waitForSelector(`${FORM_ACT} [data-activity-check]`);
+    const total = await rowCount();
+    expect(total >= 2, `need at least two entries on the account, got ${total}`);
+    expect(await page.$eval(`${FORM_ACT} [data-activity-submit]`, (el) => el.disabled), 'the submit is disabled with nothing selected');
+    expect((await countText()) === '0 selected', `count with nothing selected: ${await countText()}`);
+    await page.click(`${FORM_ACT} [data-activity-select-all]`);
+    expect((await countText()) === `${Math.min(total, 75)} selected`, `select all shows: ${await countText()}`);
+    await page.click(`${FORM_ACT} [data-activity-clear]`);
+    expect((await countText()) === '0 selected', `after clear: ${await countText()}`);
+    const boxes = await page.$$(`${FORM_ACT} [data-activity-check]`);
+    await boxes[0].click();
+    await boxes[1].click();
+    expect((await countText()) === '2 selected', `count with two chosen: ${await countText()}`);
+    await page.click(`${FORM_ACT} input[name=confirm]`);
+    await submitAndWait(`${FORM_ACT} [data-activity-submit]`);
+    const n = await notice();
+    expect(n.includes('were removed'), `notice: ${n}`);
+    const after = await rowCount();
+    expect(after <= total - 2, `entries before ${total}, after ${after}`);
+  });
+
+  await step('bulk delete (desktop): a selection that includes an entry no longer on the account is refused as a whole', async () => {
+    page = holdAdminP;
+    await go(`${holdUrl}&account=${heldAccount}`);
+    const before = await rowCount();
+    await page.evaluate((f) => {
+      const form = document.querySelector(f);
+      const hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'transactionIds[]';
+      hidden.value = '999999999';
+      form.appendChild(hidden);
+    }, FORM_ACT);
+    const boxes = await page.$$(`${FORM_ACT} [data-activity-check]`);
+    await boxes[0].click();
+    await page.click(`${FORM_ACT} input[name=confirm]`);
+    await submitAndWait(`${FORM_ACT} [data-activity-submit]`);
+    const n = await notice();
+    expect(n.includes('Nothing was deleted'), `notice: ${n}`);
+    expect((await rowCount()) === before, `entries before ${before}, after ${await rowCount()}: a refused selection must remove nothing`);
+  });
+
+  await step('bulk delete (phone): the activity list fits the screen, and two entries can be selected and removed', async () => {
+    page = holdAdminP;
+    await page.setViewport({ width: 390, height: 844 });
+    await go(`${holdUrl}&account=${heldAccount}`);
+    await page.waitForSelector(`${FORM_ACT} [data-activity-check]`);
+    await phoneFits('activity list');
+    const total = await rowCount();
+    expect(total >= 2, `need at least two entries on the account, got ${total}`);
+    const boxes = await page.$$(`${FORM_ACT} [data-activity-check]`);
+    await boxes[0].click();
+    await boxes[1].click();
+    expect((await countText()) === '2 selected', `count on a phone: ${await countText()}`);
+    await page.click(`${FORM_ACT} input[name=confirm]`);
+    await submitAndWait(`${FORM_ACT} [data-activity-submit]`);
+    expect((await notice()).includes('were removed'), 'removal notice on a phone');
+    expect((await rowCount()) <= total - 2, 'the two entries are gone on a phone');
+    await page.screenshot({ path: path.join(out, 'bulk-delete-phone.png'), fullPage: true });
+    await page.setViewport({ width: 1280, height: 900 });
+  });
+
   // Sign-in budget: the administration checks below make nine password sign-ins. They start only once the window that
   // holds the earlier attempts has ended (15 minutes after the latest one, plus a margin), so they never exceed the limit.
-  const windowLeft = lastPasswordAt + 15 * 60 * 1000 + 30 * 1000 - Date.now();
+  const windowLeft = Math.max(lastPasswordAt, firstStepUpAt) + 15 * 60 * 1000 + 30 * 1000 - Date.now();
   if (windowLeft > 0) {
     console.log(`waiting ${Math.ceil(windowLeft / 1000)}s for the sign-in window to end before the administration checks`);
     await new Promise((r) => setTimeout(r, windowLeft));
