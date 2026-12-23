@@ -355,7 +355,6 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
             <button type="submit" data-activity-submit disabled class="h-9 rounded bg-[#b3202e] px-4 text-[12px] font-semibold text-white hover:bg-[#9a1c27] disabled:cursor-not-allowed disabled:opacity-50">Delete selected</button>
           </div>
         </form>
-        <script src="<?= e(url('/assets/activity-select.js')) ?>" defer></script>
       <?php endif; ?>
     </div>
   <?php endif; ?>
