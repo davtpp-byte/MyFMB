@@ -118,7 +118,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = 75000 WHERE id = ?', [$account]);
 
         // Deletes the first deposit (100000). The remaining entries are -30000 and +5000, so the rebuilt balance is -25000.
-        Assert::same('activity-deleted', AdminOps::deleteActivity($middle));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$middle]));
         Assert::same(-25000, Support::balance($account), 'account balance is the sum of the remaining entries');
         $after = array_map(static fn (array $r): int => (int) $r['balance_after'], Db::all('SELECT balance_after FROM transactions WHERE account_id = ? ORDER BY created_at, id', [$account]));
         Assert::same([-30000, -25000], $after, 'running balances rebuilt in date order');
@@ -130,7 +130,7 @@ final class AdminOperationsTest
         $user = Support::user();
         $from = Support::account($user, 0);
         $to = Support::account($user, 0, 'SAVINGS');
-        $ref = 'trf_parity_' . bin2hex(random_bytes(3));
+        $ref = 'trf_' . bin2hex(random_bytes(8));
         $insert = Db::pdo()->prepare("INSERT INTO transactions (account_id, amount, type, category, description, status, reference, created_at)
                                       VALUES (?, ?, ?, 'TRANSFER', 'Transfer', 'COMPLETED', ?, '2026-11-05 10:00:00')");
         $insert->execute([$from, -20000, 'TRANSFER_OUT', $ref]);
@@ -139,7 +139,7 @@ final class AdminOperationsTest
         Db::run('UPDATE accounts SET balance = -20000 WHERE id = ?', [$from]);
         Db::run('UPDATE accounts SET balance = 20000 WHERE id = ?', [$to]);
 
-        Assert::same('activity-deleted', AdminOps::deleteActivity($leg));
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $from, [$leg]));
         Assert::same(0, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE reference = ?', [$ref])['n'], 'both legs removed');
         Assert::same(0, Support::balance($from), 'source balance restored');
         Assert::same(0, Support::balance($to), 'destination balance restored');
@@ -150,7 +150,90 @@ final class AdminOperationsTest
         Support::reset();
         $user = Support::user();
         $account = Support::account($user, 12345);
-        Assert::same('activity-unavailable', AdminOps::deleteActivity(987_654_321));
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $account, [987_654_321]));
         Assert::same(12345, Support::balance($account), 'balance untouched');
+    }
+
+    private static function insertEntry(int $account, int $amount, ?string $reference, string $at): int
+    {
+        $pdo = Db::pdo();
+        $pdo->prepare("INSERT INTO transactions (account_id, amount, type, category, description, status, reference, created_at)
+                       VALUES (?, ?, ?, 'OTHER', 'Entry', 'COMPLETED', ?, ?)")
+            ->execute([$account, $amount, $amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT', $reference, $at]);
+        return (int) $pdo->lastInsertId();
+    }
+
+    public function testBatchDeletesEverySelectedEntryAndWritesOneAuditEventPerBatch(): void
+    {
+        Support::reset();
+        $account = Support::account(Support::user(), 0);
+        $a = self::insertEntry($account, 50000, null, '2026-11-01 09:00:00');
+        $b = self::insertEntry($account, -10000, null, '2026-11-02 09:00:00');
+        $c = self::insertEntry($account, 2000, null, '2026-11-03 09:00:00');
+        Db::run('UPDATE accounts SET balance = 42000 WHERE id = ?', [$account]);
+        $before = (int) Db::one('SELECT COUNT(*) AS n FROM admin_audit_events WHERE action = ?', ['activity.delete'])['n'];
+
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$a, $b]));
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$c])['n'], 'unselected entry kept');
+        Assert::same(2000, Support::balance($account), 'balance rebuilt once from the remaining entry');
+        $after = (int) Db::one('SELECT COUNT(*) AS n FROM admin_audit_events WHERE action = ?', ['activity.delete'])['n'];
+        Assert::true($after - $before >= 1, 'the batch is audited');
+    }
+
+    public function testForeignSelectionRefusesTheWholeBatch(): void
+    {
+        Support::reset();
+        $user = Support::user();
+        $mine = Support::account($user, 0);
+        $theirs = Support::account(Support::user(), 0);
+        $ownA = self::insertEntry($mine, 1000, null, '2026-11-01 09:00:00');
+        $foreign = self::insertEntry($theirs, 1000, null, '2026-11-01 10:00:00');
+        Db::run('UPDATE accounts SET balance = 1000 WHERE id IN (?, ?)', [$mine, $theirs]);
+
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $mine, [$ownA, $foreign]));
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$ownA])['n'], 'owned entry kept');
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$foreign])['n'], 'foreign entry kept');
+        Assert::same(1000, Support::balance($mine), 'balance untouched');
+    }
+
+    public function testStaleSelectionRefusesTheWholeBatch(): void
+    {
+        Support::reset();
+        $account = Support::account(Support::user(), 0);
+        $kept = self::insertEntry($account, 1000, null, '2026-11-01 09:00:00');
+        Db::run('UPDATE accounts SET balance = 1000 WHERE id = ?', [$account]);
+
+        Assert::same('activity-unavailable', AdminOps::deleteActivities(self::adminId(), $account, [$kept, 987_654_321]));
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$kept])['n'], 'present entry kept when another is missing');
+    }
+
+    public function testOnlyLegitimateReferencesLinkCounterparts(): void
+    {
+        Support::reset();
+        $user = Support::user();
+        $account = Support::account($user, 0);
+        $other = Support::account($user, 0, 'SAVINGS');
+        $selected = self::insertEntry($account, -500, 'trf_parity_xyz', '2026-11-05 10:00:00');
+        $unlinked = self::insertEntry($other, 500, 'trf_parity_xyz', '2026-11-05 10:00:00');
+        Db::run('UPDATE accounts SET balance = -500 WHERE id = ?', [$account]);
+        Db::run('UPDATE accounts SET balance = 500 WHERE id = ?', [$other]);
+
+        Assert::same('activity-deleted', AdminOps::deleteActivities(self::adminId(), $account, [$selected]));
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$unlinked])['n'], 'a reference outside the generator format does not link');
+        Assert::false(AdminOps::isLinkedReference('bp_1234'), 'short bill pay reference is not a link');
+        Assert::true(AdminOps::isLinkedReference('BP_0123456789AB'), 'bill pay reference links');
+    }
+
+    public function testSelectionValidationRejectsEmptyDuplicateAndOversizedLists(): void
+    {
+        Assert::same(null, AdminOps::parseActivitySelection([]));
+        Assert::same(null, AdminOps::parseActivitySelection(null));
+        Assert::same(null, AdminOps::parseActivitySelection(['1', '1']));
+        Assert::same(null, AdminOps::parseActivitySelection(['0']));
+        Assert::same(null, AdminOps::parseActivitySelection(['-3']));
+        Assert::same(null, AdminOps::parseActivitySelection(['1.5']));
+        Assert::same(null, AdminOps::parseActivitySelection(['9999999999999999999']));
+        Assert::same(null, AdminOps::parseActivitySelection(array_map('strval', range(1, 101))));
+        Assert::same([7, 8], AdminOps::parseActivitySelection(['7', '8']));
     }
 }

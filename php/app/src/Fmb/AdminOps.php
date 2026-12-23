@@ -115,46 +115,199 @@ final class AdminOps
         return $updated === 1 ? 'authenticator-reset' : 'authenticator-unavailable';
     }
 
+    /** Largest number of entries one bulk delete may remove (the list shows at most 75 rows). */
+    public const ACTIVITY_BATCH_LIMIT = 100;
+
     /**
-     * Deletes one ledger entry, or the whole linked pair for internal transfers, Quick Pay, bill pay and money requests,
-     * cancels the linked bill payment and money request, and rebuilds the balances of every affected account.
+     * Validates a posted selection: a nonempty list of 1..100 distinct positive integer IDs, each a plain decimal string.
+     *
+     * @return list<int>|null null when the selection is malformed
      */
-    public static function deleteActivity(int $transactionId): string
+    public static function parseActivitySelection(mixed $raw): ?array
     {
-        $selected = Db::one('SELECT id, account_id, reference FROM transactions WHERE id = ?', [$transactionId]);
-        if ($selected === null) {
+        if (!is_array($raw) || $raw === [] || count($raw) > self::ACTIVITY_BATCH_LIMIT) {
+            return null;
+        }
+        $ids = [];
+        foreach ($raw as $value) {
+            if (!is_string($value) || preg_match('/^[1-9][0-9]{0,17}$/', $value) !== 1) {
+                return null;
+            }
+            $ids[] = (int) $value;
+        }
+        return count(array_unique($ids)) === count($ids) ? $ids : null;
+    }
+
+    /**
+     * Only references produced by the transfer, Quick Pay, money request and bill pay generators link entries:
+     * trf_ and pay_ and req_ followed by 16 hex characters, and BP_ followed by 12 hex characters.
+     */
+    public static function isLinkedReference(?string $reference): bool
+    {
+        return $reference !== null
+            && preg_match('/^(trf_[0-9a-f]{16}|pay_[0-9a-f]{16}|req_[0-9a-f]{16}|BP_[0-9A-F]{12})$/i', $reference) === 1;
+    }
+
+    /**
+     * Deletes the selected entries of one account as a single all-or-nothing operation.
+     *
+     * Any selected entry that is missing, belongs to another account, or whose linked counterpart changed while the
+     * operation waited for locks refuses the whole batch and changes nothing. Linked counterparts (same legitimate
+     * reference) are removed with their selected entry. Accounts are locked in ascending ID order, every affected
+     * account's balances are rebuilt once, and one audit event records the batch in the same transaction.
+     *
+     * @param list<int> $ids
+     */
+    public static function deleteActivities(int $actorId, int $accountId, array $ids): string
+    {
+        if ($ids === [] || count($ids) > self::ACTIVITY_BATCH_LIMIT || $accountId <= 0) {
             return 'activity-unavailable';
         }
         try {
-            Db::transaction(function () use ($selected): void {
-                $reference = $selected['reference'];
-                $paired = $reference !== null && preg_match('/^(trf_|pay_|req_|bp)/i', (string) $reference) === 1;
-                $rows = $paired
-                    ? Db::all('SELECT id, account_id FROM transactions WHERE reference = ?', [$reference])
-                    : [['id' => $selected['id'], 'account_id' => $selected['account_id']]];
-                if ($rows === []) {
+            Db::transaction(function () use ($actorId, $accountId, $ids): void {
+                $marks = implode(',', array_fill(0, count($ids), '?'));
+                $probe = Db::all("SELECT id, account_id, reference FROM transactions WHERE id IN ({$marks})", $ids);
+                if (count($probe) !== count($ids)) {
                     throw new \RuntimeException('activity-unavailable');
                 }
-                $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
-                $accountIds = array_values(array_unique(array_map(static fn (array $r): int => (int) $r['account_id'], $rows)));
-                Db::run('DELETE FROM transactions WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids);
+                $refs = self::linkedRefs($probe);
+                $accountIds = [$accountId];
+                foreach ($probe as $row) {
+                    $accountIds[] = (int) $row['account_id'];
+                }
+                foreach (self::closureRows($refs, false) as $row) {
+                    $accountIds[] = (int) $row['account_id'];
+                }
+                $accountIds = array_values(array_unique($accountIds));
+                sort($accountIds);
+                foreach ($accountIds as $lockId) {
+                    Db::run('SELECT id FROM accounts WHERE id = ? FOR UPDATE', [$lockId])->fetchAll();
+                }
 
-                if ($reference !== null && $reference !== '') {
+                // Re-read under the locks. A row that changed since the probe makes the whole batch stale.
+                $selected = Db::all("SELECT id, account_id, reference FROM transactions WHERE id IN ({$marks}) ORDER BY id FOR UPDATE", $ids);
+                if (count($selected) !== count($ids)) {
+                    throw new \RuntimeException('activity-unavailable');
+                }
+                foreach ($selected as $row) {
+                    if ((int) $row['account_id'] !== $accountId) {
+                        throw new \RuntimeException('activity-unavailable');
+                    }
+                }
+                $refs = self::linkedRefs($selected);
+                $rows = self::closureRows($refs, true);
+                $closureAccounts = array_map(static fn (array $r): int => (int) $r['account_id'], $rows);
+                $closureAccounts[] = $accountId;
+                foreach ($selected as $row) {
+                    $closureAccounts[] = (int) $row['account_id'];
+                }
+                if (array_diff($closureAccounts, $accountIds) !== []) {
+                    // The linked set now reaches an account that was not locked: refuse rather than lock out of order.
+                    throw new \RuntimeException('activity-unavailable');
+                }
+
+                $deleteIds = array_values(array_unique(array_merge($ids, array_map(static fn (array $r): int => (int) $r['id'], $rows))));
+                sort($deleteIds);
+                $deleteMarks = implode(',', array_fill(0, count($deleteIds), '?'));
+                Db::run("DELETE FROM transactions WHERE id IN ({$deleteMarks})", $deleteIds);
+
+                $now = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s.u');
+                foreach ($refs as $reference) {
                     Db::run("UPDATE bill_payments SET status = 'CANCELED' WHERE confirmation_number = ? AND status <> 'COMPLETED'", [$reference]);
-                    Db::run("UPDATE money_requests SET status = 'CANCELED', updated_at = ? WHERE reference = ? AND status IN ('OPEN', 'PENDING_APPROVAL')",
-                        [(new DateTimeImmutable('now'))->format('Y-m-d H:i:s.u'), $reference]);
+                    Db::run("UPDATE money_requests SET status = 'CANCELED', updated_at = ? WHERE reference = ? AND status IN ('OPEN', 'PENDING_APPROVAL')", [$now, $reference]);
                 }
-                foreach ($accountIds as $accountId) {
-                    self::rebuildLedger($accountId);
+                $rebuilt = array_values(array_unique(array_merge(
+                    array_map(static fn (array $r): int => (int) $r['account_id'], $selected),
+                    array_map(static fn (array $r): int => (int) $r['account_id'], $rows)
+                )));
+                sort($rebuilt);
+                foreach ($rebuilt as $rebuildId) {
+                    self::rebuildLedger($rebuildId);
                 }
+                self::auditBatch($actorId, $accountId, $ids, $deleteIds, $rebuilt);
             });
         } catch (\RuntimeException $e) {
             return 'activity-unavailable';
         } catch (Throwable $e) {
-            Logger::error('admin activity delete failed', ['transaction_id' => $transactionId]);
+            Logger::error('admin activity delete failed', ['account_id' => $accountId, 'count' => count($ids)]);
             return 'error';
         }
         return 'activity-deleted';
+    }
+
+    /** @param list<array{id:mixed,account_id:mixed,reference:mixed}> $rows @return list<string> distinct legitimate references */
+    private static function linkedRefs(array $rows): array
+    {
+        $refs = [];
+        foreach ($rows as $row) {
+            $reference = $row['reference'] === null ? null : (string) $row['reference'];
+            if (self::isLinkedReference($reference)) {
+                $refs[$reference] = $reference;
+            }
+        }
+        return array_values($refs);
+    }
+
+    /** @param list<string> $refs @return list<array{id:int,account_id:int}> */
+    private static function closureRows(array $refs, bool $lock): array
+    {
+        $rows = [];
+        foreach ($refs as $reference) {
+            $sql = 'SELECT id, account_id FROM transactions WHERE reference = ? ORDER BY id' . ($lock ? ' FOR UPDATE' : '');
+            foreach (Db::all($sql, [$reference]) as $row) {
+                $rows[(int) $row['id']] = ['id' => (int) $row['id'], 'account_id' => (int) $row['account_id']];
+            }
+        }
+        return array_values($rows);
+    }
+
+    /**
+     * One audit event per line, written in the same transaction. Each list is split so no row exceeds the
+     * 500-character detail column of admin_audit_events.
+     *
+     * @param list<int> $selectedIds
+     * @param list<int> $deleteIds
+     * @param list<int> $accountIds
+     */
+    private static function auditBatch(int $actorId, int $accountId, array $selectedIds, array $deleteIds, array $accountIds): void
+    {
+        $linked = array_values(array_diff($deleteIds, $selectedIds));
+        $lines = ['bulk delete account=' . $accountId . ' selected=' . count($selectedIds) . ' deleted=' . count($deleteIds)];
+        foreach ([['accounts', $accountIds], ['selected', $selectedIds], ['linked', $linked]] as [$label, $list]) {
+            foreach (self::auditChunks((string) $label, $list) as $line) {
+                $lines[] = $line;
+            }
+        }
+        $target = substr('account:' . $accountId, 0, 190);
+        foreach ($lines as $line) {
+            Db::run(
+                'INSERT INTO admin_audit_events (actor_id, action, target, detail) VALUES (?, ?, ?, ?)',
+                [$actorId, 'activity.delete', $target, substr($line, 0, 500)]
+            );
+        }
+    }
+
+    /** @param list<int> $values @return list<string> */
+    private static function auditChunks(string $label, array $values): array
+    {
+        if ($values === []) {
+            return [];
+        }
+        $lines = [];
+        $current = $label . ': ';
+        $empty = true;
+        foreach ($values as $value) {
+            $piece = ($empty ? '' : ',') . $value;
+            if (!$empty && strlen($current) + strlen($piece) > 400) {
+                $lines[] = $current;
+                $current = $label . ': ' . $value;
+            } else {
+                $current .= $piece;
+            }
+            $empty = false;
+        }
+        $lines[] = $current;
+        return $lines;
     }
 
     /** Original rebuildAccountLedger: running balance over completed entries in date order, then the account balance. */

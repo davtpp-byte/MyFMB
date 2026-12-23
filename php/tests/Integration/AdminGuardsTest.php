@@ -112,7 +112,7 @@ final class AdminGuardsTest
         $account = Support::account($owner, 5000);
         $txn = Support::pending($account, -1000, 'pay_owner_1', 'ACH');
         $attacker = self::customer();
-        self::run(['actorId' => $attacker, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes']]);
+        self::run(['actorId' => $attacker, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'owner entry kept');
     }
 
@@ -122,9 +122,9 @@ final class AdminGuardsTest
         $admin = self::admin();
         $account = Support::account(Support::user(), 5000);
         $txn = Support::pending($account, -1000, 'pay_guard_1', 'ACH');
-        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'bogus', 'post' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes']]);
+        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'bogus', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'bad CSRF keeps entry');
-        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $txn, 'accountId' => $account]]);
+        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account]]);
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'unconfirmed deletion keeps entry');
     }
 
@@ -134,7 +134,7 @@ final class AdminGuardsTest
         $admin = self::admin();
         $account = Support::account(Support::user(), 5000);
         $txn = Support::pending($account, -1000, 'pay_guard_2', 'ACH');
-        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes']]);
+        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(0, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'entry removed');
     }
 }

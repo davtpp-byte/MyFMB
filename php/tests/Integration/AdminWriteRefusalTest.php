@@ -29,7 +29,7 @@ final class AdminWriteRefusalTest
                 'firstName' => 'Mallory', 'lastName' => 'Refusal', 'email' => 'mallory-refusal@example.test',
                 'username' => 'mallory_refusal', 'phone' => '5550100', 'password' => 'correct horse battery', 'historyChoice' => 'NONE',
             ],
-            'deleteActivity' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes'],
+            'deleteActivity' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes'],
             'lock' => ['userId' => $target, 'lockReason' => 'Suspicious sign-in activity under review', 'confirm' => 'yes'],
             'unlock' => ['userId' => $target],
             'setMode' => ['mode' => 'REAL_LIFE'],
@@ -145,12 +145,12 @@ final class AdminWriteRefusalTest
     }
 
     /** Ownership: the entry is removed from its own account only; the posted accountId names a different customer's account. */
-    public function testActivityDeleteWithAnotherAccountIdTouchesOnlyTheEntrysOwnAccount(): void
+    public function testActivityDeleteWithAForeignAccountIdRefusesTheBatch(): void
     {
         $f = self::fixture();
         $otherBefore = Support::balance($f['otherAccount']);
-        self::run(['actorId' => $f['admin'], 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $f['txn'], 'accountId' => $f['otherAccount'], 'confirm' => 'yes']]);
-        Assert::same(0, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$f['txn']])['n'], 'the entry is removed');
+        self::run(['actorId' => $f['admin'], 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $f['txn']], 'accountId' => $f['otherAccount'], 'confirm' => 'yes']]);
+        Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$f['txn']])['n'], 'the entry is kept: a selection that does not belong to the posted account is refused');
         Assert::same($otherBefore, Support::balance($f['otherAccount']), 'the other customer account is unchanged');
         self::assertLedgerConsistent('after the activity delete');
     }
@@ -159,7 +159,7 @@ final class AdminWriteRefusalTest
     public function testLedgerStaysConsistentAfterDeletingAnEntry(): void
     {
         $f = self::fixture();
-        Assert::same('activity-deleted', AdminOps::deleteActivity($f['txn']));
+        Assert::same('activity-deleted', AdminOps::deleteActivities($f['admin'], $f['account'], [$f['txn']]));
         self::assertLedgerConsistent('after deleting a completed entry');
         Assert::same(0, Support::balance($f['account']), 'the target balance is rebuilt from the remaining completed entries (none remain)');
     }

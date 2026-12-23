@@ -146,7 +146,7 @@ final class AdminSecurityTest
             'phone' => '', 'password' => 'correct horse battery', 'historyChoice' => 'none',
         ]]);
         Assert::same(0, (int) Db::one("SELECT COUNT(*) AS n FROM users WHERE email = 'locked-enroll@example.test'")['n'], 'locked admin cannot enroll a customer');
-        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionId' => $txn, 'accountId' => $account, 'confirm' => 'yes']]);
+        self::run(['actorId' => $admin, 'action' => 'deleteActivity', 'csrf' => 'use-session', 'post' => ['transactionIds' => [(string) $txn], 'accountId' => $account, 'confirm' => 'yes']]);
         Assert::same(1, (int) Db::one('SELECT COUNT(*) AS n FROM transactions WHERE id = ?', [$txn])['n'], 'locked admin cannot delete activity');
 
         // Control: the same administrator, unlocked, performs the same reset, so the refusals above came from the lock.

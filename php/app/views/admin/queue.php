@@ -243,26 +243,35 @@ $showExternal = $view === 'approvals' && in_array($filter, ['all', 'external'], 
       <?php elseif ($activityRows === []): ?>
         <p class="px-5 py-6 text-center text-[11px] text-gray-500">No activity on this account.</p>
       <?php else: ?>
-        <?php foreach ($activityRows as $row): ?>
-          <article class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
-            <div class="min-w-0">
-              <p class="text-[12px] font-semibold text-gray-900"><?= e(\Fmb\Ledger::description($row['description'])) ?></p>
-              <p class="mt-0.5 text-[10.5px] text-gray-500">
-                <?= e(\Fmb\Ledger::dateTime((string) $row['created_at'])) ?> · <?= e(str_replace('_', ' ', (string) $row['status'])) ?> · <?= e(\Fmb\Money::format((int) $row['amount'], true)) ?>
-                <?php if (!empty($row['counterparty'])): ?> · <?= e((string) \Fmb\Ledger::counterparty($row['counterparty'])) ?><?php endif; ?>
-              </p>
-            </div>
-            <form method="post" action="<?= e(url('/admin/activity/delete')) ?>" class="flex flex-wrap items-center gap-2">
-              <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
-              <input type="hidden" name="transactionId" value="<?= (int) $row['id'] ?>">
-              <input type="hidden" name="accountId" value="<?= (int) $selectedAccountId ?>">
-              <label class="flex items-center gap-1.5 text-[9.5px] text-gray-600">
-                <input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> Delete this entry
-              </label>
-              <button class="h-8 rounded border border-gray-400 bg-white px-3 text-[12px] font-semibold text-bank-navy hover:bg-gray-50">Delete</button>
-            </form>
-          </article>
-        <?php endforeach; ?>
+        <form method="post" action="<?= e(url('/admin/activity/delete')) ?>" data-activity-form>
+          <input type="hidden" name="_csrf" value="<?= e($csrf) ?>">
+          <input type="hidden" name="customerId" value="<?= (int) $customerId ?>">
+          <input type="hidden" name="accountId" value="<?= (int) $selectedAccountId ?>">
+          <div class="flex flex-wrap items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-2 text-[11px] sm:px-5">
+            <button type="button" data-activity-select-all class="h-7 rounded border border-gray-400 bg-white px-2.5 font-semibold text-bank-navy hover:bg-gray-50">Select all shown</button>
+            <button type="button" data-activity-clear class="h-7 rounded border border-gray-400 bg-white px-2.5 font-semibold text-bank-navy hover:bg-gray-50">Clear</button>
+            <span data-activity-count aria-live="polite" class="text-gray-600">0 selected</span>
+          </div>
+          <?php foreach ($activityRows as $row): ?>
+            <label class="flex cursor-pointer items-start gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
+              <input type="checkbox" name="transactionIds[]" value="<?= (int) $row['id'] ?>" data-activity-check class="mt-1 h-3.5 w-3.5 accent-[#b3202e]">
+              <span class="min-w-0 flex-1">
+                <span class="block text-[12px] font-semibold text-gray-900"><?= e(\Fmb\Ledger::description($row['description'])) ?></span>
+                <span class="mt-0.5 block text-[10.5px] text-gray-500">
+                  <?= e(\Fmb\Ledger::dateTime((string) $row['created_at'])) ?> · <?= e(str_replace('_', ' ', (string) $row['status'])) ?> · <?= e(\Fmb\Money::format((int) $row['amount'], true)) ?>
+                  <?php if (!empty($row['counterparty'])): ?> · <?= e((string) \Fmb\Ledger::counterparty($row['counterparty'])) ?><?php endif; ?>
+                </span>
+              </span>
+            </label>
+          <?php endforeach; ?>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <label class="flex items-center gap-1.5 text-[11px] text-gray-700">
+              <input type="checkbox" name="confirm" value="yes" required class="h-3.5 w-3.5 accent-[#b3202e]"> I understand the selected entries will be removed and cannot be restored.
+            </label>
+            <button type="submit" data-activity-submit disabled class="h-9 rounded bg-[#b3202e] px-4 text-[12px] font-semibold text-white hover:bg-[#9a1c27] disabled:cursor-not-allowed disabled:opacity-50">Delete selected</button>
+          </div>
+        </form>
+        <script src="<?= e(url('/assets/activity-select.js')) ?>" defer></script>
       <?php endif; ?>
     </div>
   <?php endif; ?>

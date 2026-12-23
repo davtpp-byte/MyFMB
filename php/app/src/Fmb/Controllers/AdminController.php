@@ -255,7 +255,11 @@ final class AdminController
         Http::redirect('/admin?view=customers&customer=' . $userId . '&notice=' . $code);
     }
 
-    /** Original adminDeleteActivityAction: a second confirmation is required before any entry is removed. */
+    /**
+     * Bulk delete of selected account activity. Requires the administrator's CSRF token, a server-side confirmation,
+     * and a nonempty list of 1..100 distinct positive integer entry IDs from the account shown on screen.
+     * Any malformed, stale, missing or foreign selection refuses the whole batch.
+     */
     public static function deleteActivity(): void
     {
         $admin = Guard::requireAdmin();
@@ -263,17 +267,22 @@ final class AdminController
         if (($admin['access_locked'] ?? 0) == 1) {
             Http::abort(403);
         }
-        $transactionId = (int) Http::post('transactionId');
+        $customerId = (int) Http::post('customerId');
         $accountId = (int) Http::post('accountId');
-        if ($transactionId <= 0) {
-            Http::redirect('/admin?view=customers&notice=activity-unavailable');
+        $back = '/admin?view=customers' . ($customerId > 0 ? '&customer=' . $customerId : '') . ($accountId > 0 ? '&account=' . $accountId : '');
+        $ids = AdminOps::parseActivitySelection($_POST['transactionIds'] ?? null);
+        if ($accountId <= 0 || $ids === null) {
+            self::audit((int) $admin['id'], 'activity.refused', $accountId > 0 ? 'account:' . $accountId : 'account:none', 'selection-malformed');
+            Http::redirect($back . '&notice=activity-selection');
         }
         if ((string) Http::post('confirm') !== 'yes') {
-            Http::redirect('/admin?view=customers&account=' . $accountId . '&notice=activity-confirm');
+            Http::redirect($back . '&notice=activity-confirm');
         }
-        $code = AdminOps::deleteActivity($transactionId);
-        self::audit((int) $admin['id'], 'activity.delete', 'transaction:' . $transactionId, $code);
-        Http::redirect('/admin?view=customers&account=' . $accountId . '&notice=' . $code);
+        $code = AdminOps::deleteActivities((int) $admin['id'], $accountId, $ids);
+        if ($code !== 'activity-deleted') {
+            self::audit((int) $admin['id'], 'activity.refused', 'account:' . $accountId, $code . ' count=' . count($ids));
+        }
+        Http::redirect($back . '&notice=' . $code);
     }
 
     /** Original lockAdminUserAction: a reason of 8–280 characters and an explicit confirmation are required. */
@@ -634,9 +643,10 @@ final class AdminController
                 'authenticator-reset' => ['text' => 'The user must set up Google Authenticator again the next time they sign in.', 'error' => false],
                 'authenticator-reset-confirm' => ['text' => 'Confirm the user reset before changing authenticator access.', 'error' => true],
                 'authenticator-unavailable' => ['text' => 'That user may already have an active reset or no authenticator to reset.', 'error' => false],
-                'activity-deleted' => ['text' => 'The selected entry was removed and the account balance was rebuilt from remaining posted activity.', 'error' => false],
+                'activity-deleted' => ['text' => 'The selected entries were removed and the account balance was rebuilt from remaining posted activity.', 'error' => false],
                 'activity-confirm' => ['text' => 'Confirm deletion before removing activity. This cannot be undone.', 'error' => true],
-                'activity-unavailable' => ['text' => 'That entry is no longer on the account.', 'error' => false],
+                'activity-unavailable' => ['text' => 'Some selected entries are no longer on this account. Nothing was deleted. Refresh the list and try again.', 'error' => true],
+                'activity-selection' => ['text' => 'Select between 1 and 100 entries from the list. Nothing was deleted.', 'error' => true],
                 'error' => ['text' => 'No balance change was made. Please review the item and try again.', 'error' => true],
                 'scheduled' => ['text' => 'Scheduled. Balances change only when the posting time arrives.', 'error' => false],
                 'declined' => ['text' => 'Payment declined.', 'error' => false],
