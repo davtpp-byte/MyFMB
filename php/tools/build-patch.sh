@@ -90,7 +90,7 @@ git diff --no-renames "$BASE_SHA" "$TIP_SHA" -- $FILES > "$PKG/package.patch"
   echo "Replace each file below with the same name at its destination. Nothing else is copied."
   echo "Do not touch ~/fmb-app/config/.env, ~/fmb-app/storage/, the database, or the owner's root public_html/.htaccess."
   echo "Compare each file's SHA-256 with SHA256SUMS.txt (sha256sum on the host, if available)."
-  echo "Install packages in the order given in PACKAGE-ORDER.md."
+  if [ -n "${ORDER_FILE:-}" ]; then echo "Install packages in the order given in PACKAGE-ORDER.md."; else echo "Install order and steps: see INSTALL-INCREMENT.md (not part of this ZIP)."; fi
   echo "After replacing shared-site files, hard-refresh the browser (Ctrl+F5) so app.css and shell.js are fetched again."
   echo ""
   echo "Files:"
