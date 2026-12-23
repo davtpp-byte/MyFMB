@@ -1310,12 +1310,15 @@ try {
     await boxes[0].click();
     await boxes[1].click();
     expect((await countText()) === '2 selected', `count with two chosen: ${await countText()}`);
+    // The page shows at most 75 rows, so a row count cannot show the deletion. Check the two chosen IDs instead.
+    const chosen = await page.$$eval(`${FORM_ACT} [data-activity-check]:checked`, (els) => els.map((e) => e.value));
+    expect(chosen.length === 2, `two chosen IDs: ${chosen.join(',')}`);
     await page.click(`${FORM_ACT} input[name=confirm]`);
     await submitAndWait(`${FORM_ACT} [data-activity-submit]`);
     const n = await notice();
     expect(n.includes('were removed'), `notice: ${n}`);
-    const after = await rowCount();
-    expect(after <= total - 2, `entries before ${total}, after ${after}`);
+    const still = await page.$$eval(`${FORM_ACT} [data-activity-check]`, (els, ids) => els.map((e) => e.value).filter((v) => ids.includes(v)), chosen);
+    expect(still.length === 0, `chosen IDs still listed: ${still.join(',')}`);
   });
 
   await step('bulk delete (desktop): a selection that includes an entry no longer on the account is refused as a whole', async () => {
@@ -1351,10 +1354,13 @@ try {
     await boxes[0].click();
     await boxes[1].click();
     expect((await countText()) === '2 selected', `count on a phone: ${await countText()}`);
+    const chosenPhone = await page.$$eval(`${FORM_ACT} [data-activity-check]:checked`, (els) => els.map((e) => e.value));
+    expect(chosenPhone.length === 2, `two chosen IDs on a phone: ${chosenPhone.join(',')}`);
     await page.click(`${FORM_ACT} input[name=confirm]`);
     await submitAndWait(`${FORM_ACT} [data-activity-submit]`);
     expect((await notice()).includes('were removed'), 'removal notice on a phone');
-    expect((await rowCount()) <= total - 2, 'the two entries are gone on a phone');
+    const stillPhone = await page.$$eval(`${FORM_ACT} [data-activity-check]`, (els, ids) => els.map((e) => e.value).filter((v) => ids.includes(v)), chosenPhone);
+    expect(stillPhone.length === 0, `chosen IDs still listed on a phone: ${stillPhone.join(',')}`);
     await page.screenshot({ path: path.join(out, 'bulk-delete-phone.png'), fullPage: true });
     await page.setViewport({ width: 1280, height: 900 });
   });
