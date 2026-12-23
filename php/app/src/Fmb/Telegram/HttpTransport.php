@@ -8,7 +8,7 @@ use RuntimeException;
 /**
  * Real delivery through the Bot API (live mode only), sent with the cURL client (CurlBotApi).
  *
- * The host disables allow_url_fopen, so this class never uses file_get_contents or stream wrappers. Certificate
+ * The host disables allow_url_fopen, so this class never opens URLs through PHP's file or stream functions. Certificate
  * and host verification stay on (in CurlBotApi). Errors never include the token, the URL or the response body,
  * because all three can contain secrets.
  *
