@@ -147,7 +147,8 @@ echo "  $INSTALLED"
 # Changed set: compare the snapshot of fmb-app and public_html with the installed tree.
 python3 php/tests/rehearsal/install_sim.py changed "$S/snap-code-before" "$S/fmb-app" | sed 's#^#fmb-app/#' > "$S/changed.txt"
 python3 php/tests/rehearsal/install_sim.py changed "$S/snap-public-before" "$S/public_html/fmb.com" | sed 's#^#public_html/fmb.com/#' >> "$S/changed.txt"
-python3 php/tests/rehearsal/install_sim.py check-manifest "$CODE_ZIP" "$S/changed.txt"
+# The notifications-only pair is already in the baseline (identical bytes), so the manifest may list it without changing it.
+python3 php/tests/rehearsal/install_sim.py check-manifest "$CODE_ZIP" "$S/changed.txt" "$S/snap-code-before" "$S/snap-public-before" "fmb-app/app/src/Fmb/Controllers/TelegramController.php fmb-app/app/src/Fmb/Telegram/Outbox.php"
 
 step "7. Post-install checks"
 LINT_FAIL=0
