@@ -2,8 +2,9 @@
 # Installation simulation for the CURRENT LIVE BASELINE, in a scratch folder with disposable databases (CI service only).
 # Nothing here touches a host. It rebuilds the live state from commits, then performs the steps of INSTALL-INCREMENT.md:
 #   baseline  = the release f4e0384 with the cumulative increment installed before this update (the 27 deployable changes
-#               of f4e0384..407b24f, taken from the tree of 407b24f), the four live Telegram files from 27ca3c0
-#               (notifications-only controller and outbox, cURL transport, HttpTransport autoload fix) and migration 0005
+#               of f4e0384..407b24f, taken from the tree of 407b24f), the four live Telegram files exactly as supplied
+#               from the host (php/tests/fixtures/live-telegram, checked against SHA256SUMS: TelegramController and Outbox,
+#               plus the Transport pair, where HttpTransport.php is a loader and Transport.php holds the cURL sender), and migration 0005
 #   preflight = migrations 0001-0005 recorded, the holds table absent, the two Telegram files as expected, no secrets printed
 #   step 7b   = migration 0006: the file copied, its CREATE TABLE run, the tracking row inserted, the table verified
 #   step 8    = the code package (built from 407b24f to HEAD) copied file by file, each file's SHA-256 verified
@@ -19,7 +20,7 @@ ROOT_PW="${REHEARSAL_ROOT_PASSWORD:?set REHEARSAL_ROOT_PASSWORD (CI service only
 HOST_DB="fmb_sim_ci"
 TEST_DB="fmb_test_sim_ci"
 BASE_COMMIT="407b24f4c21f7677c930290c818bbc9e383f2a2c"   # the cumulative increment over the release f4e0384 (27 changes)
-NOTIF_COMMIT="27ca3c0074b52a8ee8aea71318700b368d6c74b4"  # the live Telegram hotfix files (notifications-only, cURL, autoload)
+HOTFIX_DIR="$ROOT/php/tests/fixtures/live-telegram"  # the supplied live hotfix bytes (frozen; SHA256SUMS checked below)
 MIG0005_SHA="bf7a08ff2fc754d380e2ea4f8bf1f5c117432a949bdca564be4e85e999d0fabd"
 TG_FILES="php/app/src/Fmb/Controllers/TelegramController.php php/app/src/Fmb/Telegram/Outbox.php php/app/src/Fmb/Telegram/Transport.php php/app/src/Fmb/Telegram/HttpTransport.php"
 MAINT_PORT=8099
@@ -56,12 +57,13 @@ mkdir -p "$S/fmb-app" "$S/public_html"
 cp -a "$BASE_DIR/src/php/app" "$S/fmb-app/app"
 cp -a "$BASE_DIR/src/php/bin" "$S/fmb-app/bin"
 cp -a "$BASE_DIR/src/php/public" "$S/public_html/fmb.com"
+(cd "$HOTFIX_DIR" && sha256sum -c --quiet SHA256SUMS) || fail "the supplied Telegram files do not match SHA256SUMS"
 for f in $TG_FILES; do
   mkdir -p "$(dirname "$S/fmb-app/app/${f#php/app/}")"
-  git show "$NOTIF_COMMIT:$f" > "$S/fmb-app/app/${f#php/app/}"
+  cp "$HOTFIX_DIR/${f##*/}" "$S/fmb-app/app/${f#php/app/}"
 done
 [ "$(hash_of "$S/fmb-app/app/migrations/0005_admin_mfa_optout.sql")" = "$MIG0005_SHA" ] || fail "migration 0005 in the baseline tree does not match the documented hash"
-echo "baseline built: code from $BASE_COMMIT, Telegram pair from $NOTIF_COMMIT, migration 0005"
+echo "baseline built: code from $BASE_COMMIT, the four supplied Telegram files, migration 0005"
 
 ENVF="$S/fmb-sim.env"
 cat > "$ENVF" <<ENV
@@ -106,10 +108,10 @@ echo "  users.admin_mfa_optout present (0005 applied)"
 [ "$(mysql_q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'account_outgoing_holds'")" = "0" ] || PRE_FAIL=1
 echo "  account_outgoing_holds absent (0006 not yet applied)"
 for f in $TG_FILES; do
-  want="$(git show "$NOTIF_COMMIT:$f" | sha256sum | cut -d' ' -f1)"
+  want="$(awk -v n="${f##*/}" '$2==n{print $1}' "$HOTFIX_DIR/SHA256SUMS")"
   have="$(hash_of "$S/fmb-app/app/${f#php/app/}")"
   [ "$want" = "$have" ] || PRE_FAIL=1
-  echo "  live Telegram file matches the notifications-only build: ${f##*/}"
+  echo "  live Telegram file matches the supplied hotfix: ${f##*/}"
 done
 [ "$PRE_FAIL" = "0" ] || fail "preflight refused: the live state is not the documented baseline"
 echo "  preflight passed"

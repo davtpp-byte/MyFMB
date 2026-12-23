@@ -9,8 +9,10 @@ require_once __DIR__ . '/../Assert.php';
  * Live Telegram policy (baseline hotfixes, kept by every later package):
  *  - the live webhook acknowledges updates and never calls the action handler (Webhook::handle);
  *  - outgoing messages carry only the dashboard link, never Approve/Reject callback buttons;
- *  - the real sender uses the cURL client, lives in its own file for autoloading, and does not use URL wrappers,
- *    because the host disables allow_url_fopen.
+ *  - the real sender uses the cURL client and does not use URL wrappers, because the host disables allow_url_fopen.
+ *    As supplied by the host, HttpTransport.php is a loader (it requires Transport.php), and the sender class is in
+ *    Transport.php next to the Transport interface. The two files are replaced together.
+ *  - the four live Telegram files in the release equal the supplied hotfix bytes (php/tests/fixtures/live-telegram).
  * Source checks read the release files directly. No network and no database.
  */
 final class TelegramNotificationsOnlyTest
@@ -46,7 +48,7 @@ final class TelegramNotificationsOnlyTest
 
     public function testTheRealSenderUsesCurlAndNoUrlWrappers(): void
     {
-        $sender = self::source('src/Fmb/Telegram/HttpTransport.php');
+        $sender = self::source('src/Fmb/Telegram/Transport.php');
         Assert::true(str_contains($sender, 'new CurlBotApi('), 'delivery goes through the cURL client');
         Assert::false(str_contains($sender, 'file_get_contents'), 'no file_get_contents (allow_url_fopen is off on the host)');
         Assert::false(str_contains($sender, 'stream_context'), 'no stream contexts');
@@ -54,6 +56,30 @@ final class TelegramNotificationsOnlyTest
         $curl = self::source('src/Fmb/Telegram/CurlBotApi.php');
         Assert::true(str_contains($curl, 'CURLOPT_SSL_VERIFYPEER => true'), 'certificate verification stays on');
         Assert::true(str_contains($curl, 'CURLOPT_SSL_VERIFYHOST => 2'), 'host verification stays on');
+    }
+
+    public function testHttpTransportFileIsTheLoaderForTheSupplyPair(): void
+    {
+        $loader = self::source('src/Fmb/Telegram/HttpTransport.php');
+        Assert::true(str_contains($loader, "require_once __DIR__ . '/Transport.php';"), 'the loader requires Transport.php');
+        Assert::false(str_contains($loader, 'class HttpTransport'), 'the loader does not redefine the class');
+        $pair = self::source('src/Fmb/Telegram/Transport.php');
+        Assert::true(str_contains($pair, 'interface Transport'), 'Transport.php declares the interface');
+        Assert::true(str_contains($pair, 'final class HttpTransport implements Transport'), 'Transport.php declares the sender class');
+    }
+
+    public function testTheReleaseCarriesTheSuppliedHotfixBytes(): void
+    {
+        $fixtures = __DIR__ . '/../fixtures/live-telegram/';
+        $pairs = [
+            'TelegramController.php' => 'src/Fmb/Controllers/TelegramController.php',
+            'Outbox.php' => 'src/Fmb/Telegram/Outbox.php',
+            'Transport.php' => 'src/Fmb/Telegram/Transport.php',
+            'HttpTransport.php' => 'src/Fmb/Telegram/HttpTransport.php',
+        ];
+        foreach ($pairs as $supplied => $release) {
+            Assert::same(hash_file('sha256', $fixtures . $supplied), hash_file('sha256', __DIR__ . '/../../app/' . $release), "{$release} equals the supplied {$supplied}");
+        }
     }
 
     public function testTheSenderClassLoadsFromItsOwnFileWithUrlWrappersOff(): void
