@@ -1,0 +1,2 @@
+# Defense in depth: application source must never be served, even if the tree is misplaced under a web root.
+Require all denied

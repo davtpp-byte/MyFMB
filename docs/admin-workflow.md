@@ -86,7 +86,7 @@ Set these securely in the runtime environment when live integration is authorize
 - `APP_BASE_URL` — trusted HTTPS app origin, not a request-derived host
 - `WORKFLOW_WORKER_SECRET` — separate random value, at least 32 characters
 
-The admin first starts the private bot chat. Register a Telegram webhook through the official Bot API `setWebhook` method with URL `<APP_BASE_URL>/api/telegram/webhook`, `secret_token` matching the webhook secret and `allowed_updates=["callback_query"]`. Do not put credentials in URLs, logs or source files. The bot API itself necessarily uses its private token in its server-to-server endpoint path; application errors never log that URL.
+The admin first starts the private bot chat. Register a Telegram webhook through the official Bot API `setWebhook` method with URL `<APP_BASE_URL><FMB_BASE_PATH>/telegram/webhook (the route is POST /telegram/webhook; see docs/telegram-commissioning.md)`, `secret_token` matching the webhook secret and `allowed_updates=["callback_query"]`. Do not put credentials in URLs, logs or source files. The bot API itself necessarily uses its private token in its server-to-server endpoint path; application errors never log that URL.
 
 Only the configured private sender/chat can invoke actions. Buttons use random opaque database IDs, expire after 24 hours and are single-use. Final operations recheck request state and app permissions. Telegram never receives full account numbers, TOTP codes, microdeposit amounts or passwords. Enrollment/product approval offers an explicit history choice. Authenticator resets and external-account verification stay dashboard-only.
 
@@ -110,3 +110,16 @@ node e2e/workflow.mjs
 ```
 
 The browser smoke test is restricted to the isolated local-preview database, uses signed sessions for the fake seeded identities, restores its test balances, and removes only its own records. It tests the new review/confirmation UI rather than replacing the existing authentication tests. An optional installed `@sparticuz/chromium` (or its module path via `CHROMIUM_MODULE`) can supply a browser in restricted environments; otherwise it uses standard Playwright Chromium. Screenshots go into ignored `.local-workflow/`.
+
+## Administrators section and own-account MFA (PHP app)
+
+`/admin?view=administrators` lists current administrators and eligible customers. Making a customer an administrator, or removing administrator access, requires the administrator's password and a fresh authenticator code. Changes are refused for the last usable administrator, for a stale or replayed code, and for a missing step-up. Each attempt is audited.
+
+**Own-account MFA opt-out.** An administrator can turn off authenticator sign-in for their own account only. This is an explicit stored preference (`admin_mfa_optout`), not a side effect of `mfa_enabled = 0`.
+
+- Turning MFA off needs the current password and a fresh, unused code. It ends all sessions and open sign-in challenges, so the administrator must sign in again. It is audited as `admin.mfa_disable`.
+- While opted out, sign-in is password only, and only for that administrator. Other accounts and other administrators still need MFA.
+- Starting or abandoning re-enablement does not change the preference. Re-enabling requires a verified code for the new enrollment; only then does MFA become required again (`admin.mfa_enable`). The verified enrollment is activated in one locked transaction. Re-enabling ends every session and sign-in challenge of the account, clears the browser session, and the administrator signs in again with a password and a code.
+- Making someone an administrator does not grant the opt-out. Removing administrator access clears it and returns the account to normal customer MFA.
+- Sensitive administrator actions need the password alone while opted out, and the password plus a fresh code otherwise.
+- Lost-authenticator recovery is separate and is not a bypass of this opt-out.

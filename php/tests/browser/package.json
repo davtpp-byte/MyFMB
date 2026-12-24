@@ -1,0 +1,13 @@
+{
+  "name": "fmb-browser-flows",
+  "private": true,
+  "description": "CI-only browser checks for the PHP app. Not part of the deployed release.",
+  "type": "module",
+  "scripts": {
+    "test": "node flows.mjs"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "131.0.1",
+    "puppeteer-core": "23.11.1"
+  }
+}

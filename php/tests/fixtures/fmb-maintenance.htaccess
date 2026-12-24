@@ -1,0 +1,12 @@
+# FMB MAINTENANCE GATE: the block below goes ABOVE the normal .htaccess text of the FMB folder (see the install document).
+# Replace OPERATOR_IP_ADDRESS with your own public IP address, with each dot written as \. (for example 203\.0\.113\.7).
+# While OPERATOR_IP_ADDRESS is still there, no address matches: every request in the FMB folder gets 503 (fails closed).
+# Only the one address you enter gets the normal site, so you can run the checks. Everyone else gets 503.
+# It does not apply to the domain root, the root .htaccess, or any sibling folder: they have their own files.
+Header always set Retry-After "3600"
+ErrorDocument 503 "<!doctype html><meta charset=utf-8><title>Maintenance</title><p>FMB is briefly unavailable for maintenance. Please try again later.</p>"
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REMOTE_ADDR} !^OPERATOR_IP_ADDRESS$
+  RewriteRule ^ - [R=503,L]
+</IfModule>

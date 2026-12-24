@@ -1,0 +1,207 @@
+FMB demo bank - install under acctfolder.click/fmb.com/ with NO Terminal access
+==============================================================================
+
+Tools used: cPanel File Manager, cPanel MySQL Databases, phpMyAdmin, cPanel Cron Jobs.
+Requirements: PHP 8.2 for the domain; MySQL 8.0.46 (minimum MySQL 8.0.16 or MariaDB 10.2.1).
+
+This is a DEMONSTRATION bank. Balances, transactions and statements are fictional.
+Do not enter real account numbers, identities or payment credentials.
+
+WHAT YOU DOWNLOAD (two separate files)
+  fmb-preflight-TEMPORARY.zip   a temporary checking page. Used first (step 2), deleted in step 10.
+  fmb-acctfolder-release.zip    the application (contains this file). Uploaded only after step 2 passes (step 3).
+Hidden files (.htaccess) are included and required. Enable "Show Hidden Files" in File Manager settings.
+
+ORDER OF THE STEPS
+  Step 0  ask the host two questions (email or ticket). No cron line yet.
+  Step 1  read-only checks in phpMyAdmin.
+  Step 2  the temporary preflight, part 1: PHP version and extensions. Nothing else is uploaded yet.
+  Step 3  upload and extract the application. Only after step 2 has no STOP lines.
+  Steps 4-10 are not started until the host has confirmed the PHP 8.2 command-line path.
+
+NEVER UPLOAD OR CHANGE
+  ~/public_html/.htaccess     the owner's root file. Leave it exactly as it is.
+  Other sites under public_html.
+  The domain's document root and PHP version (PHP 8.2 is already set for this domain).
+
+Where things go
+  ~/fmb-app/                    private application (outside the web root; never served)
+  ~/public_html/fmb.com/        public web folder (served at /fmb.com/)
+  ~/public_html/fmb-preflight-TEMP/   the temporary preflight page (deleted in step 10)
+
+
+STEP 0. ASK YOUR HOST TWO QUESTIONS (send an email or ticket)
+--------------------------------------------------------------
+Copy this into your support request:
+
+  "Please confirm, for my account:
+   1. The full path of the PHP 8.2 COMMAND-LINE program that cron jobs should run
+      (for example /usr/local/bin/ea-php82 or /opt/cpanel/ea-php82/root/usr/bin/php),
+      and that the cron jobs in my account use this same PHP 8.2.
+   2. That the PHP 8.2 extensions pdo, pdo_mysql, mbstring, openssl and ctype are enabled
+      for both the web and the command-line PHP.
+   Thank you."
+
+Do not add any cron line until the host has answered. Write the confirmed path down; the later steps
+use it, written here as <PHP82-CLI>.
+
+
+STEP 1. READ-ONLY CHECKS (phpMyAdmin)
+-------------------------------------
+Open cPanel > phpMyAdmin. On the home page, check:
+  - "Server: ... MySQL" and "Server version: 8.0.46" (or the version the host states)
+  - Language/charset: utf8mb4 is preferred but not required.
+Do not change anything in phpMyAdmin at this step.
+
+
+STEP 2. TEMPORARY PREFLIGHT, PART 1 (before the application is uploaded)
+------------------------------------------------------------------------
+  a. Upload fmb-preflight-TEMPORARY.zip to your HOME folder (/home/YOURUSER). Right-click > Extract.
+     This creates ~/fmb-preflight-TEMP/ with one file: fmb-preflight.php.
+  b. Move the folder ~/fmb-preflight-TEMP into ~/public_html/. It becomes ~/public_html/fmb-preflight-TEMP/.
+  c. Choose a token: a long random value of your own, 24 or more letters and digits.
+     Generate it with your password manager. Keep it there. Do not paste it in any chat or email.
+  d. Put the token in the file, on the host only:
+       - Open ~/public_html/fmb-preflight-TEMP/fmb-preflight.php in the File Manager code editor.
+       - Replace REPLACE-WITH-YOUR-OWN-LONG-RANDOM-TOKEN with your token, between the quote marks.
+       - Save. Do not change anything else in the file.
+     The token stays in this file only until step 10. It is never placed in an address.
+  e. In a browser open exactly this address, with NOTHING added to the end:
+       https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php
+     A page appears with a box. Type your token into the box, then press "Run preflight".
+     The token travels inside the form, not in the address bar. Do not add ?k= or any other text to the address.
+  f. Read the report. The expected results at this step:
+       - PHP version OK (8.2.x)
+       - every extension OK
+       - "private application folder not found yet" and "settings file not found yet" (expected: nothing is uploaded)
+     If any line says STOP, send the RESULT line and the STOP lines to your support contact, and stop here.
+     Do not send the token.
+  g. Do NOT press "Delete" yet. The preflight is used again in step 6.
+
+
+STEP 3. UPLOAD AND EXTRACT THE APPLICATION (File Manager) - not into public_html
+-------------------------------------------------------------------------------
+Only after step 2 has no STOP lines.
+  a. Upload fmb-acctfolder-release.zip into your HOME folder (/home/YOURUSER). Not into public_html.
+  b. Right-click the ZIP > Extract. Destination: /home/YOURUSER. This creates ~/fmb-app and ~/fmb.com.
+  c. Select the folder ~/fmb.com > Move > destination /home/YOURUSER/public_html.
+     This creates ~/public_html/fmb.com. Do not move fmb-app into public_html.
+  d. Delete the ZIP and INSTALL-cPanel.txt from your home folder.
+  e. Check that these exist:
+       ~/public_html/fmb.com/.htaccess   ~/public_html/fmb.com/index.php   ~/public_html/fmb.com/assets/
+       ~/fmb-app/app/   ~/fmb-app/bin/   ~/fmb-app/config/   ~/fmb-app/storage/
+
+
+STEP 4. CREATE THE DATABASE (cPanel > MySQL Databases)
+------------------------------------------------------
+  1. Create a NEW database, for example YOURUSER_fmb.
+  2. Create a NEW user, for example YOURUSER_fmbapp, with a long generated password.
+     Keep the password in your password manager. Do not paste it in any chat.
+  3. Add the user to that database with ALL PRIVILEGES. Nothing else.
+  4. In phpMyAdmin: the new database appears on the left and contains no tables. Correct.
+
+
+STEP 5. CREATE THE SETTINGS FILE (File Manager)
+-----------------------------------------------
+  a. Open ~/fmb-app/config/. Select env.example > Copy > name it .env (the name starts with a dot).
+  b. Select .env > Change Permissions > 600 (owner read and write only).
+  c. Open .env in the code editor and set these lines (leave APP_ENCRYPTION_KEY EMPTY; step 7 creates it):
+
+       DB_HOST=localhost
+       DB_NAME=YOURUSER_fmb
+       DB_USER=YOURUSER_fmbapp
+       DB_PASSWORD=<the database user's password>
+       APP_ENCRYPTION_KEY=
+       FMB_BASE_PATH=/fmb.com
+       APP_BASE_URL=https://acctfolder.click
+       FMB_COOKIE_SECURE=true
+       FMB_ENVIRONMENT=production
+       TELEGRAM_MODE=off
+
+     APP_BASE_URL is the origin only. Do not add /fmb.com.
+     Save. Keep it at permissions 600.
+
+
+STEP 6. PREFLIGHT, PART 2 (database connection and server version)
+-------------------------------------------------------------------
+Open https://acctfolder.click/fmb-preflight-TEMP/fmb-preflight.php again (nothing added to the address),
+type the token into the box and press "Run preflight". Expected: "database connection works. Server version: 8.0.46" (or the host's version), the server version
+line OK, and "tables in the new database: 0". Any STOP line must be fixed before step 7.
+
+
+STEP 7. ONE-TIME SETUP: DATABASE, ENCRYPTION KEY, FIRST ADMINISTRATOR (no Terminal)
+-----------------------------------------------------------------------------------
+This runs ONCE. It refuses to run again.
+
+  a. In File Manager, open ~/fmb-app/storage/. Create a folder named: setup
+  b. Inside ~/fmb-app/storage/setup/, create a file named: setup.json
+     Its content (replace the example values; the two passwords must be identical, 12 to 256 characters):
+
+       {"email":"you@your-domain.example","first":"Your","last":"Name","password":"YOUR-NEW-PASSWORD","password_repeat":"YOUR-NEW-PASSWORD"}
+
+  c. Select setup.json > Change Permissions > 600. Save. Do not paste this password in any chat.
+
+  d. cPanel > Cron Jobs > add ONE line, with the schedule "Once per minute (* * * * *)" and the command:
+
+       <PHP82-CLI> $HOME/fmb-app/bin/setup-once.php >> $HOME/fmb-setup-cron.log 2>&1
+
+     Replace <PHP82-CLI> with the path the host confirmed in step 0 (for example /usr/local/bin/ea-php82).
+     The command runs once. When it finishes it deletes setup.json at once, whatever the outcome.
+
+  e. Wait two minutes. Open ~/fmb-app/storage/setup/result.txt (view only). It should say:
+       "Setup complete. Migrations applied: N. Administrator created. The encryption key was generated into config/.env..."
+  f. IMMEDIATELY remove the setup line from Cron Jobs.
+  g. Check: setup.json no longer exists. ~/fmb-app/storage/setup/DONE exists.
+  h. Open ~/fmb-app/config/.env (view only). The line APP_ENCRYPTION_KEY now holds a value. Copy that value into
+     your password manager. It protects enrolled authenticators; without it they cannot be read after a restore.
+  i. Delete the file ~/fmb-app/storage/setup/result.txt and the file ~/fmb-setup-cron.log.
+     KEEP the file ~/fmb-app/storage/setup/DONE. It is the permanent lock against a second run.
+
+If result.txt says "Refused", "Waiting" or "Setup failed": read the message, fix the cause, and create setup.json
+again (step 7b). A failed run deletes setup.json, so it must be created again. "Setup already completed" means
+it has run: do nothing more.
+
+
+STEP 8. CRON: THE POSTING WORKER AND THE PHP VERSION CHECK (Cron Jobs)
+----------------------------------------------------------------------
+  1. Add this line, schedule "Once per minute (* * * * *)":
+
+       <PHP82-CLI> $HOME/fmb-app/bin/worker.php >/dev/null 2>&1
+
+  2. Check the cron PHP version once. Add this line, wait two minutes, then view the file:
+
+       * * * * * <PHP82-CLI> -r 'file_put_contents(getenv("HOME")."/fmb-app/storage/cron-php-version.txt", PHP_VERSION." ".PHP_SAPI." ".(extension_loaded("pdo_mysql")?"pdo_mysql":"NO-pdo_mysql")."\n");' >/dev/null 2>&1
+
+     The file must read "8.2.x cli pdo_mysql". Then REMOVE that line from Cron Jobs and delete the file.
+
+
+STEP 9. OPEN THE SITE AND CHECK THE FOLDER
+------------------------------------------
+Open https://acctfolder.click/fmb.com/
+  - it should redirect to https://acctfolder.click/fmb.com/login and show the sign-in page
+  - reload /fmb.com/login; the stylesheet must load
+  - open /fmb.com/dashboard while signed out: you must be sent to sign-in
+  - sign in with the administrator you created; you will be asked to set up an authenticator app; complete it
+  - sign out; the folder asks for sign-in again
+  - your other sites under public_html are unchanged
+  - https://acctfolder.click/fmb-app/app/bootstrap.php and https://acctfolder.click/fmb.com/.htaccess
+    must NOT show file contents
+
+
+STEP 10. REMOVE THE TEMPORARY ITEMS
+-----------------------------------
+  - On the preflight page, type the token and press "Delete this preflight file". Then in File Manager
+    delete the folder ~/public_html/fmb-preflight-TEMP/ (check it is gone).
+  - Delete ~/fmb-cli-check.txt (if you made it), ~/fmb-setup-cron.log, ~/fmb-app/storage/setup/result.txt,
+    and ~/fmb-app/storage/cron-php-version.txt.
+  - Confirm: no cron line for setup-once.php remains in Cron Jobs.
+  - Keep ~/fmb-app/storage/setup/DONE.
+
+
+ROLLBACK (if something is wrong before the first sign-in)
+--------------------------------------------------------
+  1. Remove every FMB line from Cron Jobs.
+  2. Delete ~/public_html/fmb.com/ and ~/fmb-app/. Delete the database and its user in MySQL Databases.
+  3. Your other sites were never changed.
+
+This file is the only guide for the no-Terminal route. It supersedes every command-line instruction elsewhere.
