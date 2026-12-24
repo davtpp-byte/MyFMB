@@ -1,8 +1,8 @@
 # Requirement-to-test evidence: hold review findings and the Task C packages
 
-Code tip for the packages: `390d9126f2d996b934bc7e5162e625a50bc4b89e`. Code package `fmb-increment-code.zip` SHA-256 `c4bca768f8b0fe4ef77fe8b0f83c341c462451ee94cbfc51638881a6a3ae4cef`. Migration package `fmb-migration-0006.zip` SHA-256 `b4ca8be53b45e18afcd82ed6210aa1f11546bdaaf5b69b568267514386bed80d`.
+Code tip for the packages: `4ac1b3537d0910f388d2527f2b58259b9c7bc5dc`. Code package `fmb-increment-code.zip` SHA-256 `c6cdecc8da1a609c9747d64105c571d2a39792d1ec48da3fe5d728f2b6f1754f`. The hashes of both ZIPs and both documents are in `handoff/SHA256SUMS.txt`. Migration package `fmb-migration-0006.zip` SHA-256 `b4ca8be53b45e18afcd82ed6210aa1f11546bdaaf5b69b568267514386bed80d`.
 
-Test names below are the exact method names. Each one is listed in `php/tests/require-tests.sh`, which fails CI if a listed test is missing or does not report `ok`. The CI result column is filled from the workflow run for the code tip.
+Test names below are the exact method names. Each one is listed in `php/tests/require-tests.sh`, which fails CI if a listed test is missing or does not report `ok`. CI results are in section D and refer to the code tip `4ac1b35`.
 
 ## A. Direct package review findings
 
@@ -26,6 +26,13 @@ Single-process tests cover the same decisions on committed state, for example th
 
 Existing concurrency and ordering coverage from earlier work (still registered): the Feature 2 hold tests on every debit path and the scheduled-debit test in `AccountHoldsTest`, and the Feature 1 batch refusal tests in `AdminOperationsTest` and `AdminWriteRefusalTest`.
 
+Race tests added in this release (both are two-process, against one database; `PostingRaceTest` also uses the exact-balance and atomicity checks):
+
+- `PostingRaceTest::testPostingFirstThenHoldLeavesThePostedDebitAndAnActiveHold`, `PostingRaceTest::testHoldFirstThenPostingRefusesTheDebitAtomically`: hold placement vs. payment approval, both orders.
+- `PostingRaceTest::testDeletingALinkedPairFirstThenPostingLeavesTheExpectedBalances`, `PostingRaceTest::testPostingThenDeletingALinkedPairLeavesTheSameBalances`: linked-pair bulk deletion vs. posting on the partner account, both orders.
+
+The process helper is `php/tests/Integration/ChildProcess.php`. It waits for a `LOCK WAIT` in `information_schema.innodb_trx` before the parent changes state.
+
 ## C. Browser coverage
 
 The browser flows (`php/tests/browser/flows.mjs`) run in CI on the subfolder layout under Apache (PHP 8.2 CGI and CLI servers). The hold and bulk-delete steps added in this change are:
@@ -42,13 +49,12 @@ The browser flows (`php/tests/browser/flows.mjs`) run in CI on the subfolder lay
 The browser steps do **not** cover the overdue-acknowledgment refusal, the all-accounts set-change refusal, or the lockout refusal of holds. Those are covered only by the integration tests in section A (and the concurrency tests in section B). They are not browser-tested.
 
 ## D. Packages, install simulation, and CI
-
-- Code package: 19 deployable files, built from `407b24f` (the installed increment) to `390d9126f2d996b934bc7e5162e625a50bc4b89e`, with `EXCLUDE_MIGRATIONS=1`. The build refuses deletions and migrations. The four live Telegram files are in it; `HttpTransport.php` changes one comment line only.
-- Migration package: `0006_account_outgoing_holds.sql`, additive, empty table, unchanged in this round.
-- Install simulation (CI): PHP migration checks run 51442389433 at 390d912: unit and lint (8.3) success; full suite 8.2 success (incl. browser flows); integration Apache/CLI success (incl. install simulation and browser flows); integration MySQL 8.0 success; subfolder Apache failed at the maintenance-gate step only (install document; fixed in the document commit). Visual parity runs 51442382300 and 51442389425 success..
-- Maintenance gate, subfolder layout, browser flows, unit and integration suites: the workflow jobs listed in the CI run.
-- Visual parity (original vs PHP, desktop 1440x900 and mobile 390x844) is a separate workflow; see the CI run text.
+- Code package: 19 deployable files, built from `407b24f` (the installed increment) to `4ac1b3537d0910f388d2527f2b58259b9c7bc5dc`, with `EXCLUDE_MIGRATIONS=1`. The build refuses deletions and migrations. Only two entries differ from the `390d912` package: `HttpTransport.php` (now the loader) and `Transport.php` (now the interface and the cURL sender), which are the supplied host layout.
+- Migration package: `0006_account_outgoing_holds.sql`, additive, empty table. Unchanged in this release; `fmb-migration-0006.zip` SHA-256 `b4ca8be53b45e18afcd82ed6210aa1f11546bdaaf5b69b568267514386bed80d`.
+- Telegram layout: the four live files are the host's supplied bytes (`php/tests/fixtures/live-telegram`, `SHA256SUMS`). `TelegramNotificationsOnlyTest::testTheReleaseCarriesTheSuppliedHotfixBytes` fails if the release copies differ. `install-current-baseline.sh` builds the baseline from the same fixtures.
+- CI on `4ac1b35` (all success): "PHP migration checks" runs `51467034198` (push) and `51467041167` (pull request), covering unit and lint (8.3), full suite (8.2, subfolder layout, built-in server), integration on MySQL 8.0.46, integration Apache and CLI (with the install simulation and browser flows), and subfolder layout under Apache (with the maintenance-gate check). "Visual parity (original vs PHP)" runs `51467034209` (push) and `51467041170` (pull request), success.
+- Earlier, the subfolder job on `390d912` failed only because the install document did not yet carry the gate block. The gate block is now present and checked.
 
 ## E. Tests registered in this round
 
-`AccountHoldsTest`: seven new tests (of its 17), `AccountHoldsConcurrencyTest`: two (new file), `AdminOperationsTest`: one new (of its 13). `HoldNoticesTest` (unit, new file): three tests; every hold code returned by `AccountHolds.php` and the admin controller has notice text. Each is registered in `php/tests/require-tests.sh` (unit list for `HoldNoticesTest`, integration list for the others); the registered names were checked against the methods in the files.
+`AccountHoldsTest`: seven new tests (of its 17), `AccountHoldsConcurrencyTest`: two (new file), `AdminOperationsTest`: one new (of its 13). `PostingRaceTest` (integration, new file): four tests. `TelegramNotificationsOnlyTest` (unit): two new tests (loader layout, supplied bytes). `HoldNoticesTest` (unit, new file): three tests; every hold code returned by `AccountHolds.php` and the admin controller has notice text. Each is registered in `php/tests/require-tests.sh` (unit list for `HoldNoticesTest`, integration list for the others); the registered names were checked against the methods in the files.

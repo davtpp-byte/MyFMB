@@ -10,19 +10,21 @@ The procedure stops at section 3 if any item differs.
 |---|---|
 | Release | `f4e0384`, the deployed release. |
 | Cumulative increment, installed before this update | The code package built from `f4e0384` to `407b24f`: 27 deployable changes (11 files added, 16 replaced). The operator log must show that this package was installed, with the SHA-256 recorded at that time. Section 3.2 checks its files by size. |
-| Live Telegram files (installed by hand, from the notifications-only and cURL hotfix) | `php/app/src/Fmb/Controllers/TelegramController.php`, `Telegram/Outbox.php`, `Telegram/Transport.php` and `Telegram/HttpTransport.php` at their `27ca3c0` versions. New messages carry only the dashboard link (no Approve or Reject buttons). `HttpTransport.php` is autoloaded by class name, and it sends with the cURL sender `CurlBotApi.php` (which the increment already carries). `TelegramController.php`, `Outbox.php` and `Transport.php` are byte-identical to the live versions. `HttpTransport.php` differs from the live version only by one doc-comment line (commit `fc41c98`, no behaviour change), so the package replaces it. |
+| Live Telegram files (installed by hand) | The four files of the supplied host layout: `php/app/src/Fmb/Controllers/TelegramController.php` (5742 bytes), `Telegram/Outbox.php` (10197 bytes), `Telegram/Transport.php` (1535 bytes: the `Transport` interface and the cURL sender class `HttpTransport`) and `Telegram/HttpTransport.php` (97 bytes: a loader that requires `Transport.php`). New messages carry only the dashboard link (no Approve or Reject buttons). The sender uses cURL through `CurlBotApi.php` (which the increment already carries) and no URL wrappers. The release keeps these bytes in `php/tests/fixtures/live-telegram/` with a `SHA256SUMS` file. Section 3.2 checks the sizes. |
 | Migrations | `0001` to `0005` recorded in `schema_migrations`. `0005` (`users.admin_mfa_optout`) is already applied. **Do not apply `0005` again.** |
 | Outgoing-funds holds | The table `account_outgoing_holds` does not exist yet. |
 | Worker | Exactly one active cron line runs `~/fmb-app/bin/worker.php`. It posts due scheduled payments and sends the notification queue. |
 
-This update adds migration `0006` (a new, empty table) and the code package. The code package replaces the 19 files listed in section 10: the increment's files that changed after `407b24f`, the Telegram files above (three already identical; `HttpTransport.php` changes one comment line), and the files added or changed since. It deletes nothing.
+This update adds migration `0006` (a new, empty table) and the code package. The code package replaces the 19 files listed in section 10: the increment's files that changed after `407b24f`, the four Telegram files above (they are byte-identical to the live files, so installing them changes nothing), and the files added or changed since. It deletes nothing.
 
 ## 1. Packages
 
 | Order | Package | What it does | SHA-256 of the ZIP |
 |---|---|---|---|
 | 1 | `fmb-migration-0006.zip` | Adds the additive table `account_outgoing_holds`. Changes no existing row. | `b4ca8be53b45e18afcd82ed6210aa1f11546bdaaf5b69b568267514386bed80d` |
-| 2 | `fmb-increment-code.zip` | Replaces 19 deployable files (section 10). Built from `407b24f` (the installed increment) to code tip `390d9126f2d996b934bc7e5162e625a50bc4b89e`. | `c4bca768f8b0fe4ef77fe8b0f83c341c462451ee94cbfc51638881a6a3ae4cef` |
+| 2 | `fmb-increment-code.zip` | Replaces 19 deployable files (section 10). Built from `407b24f` (the installed increment) to code tip `4ac1b3537d0910f388d2527f2b58259b9c7bc5dc`. | `c6cdecc8da1a609c9747d64105c571d2a39792d1ec48da3fe5d728f2b6f1754f` |
+
+The file `handoff/SHA256SUMS.txt` lists the SHA-256 of both ZIPs and of both documents, for `sha256sum -c` where it is available.
 
 Not part of this update: `fmb-migration-0005.zip` (already applied on the host; keep it only as a record), and `fmb-acctfolder-release.zip` (the baseline release for a fresh install, not an update).
 
@@ -34,6 +36,7 @@ Not part of this update: `fmb-migration-0005.zip` (already applied on the host; 
 |---|---|
 | The cumulative increment `fmb-increment-code.zip` built from `407b24f` | Already installed on the host before this update. Do not install it again. This update's package replaces its files where they changed. |
 | Code and migration packages built from `a2aac9f`, `f9d4c24`, `774a3c3`, `9d55582`, `c516656` (the working copies under the operator workspace) | Superseded. Do not install. |
+| The code package built from `407b24f` to `390d912` (SHA-256 `c4bca768f8b0fe4ef77fe8b0f83c341c462451ee94cbfc51638881a6a3ae4cef`) | Superseded by the package above. It carried the Telegram files at their earlier versions. Do not install. |
 | `handoff/UPDATE-PROCEDURE.md` (earlier procedure) | Withdrawn. This document is the only install procedure. |
 | `handoff/fmb-migration-0005.zip` | Already applied on the host. Do not install again. |
 | `handoff/fmb-acctfolder-release.zip` | Baseline release for a fresh install only. Not used for this update. |
@@ -68,9 +71,9 @@ Open each path and read its size. Every size must equal the value in the table, 
 | `fmb-app/app/src/Fmb/Notices.php` | 5880 |
 | `fmb-app/app/src/Fmb/PaymentException.php` | 680 |
 | `fmb-app/app/src/Fmb/Payments.php` | 14246 |
-| `fmb-app/app/src/Fmb/Telegram/HttpTransport.php` | 1358 |
+| `fmb-app/app/src/Fmb/Telegram/HttpTransport.php` | 97 |
 | `fmb-app/app/src/Fmb/Telegram/Outbox.php` | 10197 |
-| `fmb-app/app/src/Fmb/Telegram/Transport.php` | 333 |
+| `fmb-app/app/src/Fmb/Telegram/Transport.php` | 1535 |
 | `fmb-app/app/src/Fmb/Transfers.php` | 8812 |
 | `fmb-app/app/views/admin/queue.php` | 55842 |
 | `fmb-app/app/views/layout.php` | 17779 |
@@ -160,7 +163,7 @@ CREATE TABLE account_outgoing_holds (
 
 1. File Manager: extract `fmb-increment-code.zip` to a staging folder, for example `~/fmb-staging-code/`. Do not extract it into `fmb-app` or `public_html`.
 2. Copy each of the 19 files listed in section 10 from the staging folder to its destination. The destination is the path after the two spaces, with `~` as your home folder. Replace the existing file and add the new ones. Do not copy `README.txt`, `SHA256SUMS.txt` or `package.patch`. Do not delete any file.
-3. Check the four live Telegram files after copying: `TelegramController.php` (5742 bytes) and `Outbox.php` (10197 bytes) and `Transport.php` are unchanged. `HttpTransport.php` changes one doc-comment line only, so its size changes by that line's length and its behaviour does not.
+3. Check the four live Telegram files after copying. Their sizes are `TelegramController.php` 5742, `Outbox.php` 10197, `Transport.php` 1535 and `HttpTransport.php` 97 bytes, as in section 3.2. The package carries the same bytes, so these files do not change. If a size differs, stop and record it.
 4. Check that `~/fmb-app/bin/telegram-register-webhook.php` exists. **Do not run it.** It is a manual, CLI-only helper and this update does not use it.
 
 ## 8. Validation (gate on, your address allowed, worker still paused)
@@ -202,9 +205,9 @@ be61729a52dedb27daba06fe0e0cbc4a2d3dd80da95dc7bf55e82354f1d27926  ~/fmb-app/app/
 289ce2c7d332f6b94eb3f4245708ec4499b8bc0a13bb80d22d889e4e871ff503  ~/fmb-app/app/src/Fmb/Notices.php
 143679a5a18e366ca786500dd0ad04bfa17a4e61d3d22be0c5b4fb5160e3c01f  ~/fmb-app/app/src/Fmb/PaymentException.php
 989818a84fca339f34433680a3f0aa466387a988334cad50731259812f816f8c  ~/fmb-app/app/src/Fmb/Payments.php
-e453910608d2bc7404fa690617f96fadcf69ce0b26adb1efe1a3276d8aca415e  ~/fmb-app/app/src/Fmb/Telegram/HttpTransport.php
+862fa84496798abf31d80683a51f76b8dc1c2d7045989397ec186798d76893b9  ~/fmb-app/app/src/Fmb/Telegram/HttpTransport.php
 00050ed2f8afb0110eb0387dd02a9dd1da1487d6d7ad3a50327e8d6754b2b968  ~/fmb-app/app/src/Fmb/Telegram/Outbox.php
-072678f34ceddbf1dc7941dd27a2f896bb313a0838c544c43206192eecdd7643  ~/fmb-app/app/src/Fmb/Telegram/Transport.php
+eb7f5ef33f0f264d1b023a8ca8660fcdde6b21429c5d01053fb6e8a87d1c81f4  ~/fmb-app/app/src/Fmb/Telegram/Transport.php
 53edf091463bcfb6579cb188116b2ed918a80dcc21d9e672e3ef19bf3c73a96d  ~/fmb-app/app/src/Fmb/Transfers.php
 95886915667c4a28ce2dbc0162be29d80931d26408ed4a79aa16ac58a956b6ac  ~/fmb-app/app/views/admin/queue.php
 3c8c40b9b02eb5075307da6e37228ce894c584641ec66214f4e97d2026f7a784  ~/fmb-app/app/views/layout.php
@@ -236,16 +239,23 @@ Rollback never opens the gate. Two counts decide what can be done. Use the first
 
 ## 12. Verification evidence
 
-CI on the code tip `390d912` (workflow "PHP migration checks", run `51442389433`):
+CI on the code tip `4ac1b3537d0910f388d2527f2b58259b9c7bc5dc`, all jobs success:
 
-- Unit tests and lint (PHP 8.3): success.
-- Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4): success. This includes the unit tests, the integration tests, the clean-install rehearsal, the migration 0006 rehearsal on a five-migration copy, and the browser flows (desktop and phone steps).
-- Integration, Apache and CLI (MariaDB 11.4): success. This includes the integration tests, the migration 0006 rehearsal, the install simulation of the current live baseline (scratch folder, disposable databases, installed copy tested), and the browser flows against Apache.
-- Integration on MySQL 8.0.46 (PHP 8.2 CLI): success, including the migration 0006 rehearsal.
-- Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4): failed only at the maintenance-gate step, because the install document did not yet carry the gate block of the fixture. The corrected document is committed next, and its run is reported with the final message, not in this document.
+- Workflow "PHP migration checks", run `51467034198` (push) and `51467041167` (pull request):
+  - Unit tests and lint (PHP 8.3): success.
+  - Full suite on PHP 8.2 (subfolder layout, built-in server, MariaDB 11.4): success. This includes the unit tests, the integration tests, the clean-install rehearsal, the migration 0006 rehearsal on a five-migration copy, and the browser flows (desktop and phone steps).
+  - Integration on MySQL 8.0.46 (PHP 8.2 CLI, the host's versions): success, including the migration 0006 rehearsal and the two-process race tests.
+  - Integration, Apache and CLI (MariaDB 11.4): success. This includes the integration tests, the install simulation of the current live baseline (scratch folder, disposable databases, installed copy tested), and the browser flows against Apache.
+  - Subfolder layout under Apache (PHP 8.2 CGI, MariaDB 11.4): success. This includes the maintenance-gate check, which reads the gate block of section 4 from this document.
+- Workflow "Visual parity (original vs PHP)", runs `51467034209` (push) and `51467041170` (pull request): success (desktop 1440x900 and mobile 390x844).
 
-Visual parity (original vs PHP, desktop 1440x900 and mobile 390x844): runs `51442382300` and `51442389425`, success.
+The earlier subfolder-job failure on `390d912` (the gate text was missing from this document) is fixed: the gate block here matches the fixture.
+
+New race tests in this release, separate processes against one database (each test is registered in `php/tests/require-tests.sh`):
+
+- `PostingRaceTest` (4 tests, both orders): hold placement vs. payment approval; linked-pair bulk deletion vs. partner-account posting. Each checks the exact balances and that each outcome is atomic.
+- `AccountHoldsConcurrencyTest` (2 tests): release waits for the account lock and refuses an overdue debit committed meanwhile; placement waits for the administrator row and sees a lockout committed meanwhile.
+
+The install simulation (CI only, against disposable databases and a scratch copy) builds the live baseline from commits as in section 0: `407b24f`, the four supplied Telegram files from `php/tests/fixtures/live-telegram` (checked against their `SHA256SUMS` first), and migration `0005`. It runs the preflight of section 3.1 on that state, applies `0006` as section 6 describes, installs the code package file by file with a SHA-256 check of each file, checks the set of changed files against the manifest, lints the installed PHP, checks that the migrator reports no pending migrations, and runs the unit and integration suites on the installed copy. The maintenance gate of section 4 is checked separately by the Apache job (gate with the placeholder: fail-closed; gate with an allowed address: the FMB folder works and the domain root and sibling are unchanged; gate with another address: refused).
 
 The requirement-to-test evidence (every test name is registered in `php/tests/require-tests.sh`, and CI fails if one of them does not exist, does not report `ok`, or is not run) is in `handoff/REQUIREMENT-TEST-EVIDENCE.md`.
-
-What the install simulation runs (CI only, against disposable databases and a scratch copy): it builds the live baseline from commits as in section 0 (`407b24f` plus the four `27ca3c0` Telegram files and migration `0005`), runs the preflight of section 3.1 on that state, applies `0006` as section 6 describes, installs the code package file by file with a SHA-256 check of each file, checks the set of changed files against the manifest, lints the installed PHP, checks that the migrator reports no pending migrations, and runs the unit and integration suites on the installed copy. The maintenance gate of section 4 is checked separately by the Apache job (gate with the placeholder: fail-closed; gate with an allowed address: the FMB folder works and the domain root and sibling are unchanged; gate with another address: refused).
